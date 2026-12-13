@@ -82,14 +82,22 @@ nav button:hover,
   color: #6643df;
   background: #f1edff;
 }
-img,
+.avatar,
 .icon {
   height: 42px;
   width: 42px;
   border-radius: 50%;
-  object-fit: cover;
 }
-.profile img {
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #f1edff;
+  color: #6643df;
+  font-size: 13px;
+  font-weight: 650;
+}
+.profile .avatar {
   width: 36px;
   height: 36px;
 }
@@ -471,7 +479,7 @@ dialog .btn {
     margin-top: 16px;
   }
   .icon,
-  img {
+  .avatar {
     width: 36px;
     height: 36px;
   }

@@ -230,7 +230,13 @@ function App() {
           <button className="logo" onClick={() => go(0)}>
             <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
               <rect width="36" height="36" rx="11" fill="#6744ea" />
-              <path d="M8 15 18 7l10 8v11a2 2 0 0 1-2 2h-5v-9h-6v9h-5a2 2 0 0 1-2-2Z" fill="none" stroke="white" strokeWidth="2.2" strokeLinejoin="round" />
+              <path
+                d="M8 15 18 7l10 8v11a2 2 0 0 1-2 2h-5v-9h-6v9h-5a2 2 0 0 1-2-2Z"
+                fill="none"
+                stroke="white"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
             </svg>
             {appName}
           </button>
@@ -252,7 +258,9 @@ function App() {
             })}
           </nav>
           <button className="profile" onClick={() => open("Demo profile")}>
-            <img src="/12.jpg" alt="" />
+            <span className="avatar" aria-hidden="true">
+              R
+            </span>
             Rahul <ChevronDown size={16} />
           </button>
         </div>
@@ -326,7 +334,12 @@ function App() {
                   key={name}
                   onClick={() => open(name, i)}
                 >
-                  <img src={"/" + [11, 47, 53, 44, 49][i] + ".jpg"} alt="" />
+                  <span className="avatar" aria-hidden="true">
+                    {name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")}
+                  </span>
                   <div className="grow">
                     <b>{name}</b>
                     <small>

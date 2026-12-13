@@ -26,7 +26,6 @@ const mime: Record<string, string> = {
   ".html": "text/html",
   ".js": "text/javascript",
   ".css": "text/css",
-  ".jpg": "image/jpeg",
   ".woff2": "font/woff2",
 };
 createServer(async (req, res) => {
