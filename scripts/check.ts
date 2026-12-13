@@ -55,7 +55,7 @@ try {
           .digest("hex"),
       ],
     );
-    const handle = service((work) => work(q), origin, null);
+    const handle = service((work) => work(q), origin);
     async function call(action: string, data = {}) {
       const r = await handle(
         new Request(origin + "/api/stay", {

@@ -78,6 +78,7 @@ type Props = {
   move: (n: number) => void;
   signOut: () => void;
   post: (data: LedgerCommand, message: string) => Promise<boolean>;
+  recovery: ReactNode;
   calendar: ReactNode;
   housemates: ReactNode;
   art: ReactNode;
@@ -785,6 +786,7 @@ export function Workspace(p: Props) {
                       Join Stay
                     </button>
                   </div>
+                  {p.recovery}
                   {signout}
                 </section>
               )}

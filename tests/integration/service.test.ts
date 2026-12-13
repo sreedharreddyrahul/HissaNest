@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../../src/server/service.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("Private enrollment, sessions, Stay boundaries, one-use invitations and calendar transactions", async () => {
+test("Open registration, sessions, Stay boundaries, one-use invitations and calendar transactions", async () => {
   const db = new PGlite();
   try {
     await db.transaction(async (t) => {
@@ -31,7 +31,7 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
         }),
       );
     const origin = "https://example.test";
-    const handle = service(tx, origin, "x".repeat(32));
+    const handle = service(tx, origin);
     async function call(
       actor: string,
       action: StayRequest["action"],
@@ -71,7 +71,7 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
       );
     }
     const previewOrigin = "https://another.test";
-    const preview = service(tx, previewOrigin, "x".repeat(32));
+    const preview = service(tx, previewOrigin);
     const crossHost = await preview(
       new Request(previewOrigin + "/api/stay", {
         method: "POST",
@@ -88,9 +88,11 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
     await call("", "list", {}, 401);
     await call("admin", "read", { stay: "invalid" }, 400);
     await call("", "begin", { signup: false });
-    await call("", "begin", { signup: true, code: "x".repeat(32) });
+    await call("", "begin", { signup: true });
     await call("admin", "list", {}, 403, "https://elsewhere.test");
-    await call("", "begin", { signup: true, code: "bad" }, 403);
+    await call("", "beginBackup", {}, 401);
+    await call("admin", "beginBackup", {}, 403);
+    await call("", "googleStart", { intent: "login" }, 403);
     await call("", "finish", { response: { id: "fake" } }, 403);
     const { id: stay } = await call("admin", "create", {
       name: "Test",
@@ -104,11 +106,27 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
     const add = { stay, person: "Dev", role: "OWNER", date: "2028-02-16" };
     const original = await call("admin", "add", add);
     const pending = (await call("admin", "read", fields)).members[1];
-    const { code } = await call("admin", "invite", { stay, member: pending.id });
+    const expired = await call("admin", "invite", { stay, member: pending.id });
+    await tx((q) => q(`UPDATE "Invite" SET expires=now()-interval '1 minute'`));
+    await call("", "preview", expired, 403);
+    await call("guest", "join", expired, 403);
+    const { code } = await call("admin", "invite", {
+      stay,
+      member: pending.id,
+    });
+    await call("", "preview", original, 403);
+    assert.deepEqual(await call("", "preview", { code }), {
+      stay: "Test",
+      inviter: "Me",
+      person: "Dev",
+    });
+    await call("", "join", { code }, 401);
+    await call("admin", "join", { code }, 409);
     await call("guest", "join", original, 403);
     await call("guest", "read", fields, 403);
     await call("guest", "join", { code });
     await call("other", "join", { code }, 403);
+    await call("", "preview", { code }, 403);
     await call("guest", "add", add, 403);
     const past = { stay, month: "2025-04-01" };
     await tx((q) =>

@@ -1,6 +1,7 @@
 import { mutate, readExpenses, readTransfers } from "./ledger.ts";
+import { authorize, googleSubject, type Google } from "./google.ts";
 import { appName } from "../shared/brand.ts";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -48,18 +49,13 @@ async function invite(q: Query, id: string, member: string) {
   check(result.length);
   return { code };
 }
-export function service(
-  tx: Transaction,
-  origin: string,
-  enrollment: string | null,
-) {
+export function service(tx: Transaction, origin: string, google?: Google) {
   const rpID = new URL(origin).hostname;
   const secure = origin.startsWith("https:");
   if (
-    (!secure &&
-      origin !== "http://localhost:4390" &&
-      origin !== "http://localhost:4391") ||
-    (secure && (!enrollment || enrollment.length < 32))
+    !secure &&
+    origin !== "http://localhost:4390" &&
+    origin !== "http://localhost:4391"
   )
     throw Error("Invalid configuration");
   const scopedHash = (value: string) => hash(origin + "|" + value);
@@ -108,18 +104,143 @@ export function service(
       const b = parsed.data;
       operation = b.action;
       const sid = scopedHash(get("sid"));
-      if (b.action === "begin") {
-        if (b.signup && enrollment)
-          check(
-            timingSafeEqual(
-              Buffer.from(hash(b.code || "")),
-              Buffer.from(hash(enrollment)),
-            ),
+      if (b.action === "authOptions") return reply({ google: !!google });
+      if (b.action === "preview") {
+        const [details] = await tx((q) =>
+          q(
+            `SELECT s.name AS stay, admin."displayName" AS inviter, m."displayName" AS person
+          FROM "Invite" i JOIN "Stay" s ON s.id=i."stayId"
+          JOIN "StayMember" admin ON admin."stayId"=s.id AND admin."isAdmin"
+          JOIN "StayMember" m ON m."stayId"=s.id AND m.id=i."memberId"
+          WHERE i.hash=$1 AND i.expires>now() AND m."accountId" IS NULL`,
+            [hash(b.code)],
+          ),
+        );
+        check(details);
+        return reply(details);
+      }
+      const fresh = async (q: Query) => {
+        const [active] = await q(
+          'SELECT "accountId" FROM "Session" WHERE hash=$1 AND expires>now() FOR UPDATE',
+          [sid],
+        );
+        check(active, 401);
+        const [recent] = await q(
+          'SELECT 1 FROM "Challenge" WHERE hash=$1 AND expires>now()',
+          [scopedHash("recent:" + sid)],
+        );
+        check(recent);
+        return active.accountId as string;
+      };
+      const session = token();
+      const createSession = async (q: Query, account: string) => {
+        await q('DELETE FROM "Session" WHERE hash=$1', [sid]);
+        const next = scopedHash(session);
+        await q(
+          `INSERT INTO "Session" VALUES ($1,$2,now()+interval '30 days')`,
+          [next, account],
+        );
+        await q(
+          `INSERT INTO "Challenge" VALUES ($1,'recent',false,now()+interval '5 minutes')`,
+          [scopedHash("recent:" + next)],
+        );
+      };
+      const allowChallenge = async (q: Query) => {
+        const ip = hash(req.headers.get("x-vercel-forwarded-for") || "local");
+        const [rate] = await q(
+          `INSERT INTO "Throttle" VALUES ($1,1,now()+interval '5 minutes') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=greatest("Throttle".expires, CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END) RETURNING hits`,
+          [ip],
+        );
+        if (rate.hits > 30) return false;
+        for (const t of ["Session", "Challenge", "Throttle", "Invite"])
+          await q('DELETE FROM "' + t + '" WHERE expires<now()');
+        return true;
+      };
+      if (b.action === "googleStart") {
+        check(google);
+        const state = token(),
+          verifier = token();
+        const ok = await tx(async (q) => {
+          if (!(await allowChallenge(q))) return false;
+          if (b.intent === "link") await fresh(q);
+          await q(
+            `INSERT INTO "Challenge" VALUES ($1,$2,false,now()+interval '5 minutes')`,
+            [
+              scopedHash("oauth:" + state + ":" + verifier),
+              b.intent === "link" ? "link:" + sid : b.intent,
+            ],
           );
-        const options = b.signup
+          return true;
+        });
+        check(ok, 429);
+        cookie("oauth", verifier, 300);
+        return reply({ url: authorize(google, origin, state, verifier) });
+      }
+      if (b.action === "googleFinish") {
+        check(google);
+        const verifier = get("oauth");
+        check(verifier);
+        const [attempt] = await tx((q) =>
+          q(
+            'DELETE FROM "Challenge" WHERE hash=$1 AND expires>now() RETURNING challenge',
+            [scopedHash("oauth:" + b.state + ":" + verifier)],
+          ),
+        );
+        check(attempt);
+        cookie("oauth", "", 0);
+        const subject = await googleSubject(
+          google,
+          origin,
+          b.code,
+          verifier,
+        ).catch(() => null);
+        check(subject);
+        const linked = attempt.challenge === "link:" + sid;
+        await tx(async (q) => {
+          if (linked) {
+            const account = await fresh(q);
+            const updated = await q(
+              `UPDATE "Account" SET subject=$1 WHERE id=$2 AND (subject NOT LIKE 'google:%' OR subject=$1) RETURNING id`,
+              [subject, account],
+            );
+            check(updated.length, 409);
+            return;
+          }
+          check(["login", "signup"].includes(attempt.challenge));
+          const [user] = await q('SELECT id FROM "Account" WHERE subject=$1', [
+            subject,
+          ]);
+          if (user) await createSession(q, user.id);
+          else {
+            check(attempt.challenge === "signup", 404);
+            const [created] = await q(
+              'INSERT INTO "Account"(subject) VALUES ($1) RETURNING id',
+              [subject],
+            );
+            await createSession(q, created.id);
+          }
+        });
+        if (!linked) cookie("sid", session, 2592000);
+        return reply({ linked });
+      }
+      if (b.action === "begin" || b.action === "beginBackup") {
+        const backup = b.action === "beginBackup";
+        const signup = backup || b.signup;
+        const excludeCredentials = backup
+          ? await tx(async (q) => {
+              const account = await fresh(q);
+              const keys = await q(
+                'SELECT id FROM "Passkey" WHERE "accountId"=$1',
+                [account],
+              );
+              return keys.map(({ id }) => ({ id }));
+            })
+          : undefined;
+        const options = signup
           ? await generateRegistrationOptions({
               rpID,
               rpName: appName,
+              excludeCredentials,
               userName: appName + " " + token().slice(0, 6),
               authenticatorSelection: {
                 residentKey: "required",
@@ -132,17 +253,16 @@ export function service(
             });
         const key = token();
         const ok = await tx(async (q) => {
-          const ip = hash(req.headers.get("x-vercel-forwarded-for") || "local");
-          const [rate] = await q(
-            `INSERT INTO "Throttle" VALUES ($1,1,now()+interval '5 minutes') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=greatest("Throttle".expires, CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END) RETURNING hits`,
-            [ip],
-          );
-          if (rate.hits > 30) return false;
-          for (const t of ["Session", "Challenge", "Throttle", "Invite"])
-            await q('DELETE FROM "' + t + '" WHERE expires<now()');
+          if (!(await allowChallenge(q))) return false;
           await q(
             `INSERT INTO "Challenge" VALUES ($1,$2,$3,now()+interval '3 minutes')`,
-            [scopedHash(key), options.challenge, b.signup],
+            [
+              scopedHash("passkey:" + key),
+              backup
+                ? "backup:" + sid + ":" + options.challenge
+                : options.challenge,
+              signup,
+            ],
           );
           return true;
         });
@@ -154,14 +274,17 @@ export function service(
         const [item] = await tx((q) =>
           q(
             'DELETE FROM "Challenge" WHERE hash=$1 AND expires>now() RETURNING *',
-            [scopedHash(get("challenge"))],
+            [scopedHash("passkey:" + get("challenge"))],
           ),
         );
         check(item);
         cookie("challenge", "", 0);
-        const session = token();
+        const backup = item.challenge.startsWith("backup:");
+        if (backup) check(item.challenge.startsWith("backup:" + sid + ":"));
         const params = {
-          expectedChallenge: item.challenge,
+          expectedChallenge: backup
+            ? item.challenge.split(":")[2]
+            : item.challenge,
           expectedOrigin: origin,
           expectedRPID: rpID,
           requireUserVerification: true,
@@ -175,11 +298,14 @@ export function service(
             }).catch(() => null);
             check(result?.verified && result.registrationInfo);
             const cred = result.registrationInfo.credential;
-            const [row] = await q(
-              'INSERT INTO "Account"(subject) VALUES ($1) RETURNING id',
-              [token()],
-            );
-            account = row.id;
+            if (backup) account = await fresh(q);
+            else {
+              const [row] = await q(
+                'INSERT INTO "Account"(subject) VALUES ($1) RETURNING id',
+                [token()],
+              );
+              account = row.id;
+            }
             await q('INSERT INTO "Passkey" VALUES ($1,$2,$3,$4)', [
               cred.id,
               account,
@@ -208,13 +334,9 @@ export function service(
               result.authenticationInfo.newCounter,
             ]);
           }
-          await q('DELETE FROM "Session" WHERE hash=$1', [sid]);
-          await q(
-            `INSERT INTO "Session" VALUES ($1,$2,now()+interval '7 days')`,
-            [scopedHash(session), account],
-          );
+          await createSession(q, account);
         });
-        cookie("sid", session, 604800);
+        cookie("sid", session, 2592000);
         return reply({});
       }
       if (b.action === "logout") {
@@ -226,10 +348,17 @@ export function service(
       return reply(
         await tx(async (q) => {
           const [session] = await q(
-            'SELECT "accountId" FROM "Session" WHERE hash=$1 AND expires>now()',
+            `SELECT "accountId", expires < now()+interval '7 days' AS renew FROM "Session" WHERE hash=$1 AND expires>now()`,
             [sid],
           );
           check(session, 401);
+          if (session.renew) {
+            await q(
+              `UPDATE "Session" SET expires=now()+interval '30 days' WHERE hash=$1 AND expires>now()`,
+              [sid],
+            );
+            cookie("sid", get("sid"), 2592000);
+          }
           const account = session.accountId;
           if (b.action === "list")
             return await q(
@@ -250,6 +379,11 @@ export function service(
               [hash(b.code)],
             );
             check(i);
+            const already = await q(
+              'SELECT 1 FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
+              [i.stayId, account],
+            );
+            check(!already.length, 409);
             const rows = await q(
               'UPDATE "StayMember" SET "accountId"=$1 WHERE "stayId"=$2 AND id=$3 AND "accountId" IS NULL RETURNING "stayId" AS id',
               [account, i.stayId, i.memberId],

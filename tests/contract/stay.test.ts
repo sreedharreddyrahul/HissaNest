@@ -100,3 +100,27 @@ test("the browser sends a same-origin save and surfaces a stale revision", async
   await assert.rejects(api(data), { status: 409 });
   assert.equal(fetchMock.mock.callCount(), 1);
 });
+
+test("passkeys need no registration code and invitation tokens are bounded", () => {
+  assert.deepEqual(stayRequest.parse({ action: "begin", signup: true }), {
+    action: "begin",
+    signup: true,
+  });
+  assert.equal(
+    stayRequest.safeParse({ action: "preview", code: "bad" }).success,
+    false,
+  );
+  assert.equal(
+    stayRequest.safeParse({ action: "googleStart", intent: "merge" }).success,
+    false,
+  );
+  assert.equal(
+    responses.preview.safeParse({
+      stay: "Lakeview",
+      person: "Sky",
+      inviter: "A",
+      accountId: stay,
+    }).success,
+    false,
+  );
+});

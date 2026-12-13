@@ -30,12 +30,24 @@ const name = z.string().trim().min(1).max(60),
   date = z.iso.date().regex(/^20/),
   stay = z.uuid(),
   month = date.refine((v) => v.endsWith("-01"));
+const inviteCode = z.string().regex(/^[\w-]{43}$/);
 export const stayRequest = z.discriminatedUnion("action", [
   ...mutations,
   z.object({
     action: z.literal("begin"),
     signup: z.boolean(),
-    code: z.string().max(128).optional(),
+  }),
+  z.object({ action: z.literal("authOptions") }),
+  z.object({ action: z.literal("preview"), code: inviteCode }),
+  z.object({ action: z.literal("beginBackup") }),
+  z.object({
+    action: z.literal("googleStart"),
+    intent: z.enum(["login", "signup", "link"]),
+  }),
+  z.object({
+    action: z.literal("googleFinish"),
+    state: inviteCode,
+    code: z.string().min(1).max(4096),
   }),
   z.object({
     action: z.literal("finish"),
@@ -60,7 +72,7 @@ export const stayRequest = z.discriminatedUnion("action", [
   z.object({ action: z.literal("invite"), stay, member: stay }),
   z.object({
     action: z.literal("join"),
-    code: z.string().regex(/^[\w-]{43}$/),
+    code: inviteCode,
   }),
   z.object({ action: z.literal("read"), stay, month }),
   z.object({
@@ -98,7 +110,7 @@ const resident = z.union([
 ]);
 const empty = z.strictObject({});
 const identifier = z.strictObject({ id: stay });
-const invitation = z.strictObject({ code: z.string().regex(/^[\w-]{43}$/) });
+const invitation = z.strictObject({ code: inviteCode });
 const expense = z.strictObject({
   id: stay,
   title: z.string(),
@@ -119,6 +131,15 @@ export const failure = z.strictObject({ error: z.int().min(400).max(599) });
 export const responses = {
   // SimpleWebAuthn owns the remaining credential options.
   begin: z.looseObject({ challenge: z.string().min(1) }),
+  authOptions: z.strictObject({ google: z.boolean() }),
+  preview: z.strictObject({
+    stay: z.string(),
+    inviter: z.string(),
+    person: z.string(),
+  }),
+  beginBackup: z.looseObject({ challenge: z.string().min(1) }),
+  googleStart: z.strictObject({ url: z.url() }),
+  googleFinish: z.strictObject({ linked: z.boolean() }),
   finish: empty,
   logout: empty,
   list: z.array(

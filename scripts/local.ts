@@ -1,4 +1,5 @@
 /// <reference types="emscripten" />
+import { googleConfig } from "../src/server/google.ts";
 import { mkdirSync, chmodSync } from "node:fs";
 
 import { createServer } from "node:http";
@@ -40,7 +41,7 @@ async function database(): Promise<Transaction> {
       work(async (s, v) => (await t.query<Record<string, any>>(s, v)).rows),
     );
 }
-const run = service(await database(), origin, null);
+const run = service(await database(), origin, googleConfig());
 createServer(async (req, res) => {
   try {
     if (req.headers.host !== "localhost:" + port)

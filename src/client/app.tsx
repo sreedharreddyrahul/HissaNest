@@ -1,5 +1,6 @@
 import { Workspace, type Tab } from "./workspace.js";
-import type { Stay, Resident, View } from "../contracts/stay.ts";
+import { invitationURL, invitationCode } from "./invitations.ts";
+import type { Result, Stay, Resident, View } from "../contracts/stay.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Logo } from "./logo.tsx";
@@ -81,6 +82,10 @@ function daysFor(p: Resident, m: string) {
 }
 const count = (s: string, x: string) => s.split(x).length - 1;
 function App() {
+  const [incoming, setIncoming] = useState<
+    Result<"preview"> & { code: string }
+  >();
+  const [google, setGoogle] = useState(false);
   const [tab, setTab] = useState<Tab>("Dashboard");
   const [stays, list] = useState<Stay[] | null>(null),
     [stay, setStay] = useState<Stay>(),
@@ -95,6 +100,7 @@ function App() {
     [paint, brush] = useState("A"),
     [note, notice] = useState("");
   function nav(x: string) {
+    if (x === "home" && incoming) clearInvitation();
     window.scrollTo(0, 0);
     show(x);
     warn("");
@@ -153,9 +159,164 @@ function App() {
       await load(all.find((s) => s.id === preferred) || all[0], month);
     } else nav("create");
   }
+  function clearInvitation() {
+    setIncoming(undefined);
+    history.replaceState(null, "", "/");
+  }
+  async function join(token: string) {
+    try {
+      const result = await api({ action: "join", code: token });
+      clearInvitation();
+      await refresh(result.id);
+    } catch (e) {
+      if (!(e instanceof RequestFailure) || ![403, 409].includes(e.status))
+        throw e;
+      clearInvitation();
+      await refresh();
+      warn(
+        e.status === 409
+          ? "This account already belongs to that Stay. The invitation is still available for another account."
+          : "This invitation expired or was replaced or used. Ask the Stay admin for a new link.",
+      );
+    }
+  }
+  async function showInvitation(value: string) {
+    const token = invitationCode(location.origin, value);
+    let details;
+    try {
+      details = await api({ action: "preview", code: token });
+    } catch (e) {
+      if (!(e instanceof RequestFailure) || e.status !== 403) throw e;
+      clearInvitation();
+      await refresh().catch((error) => {
+        if (error instanceof RequestFailure && error.status === 401)
+          nav("login");
+        else throw error;
+      });
+      warn(
+        "This invitation expired or was replaced or used. Ask the Stay admin for a new link.",
+      );
+      return;
+    }
+    history.replaceState(null, "", invitationURL(location.origin, token));
+    setIncoming({ ...details, code: token });
+    const all = await api({ action: "list" });
+    list(all);
+    nav("accept");
+  }
+  async function startGoogle(intent: "login" | "signup" | "link") {
+    const { url } = await api({ action: "googleStart", intent });
+    if (incoming)
+      sessionStorage.setItem(
+        "hn-join-" + new URL(url).searchParams.get("state"),
+        incoming.code,
+      );
+    location.assign(url);
+  }
+  async function initialize() {
+    const params = new URLSearchParams(location.search);
+    const state = params.get("state");
+    if (state) history.replaceState(null, "", "/");
+    setGoogle((await api({ action: "authOptions" })).google);
+    if (state) {
+      const key = "hn-join-" + state;
+      const token = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      const code = params.get("code");
+      try {
+        if (!code) throw Error("Google sign-in cancelled.");
+        const result = await api({ action: "googleFinish", code, state });
+        if (token && !result.linked) return await join(token);
+        await refresh();
+        if (result.linked) {
+          setTab("Settings");
+          notice(
+            "Google account linked. You can now sign in with either method.",
+          );
+        }
+      } catch (error) {
+        if (token)
+          history.replaceState(null, "", invitationURL(location.origin, token));
+        await (token ? showInvitation(token) : refresh()).catch((e) => {
+          if (e instanceof RequestFailure && e.status === 401) nav("login");
+          else throw e;
+        });
+        warn(
+          error instanceof RequestFailure && error.status === 409
+            ? "That Google account is already linked or a different account is linked here. Sign in with your original method."
+            : error instanceof Error
+              ? error.message
+              : "Google sign-in failed.",
+        );
+      }
+      return;
+    }
+    if (location.hash.startsWith("#join=")) {
+      try {
+        invitationCode(location.origin, location.href);
+      } catch {
+        clearInvitation();
+        nav("login");
+        warn("Incomplete invitation. Ask for a new link.");
+        return;
+      }
+      await showInvitation(location.href);
+    } else await refresh();
+  }
   useEffect(() => {
-    void run(() => refresh());
+    void run(initialize);
   }, []);
+  useEffect(() => {
+    function changed() {
+      if (location.hash.startsWith("#join=") && leave()) location.reload();
+    }
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, [days, original]);
+  async function recovery(method: "google" | "passkey") {
+    try {
+      if (method === "google") return await startGoogle("link");
+      const optionsJSON = await api({ action: "beginBackup" });
+      const response = await startRegistration({ optionsJSON });
+      await api({ action: "finish", response: { ...response } });
+      notice("Passkey saved to this account.");
+    } catch (e) {
+      if (e instanceof RequestFailure && e.status === 403)
+        throw Error(
+          "For your safety, sign out and sign back in before adding a sign-in method. Try within five minutes.",
+        );
+      throw e;
+    }
+  }
+  const recoveryActions = (
+    <>
+      <h3>Sign-in and recovery</h3>
+      <p>
+        Within five minutes of signing in, save a backup passkey on another
+        device or password manager.
+      </p>
+      <div className="buttons">
+        <button
+          type="button"
+          className="secondary"
+          disabled={pending}
+          onClick={() => void run(() => recovery("passkey"))}
+        >
+          Add a passkey
+        </button>
+        {google && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={pending}
+            onClick={() => void run(() => recovery("google"))}
+          >
+            Link Google account
+          </button>
+        )}
+      </div>
+    </>
+  );
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
@@ -168,14 +329,18 @@ function App() {
                 optionsJSON: await api({
                   action: "begin",
                   signup: true,
-                  code: field("code") || undefined,
                 }),
               })
             : await startAuthentication({
                 optionsJSON: await api({ action: "begin", signup: false }),
               });
         await api({ action: "finish", response: { ...response } });
-        await refresh();
+        if (incoming) await join(incoming.code);
+        else await refresh();
+      } else if (page === "accept" && incoming) {
+        await join(incoming.code);
+      } else if (page === "join") {
+        await showInvitation(field("code"));
       } else if (page === "add" && stay) {
         const role = field("role");
         if (role !== "OWNER" && role !== "MEMBER")
@@ -190,17 +355,14 @@ function App() {
         await load(stay, month);
         setTab("Housemates");
         invite(result.code);
-      } else if (page === "create" || page === "join") {
-        const result =
-          page === "create"
-            ? await api({
-                action: "create",
-                name: field("name"),
-                locality: field("locality"),
-                person: field("person"),
-                date: field("date"),
-              })
-            : await api({ action: "join", code: field("code") });
+      } else if (page === "create") {
+        const result = await api({
+          action: "create",
+          name: field("name"),
+          locality: field("locality"),
+          person: field("person"),
+          date: field("date"),
+        });
         await refresh(result.id);
       }
     });
@@ -214,6 +376,7 @@ function App() {
   }
   const auth = page === "login" || page === "signup";
   const titles: Record<string, string> = {
+    accept: "Join this Stay",
     login: "Welcome back",
     signup: "Create your account",
     create: "Create a Stay",
@@ -245,7 +408,7 @@ function App() {
           <Illustration />
         </aside>
         <form key={page} onSubmit={submit}>
-          {stay && (
+          {stay && !incoming && (
             <button
               type="button"
               disabled={pending}
@@ -255,11 +418,20 @@ function App() {
               Back to Stay
             </button>
           )}
-          <h2>{titles[page]}</h2>
+          <h2>{incoming ? "Join " + incoming.stay : titles[page]}</h2>
+          {incoming && (
+            <p>
+              <strong>{incoming.inviter}</strong> invited you to join as{" "}
+              <strong>{incoming.person}</strong>.{" "}
+              {page === "accept"
+                ? "Continue with the signed-in account, or switch accounts."
+                : "Sign in or create an account to accept."}
+            </p>
+          )}
           {page === "add" && stay && (
             <p>
-              Create a single-use code for {stay.name}. Share it privately with
-              your housemate after they register.
+              Create a private link for {stay.name}. Your housemate can sign in
+              or register when they open it.
             </p>
           )}
           {auth ? (
@@ -269,26 +441,15 @@ function App() {
                   ? "Use your device’s fingerprint, face recognition or PIN to sign in."
                   : "Save a passkey to your device or password manager. Keep a synced copy to avoid losing access."}
               </p>
-              {page === "signup" && !local && (
-                <label>
-                  Private registration code
-                  <input
-                    name="code"
-                    type="password"
-                    required
-                    autoComplete="off"
-                  />
-                </label>
-              )}
             </>
-          ) : page === "join" ? (
+          ) : page === "accept" ? null : page === "join" ? (
             <label>
-              Invitation code
+              Invitation link or code
               <input
                 name="code"
                 required
                 autoComplete="off"
-                placeholder="Paste your single-use code"
+                placeholder="Paste the link from your housemate"
               />
             </label>
           ) : (
@@ -348,15 +509,73 @@ function App() {
             {pending
               ? "Please wait…"
               : page === "login"
-                ? "Sign in with a passkey"
+                ? incoming
+                  ? "Sign in and join"
+                  : "Sign in with a passkey"
                 : page === "signup"
-                  ? "Create passkey"
+                  ? incoming
+                    ? "Create passkey and join"
+                    : "Create passkey"
                   : page === "add"
                     ? "Create invitation"
-                    : titles[page]}
+                    : page === "accept"
+                      ? "Accept invitation"
+                      : page === "join"
+                        ? "Review invitation"
+                        : titles[page]}
             <ArrowRight size={17} />
           </button>
-          {page !== "add" && (
+          {auth && google && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={pending}
+              onClick={() =>
+                void run(() =>
+                  startGoogle(page === "login" ? "login" : "signup"),
+                )
+              }
+            >
+              {page === "signup"
+                ? "Sign up with Google"
+                : "Continue with Google"}
+              {incoming ? " and join" : ""}
+            </button>
+          )}
+          {incoming && (
+            <button
+              type="button"
+              className="link"
+              disabled={pending}
+              onClick={() => {
+                clearInvitation();
+                if (stay) nav("home");
+                else if (stays) void run(() => refresh());
+                else nav("login");
+              }}
+            >
+              Decline for now
+            </button>
+          )}
+          {page === "accept" && (
+            <button
+              type="button"
+              className="link"
+              disabled={pending}
+              onClick={() =>
+                void run(async () => {
+                  await api({ action: "logout" });
+                  list(null);
+                  setStay(undefined);
+                  setView(undefined);
+                  nav("login");
+                })
+              }
+            >
+              Switch account
+            </button>
+          )}
+          {page !== "add" && page !== "accept" && (
             <button
               type="button"
               disabled={pending}
@@ -389,7 +608,7 @@ function App() {
                 ? prismaPreview
                   ? "Local preview · stored in Prisma Postgres"
                   : "Local workspace · stored on this Mac"
-                : "Private workspace · invitation only"}
+                : "Your device keeps your passkey private"}
             </small>
           )}
         </form>
@@ -402,20 +621,22 @@ function App() {
         <section className="invite">
           <b>Single-use invitation · valid for 48 hours</b>
           <p>
-            Share privately with the intended housemate. They’ll need a
-            registered account.
+            Share this link privately with your housemate. Anyone with the link
+            can claim their place.
           </p>
-          <code>{code}</code>
+          <code>{invitationURL(location.origin, code)}</code>
           <button
             onClick={() =>
               run(async () => {
-                await navigator.clipboard.writeText(code);
+                await navigator.clipboard.writeText(
+                  invitationURL(location.origin, code),
+                );
                 notice("Copied");
               })
             }
           >
             <Copy size={16} />
-            Copy code
+            Copy invitation link
           </button>
           <button onClick={() => invite("")}>Dismiss</button>
         </section>
@@ -442,6 +663,9 @@ function App() {
         <main className="wrap" aria-busy={pending}>
           {feedback}
           {form}
+          {stays && !incoming && (
+            <section className="settings">{recoveryActions}</section>
+          )}
           {error && page === "loading" && (
             <button onClick={() => location.reload()}>Retry</button>
           )}
@@ -598,7 +822,7 @@ function App() {
       {stay.isAdmin && view.members.length === 1 && (
         <p className="only-person">
           You’re the first resident. Use <b>Invite housemate</b> to create a
-          code for someone else.
+          link for someone else.
         </p>
       )}
       {view.members.map((m) => {
@@ -671,6 +895,7 @@ function App() {
             ),
           );
       }}
+      recovery={recoveryActions}
       signOut={signOut}
       calendar={calendar}
       housemates={housemates}
