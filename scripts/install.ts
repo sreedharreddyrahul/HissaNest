@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { postgres } from "./db.ts";
+import { postgres } from "../src/server/db.ts";
 const url = process.env.PRISMA_CONNECTION_STRING;
 if (!url || process.argv[2] !== "--create-hissanest")
   throw Error("Requires a PostgreSQL URL and --create-hissanest");

@@ -1,3 +1,5 @@
+import type { Resident, Stay } from "../contracts/stay.ts";
+import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
 import {
   House,
@@ -22,7 +24,7 @@ import {
   Trash2,
   ChevronDown,
 } from "lucide-react";
-import { appName } from "./brand.ts";
+import { appName } from "../shared/brand.ts";
 import {
   categories,
   equal,
@@ -34,7 +36,7 @@ import {
   type Kind,
   type Ledger,
   type Expense,
-} from "./ledger.ts";
+} from "../domain/ledger.ts";
 
 export const tabs = [
   "Dashboard",
@@ -45,21 +47,6 @@ export const tabs = [
   "Settings",
 ] as const;
 export type Tab = (typeof tabs)[number];
-export type Resident = {
-  id: string;
-  name: string;
-  start: string;
-  end: string | null;
-  role: string;
-  linked: boolean;
-};
-export type Stay = {
-  id: string;
-  name: string;
-  locality: string;
-  isAdmin: boolean;
-  me: string;
-};
 const icons = [
   LayoutDashboard,
   ReceiptText,
@@ -90,7 +77,7 @@ type Props = {
   change: (id: string) => void;
   move: (n: number) => void;
   signOut: () => void;
-  post: (data: Record<string, unknown>, message: string) => Promise<boolean>;
+  post: (data: LedgerCommand, message: string) => Promise<boolean>;
   calendar: ReactNode;
   housemates: ReactNode;
   art: ReactNode;
@@ -133,7 +120,9 @@ function Entry({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          const title = new FormData(e.currentTarget).get("title");
+          const title = String(
+            new FormData(e.currentTarget).get("title") ?? "",
+          );
           if (
             await post(
               {

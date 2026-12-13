@@ -1,5 +1,5 @@
-import { mutations, mutate, readExpenses, readTransfers } from "./ledger.ts";
-import { appName } from "../brand.ts";
+import { mutate, readExpenses, readTransfers } from "./ledger.ts";
+import { appName } from "../shared/brand.ts";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   generateAuthenticationOptions,
@@ -7,55 +7,10 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import { z } from "zod";
+import { stayRequest } from "../contracts/stay.ts";
 import type { Transaction, Query } from "./db.ts";
 const token = () => randomBytes(32).toString("base64url");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-const name = z.string().trim().min(1).max(60),
-  date = z.iso.date().regex(/^20/),
-  stay = z.uuid(),
-  month = date.refine((v) => v.endsWith("-01"));
-const input = z.discriminatedUnion("action", [
-  ...mutations,
-  z.object({
-    action: z.literal("begin"),
-    signup: z.boolean(),
-    code: z.string().max(128).optional(),
-  }),
-  z.object({
-    action: z.literal("finish"),
-    response: z.object({ id: z.string().min(1).max(1500) }).passthrough(),
-  }),
-  z.object({ action: z.literal("logout") }),
-  z.object({ action: z.literal("list") }),
-  z.object({
-    action: z.literal("create"),
-    name,
-    locality: name,
-    person: name,
-    date,
-  }),
-  z.object({
-    action: z.literal("add"),
-    stay,
-    person: name,
-    date,
-    role: z.enum(["OWNER", "MEMBER"]),
-  }),
-  z.object({ action: z.literal("invite"), stay, member: stay }),
-  z.object({
-    action: z.literal("join"),
-    code: z.string().regex(/^[\w-]{43}$/),
-  }),
-  z.object({ action: z.literal("read"), stay, month }),
-  z.object({
-    action: z.literal("save"),
-    stay,
-    month,
-    revision: z.int().nonnegative(),
-    days: z.string().regex(/^[HA?-]{28,31}$/),
-  }),
-]);
 class Problem extends Error {
   status: number;
   constructor(status = 403) {
@@ -148,7 +103,7 @@ export function service(
       check(Number(req.headers.get("content-length")) <= 32768, 413);
       const raw = await req.text();
       check(raw.length <= 32768, 413);
-      const parsed = input.safeParse(JSON.parse(raw));
+      const parsed = stayRequest.safeParse(JSON.parse(raw));
       check(parsed.success, 400);
       const b = parsed.data;
       operation = b.action;

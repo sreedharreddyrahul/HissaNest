@@ -1,6 +1,6 @@
 @font-face {
   font-family: Inter;
-  src: url("./node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
   font-weight: 100 900;
 }
 * {

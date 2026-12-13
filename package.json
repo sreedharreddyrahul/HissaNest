@@ -3,13 +3,18 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "build": "tsc && esbuild app.tsx --bundle --outdir=public --loader:.woff2=file --minify",
-    "start": "npm run build && node --env-file=.env.local local.ts --prisma",
-    "test": "tsc && node --test design/rules.test.ts backend/service.test.ts",
+    "build": "tsc && esbuild src/client/app.tsx --bundle --outdir=public --loader:.woff2=file --minify",
+    "start": "npm run build && node --env-file=.env.local scripts/local.ts --prisma",
+    "test": "npm run typecheck && node --test \"tests/**/*.test.ts\"",
     "demo": "npm run build:demo && cd demo && node server.ts",
     "build:demo": "esbuild demo/app.tsx --bundle --outdir=demo/public --loader:.woff2=file --minify",
-    "offline": "npm run build && node local.ts",
-    "check:db": "node --env-file=.env.local backend/check.ts"
+    "offline": "npm run build && node scripts/local.ts",
+    "check:db": "node --env-file=.env.local scripts/check.ts",
+    "typecheck": "tsc",
+    "verify": "npm test && npm run build && npm run build:demo",
+    "test:unit": "node --test \"tests/unit/**/*.test.ts\"",
+    "test:contract": "node --test \"tests/contract/**/*.test.ts\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.ts\""
   },
   "keywords": [],
   "author": "",

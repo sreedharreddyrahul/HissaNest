@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { propose, markPaid } from "./rules.ts";
+import { propose, markPaid } from "../../docs/proposals/rules.ts";
 test("Every combination of three residents on a single day", () => {
   const states = ["OH", "OA", "O?", "MH", "MA", "M?", "--"];
   for (const a of states)

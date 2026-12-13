@@ -1,7 +1,8 @@
 import { Workspace, type Tab } from "./workspace.js";
-import type { Ledger } from "./ledger.ts";
+import type { Stay, Resident, View } from "../contracts/stay.ts";
+import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
-import { appName } from "./brand.js";
+import { appName } from "../shared/brand.ts";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -23,62 +24,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import "./style.css";
-type Stay = {
-  id: string;
-  name: string;
-  locality: string;
-  isAdmin: boolean;
-  me: string;
-};
-type Person = {
-  id: string;
-  name: string;
-  start: string;
-  end: string | null;
-  role: string;
-  linked: boolean;
-  dates?: string | null;
-  home?: number;
-  away?: number;
-};
-type View = Ledger & { members: Person[]; revision: number; locked: boolean };
 const today = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Kolkata",
 }).format(new Date());
 const prismaPreview = location.origin === "http://localhost:4391";
 const local = prismaPreview || location.origin === "http://localhost:4390";
-async function api(data: unknown) {
-  const r = await fetch("/api/stay", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-HissaNest": "1" },
-    body: JSON.stringify(data),
-    signal: AbortSignal.timeout(20000),
-  }).catch(() => {
-    throw new RequestFailure(
-      503,
-      "Could not reach the server. Please try again.",
-    );
-  });
-  if (!r.ok)
-    throw new RequestFailure(
-      r.status,
-      (
-        {
-          401: "Sign in again.",
-          403: "Access denied. Check your code or passkey.",
-          409: "Details changed. Reload to see the latest version.",
-          429: "Too many attempts. Try again in five minutes.",
-          400: "Check your dates and details.",
-        } as Record<number, string>
-      )[r.status] || "Service unavailable. Try again later.",
-    );
-  return r.json().catch(() => {
-    throw new RequestFailure(
-      502,
-      "Incomplete server response. Please try again.",
-    );
-  });
-}
 function Illustration() {
   return (
     <svg viewBox="0 0 440 265" aria-hidden="true" className="scene">
@@ -119,7 +69,7 @@ function Illustration() {
     </svg>
   );
 }
-function daysFor(p: Person, m: string) {
+function daysFor(p: Resident, m: string) {
   const d = new Date(m + "-01T00:00Z");
   d.setUTCMonth(d.getUTCMonth() + 1, 0);
   const days = Array.from({ length: d.getUTCDate() }, (_, i) => {
@@ -209,23 +159,50 @@ function App() {
   }, []);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    const fields = new FormData(e.currentTarget);
+    const field = (name: string) => String(fields.get(name) ?? "");
     void run(async () => {
       if (page === "login" || page === "signup") {
-        const signup = page === "signup";
-        const optionsJSON = await api({ action: "begin", signup, ...fields });
-        const response = signup
-          ? await startRegistration({ optionsJSON })
-          : await startAuthentication({ optionsJSON });
-        await api({ action: "finish", response });
+        const response =
+          page === "signup"
+            ? await startRegistration({
+                optionsJSON: await api({
+                  action: "begin",
+                  signup: true,
+                  code: field("code") || undefined,
+                }),
+              })
+            : await startAuthentication({
+                optionsJSON: await api({ action: "begin", signup: false }),
+              });
+        await api({ action: "finish", response: { ...response } });
         await refresh();
-      } else {
-        const result = await api({ action: page, stay: stay?.id, ...fields });
-        if (page === "add") {
-          await load(stay!, month);
-          setTab("Housemates");
-          invite(result.code);
-        } else await refresh(result.id);
+      } else if (page === "add" && stay) {
+        const role = field("role");
+        if (role !== "OWNER" && role !== "MEMBER")
+          throw Error("Choose a responsibility");
+        const result = await api({
+          action: "add",
+          stay: stay.id,
+          person: field("person"),
+          date: field("date"),
+          role,
+        });
+        await load(stay, month);
+        setTab("Housemates");
+        invite(result.code);
+      } else if (page === "create" || page === "join") {
+        const result =
+          page === "create"
+            ? await api({
+                action: "create",
+                name: field("name"),
+                locality: field("locality"),
+                person: field("person"),
+                date: field("date"),
+              })
+            : await api({ action: "join", code: field("code") });
+        await refresh(result.id);
       }
     });
   }
@@ -485,7 +462,7 @@ function App() {
       nav(page);
     }
   };
-  const post = async (data: Record<string, unknown>, message: string) => {
+  const post = async (data: LedgerCommand, message: string) => {
     let saved = false;
     await run(async () => {
       const selected = { stay: stay.id, month: month + "-01" };

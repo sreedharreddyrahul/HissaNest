@@ -1,5 +1,5 @@
-import { postgres } from "../backend/db.js";
-import { service } from "../backend/service.js";
+import { postgres } from "../src/server/db.js";
+import { service } from "../src/server/service.js";
 let handle: ReturnType<typeof service>;
 export default {
   async fetch(request: Request) {

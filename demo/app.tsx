@@ -1,4 +1,4 @@
-import { appName } from "../brand.js";
+import { appName } from "../src/shared/brand.js";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {

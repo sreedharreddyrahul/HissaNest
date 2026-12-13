@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
-import { postgres } from "./db.ts";
-import { service } from "./service.ts";
+import { postgres } from "../src/server/db.ts";
+import { service } from "../src/server/service.ts";
 
 const url = process.env.PRISMA_CONNECTION_STRING;
 if (!url) throw Error("Missing PRISMA_CONNECTION_STRING");

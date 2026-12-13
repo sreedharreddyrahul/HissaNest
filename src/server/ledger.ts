@@ -1,42 +1,15 @@
-import { z } from "zod";
+import type { Mutation } from "../contracts/stay.ts";
 import type { Query } from "./db.ts";
 import {
   balances,
   plan,
-  categories,
   equal,
   fixed,
   indiaToday,
   lastDay,
   type Expense,
   type Transfer,
-} from "../ledger.ts";
-const base = {
-  stay: z.uuid(),
-  month: z.iso.date().regex(/^20\d\d-\d\d-01$/),
-  revision: z.int().nonnegative(),
-};
-export const mutations = [
-  z.object({
-    ...base,
-    action: z.literal("expense"),
-    title: z.string().trim().min(1).max(80),
-    kind: z.enum(categoriesAsKeys()),
-    date: z.iso.date(),
-    amount: z.int().positive().max(100000000),
-    participants: z.array(z.uuid()).min(1).max(100),
-  }),
-  z.object({ ...base, action: z.literal("removeExpense"), expense: z.uuid() }),
-  z.object({ ...base, action: z.literal("finalize") }),
-  z.object({ ...base, action: z.literal("settle") }),
-] as const;
-function categoriesAsKeys() {
-  return Object.keys(categories) as [
-    keyof typeof categories,
-    ...(keyof typeof categories)[],
-  ];
-}
-type Mutation = z.infer<(typeof mutations)[number]>;
+} from "../domain/ledger.ts";
 export async function readExpenses(q: Query, args: string[]) {
   const rows = await q(
     `SELECT e.id,e.title,e.kind,e."payerId" AS payer,e."startsOn"::text AS date,e."amountPaise"::int AS amount,

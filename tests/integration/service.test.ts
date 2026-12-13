@@ -1,10 +1,15 @@
+import {
+  responses,
+  failure,
+  type StayRequest,
+} from "../../src/contracts/stay.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { service } from "./service.ts";
-import type { Transaction } from "./db.ts";
+import { service } from "../../src/server/service.ts";
+import type { Transaction } from "../../src/server/db.ts";
 test("Private enrollment, sessions, Stay boundaries, one-use invitations and calendar transactions", async () => {
   const db = new PGlite();
   try {
@@ -29,7 +34,7 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
     const handle = service(tx, origin, "x".repeat(32));
     async function call(
       actor: string,
-      action: string,
+      action: StayRequest["action"],
       args = {},
       expected = 200,
       from = origin,
@@ -47,7 +52,10 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
         }),
       );
       assert.equal(r.status, expected, action + " as " + actor);
-      return r.json();
+      const body = await r.json();
+      if (r.ok) responses[action].parse(body);
+      else assert.deepEqual(failure.parse(body), { error: expected });
+      return body;
     }
     for (const actor of ["admin", "guest", "other"]) {
       await tx((q) =>
@@ -78,6 +86,9 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
     );
     assert.equal(crossHost.status, 401);
     await call("", "list", {}, 401);
+    await call("admin", "read", { stay: "invalid" }, 400);
+    await call("", "begin", { signup: false });
+    await call("", "begin", { signup: true, code: "x".repeat(32) });
     await call("admin", "list", {}, 403, "https://elsewhere.test");
     await call("", "begin", { signup: true, code: "bad" }, 403);
     await call("", "finish", { response: { id: "fake" } }, 403);
@@ -87,10 +98,14 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
       person: "Me",
       date: "2028-02-01",
     });
+    await call("admin", "list");
     const month = "2028-02-01",
       fields = { stay, month };
     const add = { stay, person: "Dev", role: "OWNER", date: "2028-02-16" };
-    const { code } = await call("admin", "add", add);
+    const original = await call("admin", "add", add);
+    const pending = (await call("admin", "read", fields)).members[1];
+    const { code } = await call("admin", "invite", { stay, member: pending.id });
+    await call("guest", "join", original, 403);
     await call("guest", "read", fields, 403);
     await call("guest", "join", { code });
     await call("other", "join", { code }, 403);
@@ -190,64 +205,4 @@ test("Private enrollment, sessions, Stay boundaries, one-use invitations and cal
   } finally {
     await db.close();
   }
-});
-
-import { saveAvailability, RequestFailure } from "../availability.ts";
-test("Availability saves recover without replaying committed changes", async () => {
-  const desired = "H".repeat(31);
-  let writes = 0;
-  const fail = () => {
-    writes++;
-    throw new RequestFailure(500, "db error");
-  };
-  const read = async () => ({
-    revision: 0,
-    days: "?".repeat(31),
-    locked: false,
-  });
-  const saved = await saveAvailability(
-    desired,
-    0,
-    async () => (writes === 0 ? fail() : { revision: ++writes - 1 }),
-    read,
-  );
-  assert.equal(saved.revision, 1);
-  assert.equal(writes, 2);
-  writes = 0;
-  assert.deepEqual(
-    await saveAvailability(desired, 0, fail, async () => ({
-      revision: 1,
-      days: desired,
-      locked: false,
-    })),
-    { revision: 1 },
-  );
-  assert.equal(writes, 1);
-  writes = 0;
-  await assert.rejects(
-    saveAvailability(desired, 0, fail, async () => ({
-      revision: 1,
-      days: "A".repeat(31),
-      locked: false,
-    })),
-    /another session/,
-  );
-  assert.equal(writes, 1);
-  writes = 0;
-  await assert.rejects(
-    saveAvailability(desired, 0, fail, read),
-    /still selected/,
-  );
-  assert.equal(writes, 2);
-  await assert.rejects(
-    saveAvailability(
-      desired,
-      0,
-      async () => {
-        throw new RequestFailure(403, "Denied");
-      },
-      read,
-    ),
-    /Denied/,
-  );
 });

@@ -5,10 +5,10 @@ demo
 *.png
 *.md
 public/*.jpg
-local.ts
-backend/*.test.ts
-backend/check.ts
-backend/install.ts
-design
+scripts
+tests
+docs
+adr
+.github
 prisma
 node_modules
