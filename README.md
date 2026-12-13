@@ -1,7 +1,7 @@
 # HissaNest
 Making splits easy among friends in a "Stay".
 
-Dashboard opens for existing Stay members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Stay, New Stay, the default Stay preference for multiple Stays and sign-out under Settings.
+Dashboard opens for existing Stay members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Stay, New Stay and the default Stay preference under Settings. Open your profile at the top right to sign out.
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 

@@ -3,13 +3,13 @@ import { invitationURL, invitationCode } from "./invitations.ts";
 import type { Result, Stay, Resident, View } from "../contracts/stay.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
-import { Logo } from "./logo.tsx";
+import { Profile } from "./profile.tsx";
+import { Logo, NestLoader } from "./logo.tsx";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { startAuthentication } from "@simplewebauthn/browser";
 import {
   UserPlus,
-  LogOut,
   ArrowRight,
   Plus,
   ChevronLeft,
@@ -379,7 +379,9 @@ function App() {
     });
   const form =
     page === "loading" ? (
-      <p>Opening your Stay…</p>
+      error ? null : (
+        <NestLoader />
+      )
     ) : page !== "home" ? (
       <div className="welcome">
         <aside>
@@ -609,12 +611,7 @@ function App() {
             <div className="logo">
               <Logo />
             </div>
-            {stays && (
-              <button disabled={pending} onClick={signOut}>
-                <LogOut size={17} />
-                Sign out
-              </button>
-            )}
+            {stays && <Profile busy={pending} signOut={signOut} />}
           </div>
         </header>
         <main className="wrap" aria-busy={pending}>

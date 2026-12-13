@@ -190,7 +190,7 @@ select {
   font-size: 12px;
 }
 [role="alert"],
-[role="status"],
+p[role="status"],
 .info {
   border-radius: 12px;
   padding: 15px;
@@ -406,8 +406,7 @@ code {
   display: grid;
   gap: 6px;
 }
-.rail nav button,
-.exit {
+.rail nav button {
   justify-content: flex-start;
   gap: 14px;
   padding: 15px;
@@ -420,15 +419,6 @@ code {
   background: #f1edff;
   color: var(--accent);
   font-weight: 650;
-}
-.account {
-  margin-top: auto;
-  overflow-wrap: anywhere;
-  padding: 22px 12px 0;
-  border-top: 1px solid var(--border);
-}
-.exit {
-  padding: 14px 0 4px;
 }
 .panel {
   margin-left: var(--rail);
@@ -487,7 +477,11 @@ summary,
   padding: 10px 5px;
   font-size: 15px;
 }
+.month-short {
+  display: none;
+}
 .month {
+  margin-left: auto;
   background: white;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -799,8 +793,7 @@ summary strong,
     padding: 6px 4px calc(7px + env(safe-area-inset-bottom));
     box-shadow: 0 -4px 20px #24204207;
   }
-  .rail .logo,
-  .account {
+  .rail .logo {
     display: none;
   }
   .rail nav {
@@ -970,7 +963,10 @@ summary strong,
   border-radius: 24px;
   padding: 0 16px;
   min-height: 46px;
-  font: 500 14px/20px Roboto, Arial, sans-serif;
+  font:
+    500 14px/20px Roboto,
+    Arial,
+    sans-serif;
 }
 .google-signin:hover:not(:disabled) {
   background: #f5f8ff;
@@ -988,4 +984,131 @@ summary strong,
 }
 .settings.restore-stay h3 {
   margin: 0;
+}
+
+.profile {
+  position: relative;
+  flex: none;
+}
+.profile-trigger {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #eee9ff;
+  color: #5431bf;
+  border: 1px solid #dbd2fc;
+  font-size: 14px;
+  font-weight: 720;
+}
+.profile-trigger:hover,
+.profile-trigger[aria-expanded="true"] {
+  background: #6744ea;
+  color: #fff;
+  border-color: #6744ea;
+}
+.profile button:focus-visible {
+  outline: 3px solid #896afb;
+  outline-offset: 2px;
+}
+.profile-card {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(224px, 88vw);
+  z-index: 6;
+  background: white;
+  border: 1px solid #e5e5ef;
+  border-radius: 16px;
+  padding: 6px;
+  box-shadow:
+    0 12px 36px #23184c1c,
+    0 2px 6px #23184c08;
+}
+.profile-card > div {
+  padding: 11px;
+  border-bottom: 1px solid #eeedf5;
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+.profile-card small {
+  display: block;
+  margin-top: 4px;
+  color: #68647a;
+}
+.profile-card button {
+  width: 100%;
+  border-radius: 10px;
+  padding: 12px;
+  justify-content: flex-start;
+  color: #ac2842;
+}
+.profile-card button:hover {
+  background: #fff2f4;
+}
+.nest-loader {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 62vh;
+  gap: 22px;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.4px;
+}
+.nest-motion img {
+  display: block;
+}
+.nest-motion::after {
+  content: "";
+  display: block;
+  margin: 8px auto 0;
+  width: 48px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6744ea26;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nest-motion img {
+    animation: nest-lift 1.55s ease-in-out infinite;
+  }
+  .nest-motion::after {
+    animation: nest-shadow 1.55s ease-in-out infinite;
+  }
+}
+@keyframes nest-lift {
+  50% {
+    transform: translateY(-11px);
+  }
+}
+@keyframes nest-shadow {
+  50% {
+    transform: scaleX(0.68);
+    opacity: 0.42;
+  }
+}
+@media (max-width: 540px) {
+  .top .frame {
+    gap: 8px;
+  }
+  .month-full {
+    display: none;
+  }
+  .month-short {
+    display: inline;
+  }
+  .month b {
+    width: 64px;
+  }
+  .month button {
+    width: 30px;
+  }
+  .profile-trigger {
+    width: 36px;
+    height: 36px;
+    font-size: 13px;
+  }
+  .switch select {
+    max-width: 100%;
+    padding-inline: 2px;
+  }
 }

@@ -14,7 +14,6 @@ import {
   UserPlus,
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Wallet,
   ChartPie,
   ShoppingBasket,
@@ -24,6 +23,7 @@ import {
   Trash2,
   ChevronDown,
 } from "lucide-react";
+import { Profile } from "./profile.tsx";
 import { Logo } from "./logo.tsx";
 import {
   categories,
@@ -314,18 +314,6 @@ export function Workspace(p: Props) {
       <Logo />
     </button>
   );
-  const signout = (
-    <button
-      className="exit"
-      disabled={busy}
-      onClick={() => {
-        if (!adding || confirm("Discard this expense draft?")) p.signOut();
-      }}
-    >
-      <LogOut size={17} />
-      Sign out
-    </button>
-  );
   const list = (recent: boolean) => (
     <section className="expense-list">
       <div className="bar">
@@ -479,11 +467,6 @@ export function Workspace(p: Props) {
             );
           })}
         </nav>
-        <div className="account">
-          <b>{me.name}</b>
-          <small>{stay.isAdmin ? "Stay admin" : "Resident"}</small>
-          {signout}
-        </div>
       </div>
       <div className="panel">
         <div className="top">
@@ -512,7 +495,12 @@ export function Workspace(p: Props) {
               >
                 <ChevronLeft size={17} />
               </button>
-              <b>{label}</b>
+              <b>
+                <span className="month-full">{label}</span>
+                <span className="month-short">
+                  {label.slice(0, 3)} {month.slice(0, 4)}
+                </span>
+              </b>
               <button
                 aria-label="Next month"
                 disabled={busy || adding || !!p.overlay || month === "2099-12"}
@@ -521,6 +509,15 @@ export function Workspace(p: Props) {
                 <ChevronRight size={17} />
               </button>
             </div>
+            <Profile
+              name={me.name}
+              role={stay.isAdmin ? "Stay admin" : "Resident"}
+              busy={busy}
+              signOut={() => {
+                if (!adding || confirm("Discard this expense draft?"))
+                  p.signOut();
+              }}
+            />
           </div>
         </div>
         <main className="frame" aria-busy={busy}>
@@ -787,7 +784,6 @@ export function Workspace(p: Props) {
                     </button>
                   </div>
                   {p.recovery}
-                  {signout}
                 </section>
               )}
             </>
