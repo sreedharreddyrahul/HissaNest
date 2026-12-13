@@ -33,16 +33,12 @@ const name = z.string().trim().min(1).max(60),
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
 export const stayRequest = z.discriminatedUnion("action", [
   ...mutations,
-  z.object({
-    action: z.literal("begin"),
-    signup: z.boolean(),
-  }),
   z.object({ action: z.literal("authOptions") }),
   z.object({ action: z.literal("preview"), code: inviteCode }),
-  z.object({ action: z.literal("beginBackup") }),
+  z.object({ action: z.literal("restoreStart") }),
   z.object({
     action: z.literal("googleStart"),
-    intent: z.enum(["login", "signup", "link"]),
+    intent: z.enum(["continue", "login", "signup"]),
   }),
   z.object({
     action: z.literal("googleFinish"),
@@ -50,7 +46,7 @@ export const stayRequest = z.discriminatedUnion("action", [
     code: z.string().min(1).max(4096),
   }),
   z.object({
-    action: z.literal("finish"),
+    action: z.literal("restoreFinish"),
     response: z.object({ id: z.string().min(1).max(1500) }).passthrough(),
   }),
   z.object({ action: z.literal("logout") }),
@@ -130,17 +126,16 @@ const transfer = z.strictObject({
 export const failure = z.strictObject({ error: z.int().min(400).max(599) });
 export const responses = {
   // SimpleWebAuthn owns the remaining credential options.
-  begin: z.looseObject({ challenge: z.string().min(1) }),
-  authOptions: z.strictObject({ google: z.boolean() }),
+  authOptions: z.strictObject({ google: z.boolean(), legacy: z.boolean() }),
   preview: z.strictObject({
     stay: z.string(),
     inviter: z.string(),
     person: z.string(),
   }),
-  beginBackup: z.looseObject({ challenge: z.string().min(1) }),
+  restoreStart: z.looseObject({ challenge: z.string().min(1) }),
   googleStart: z.strictObject({ url: z.url() }),
   googleFinish: z.strictObject({ linked: z.boolean() }),
-  finish: empty,
+  restoreFinish: empty,
   logout: empty,
   list: z.array(
     z.strictObject({

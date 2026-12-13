@@ -101,11 +101,19 @@ test("the browser sends a same-origin save and surfaces a stale revision", async
   assert.equal(fetchMock.mock.callCount(), 1);
 });
 
-test("passkeys need no registration code and invitation tokens are bounded", () => {
-  assert.deepEqual(stayRequest.parse({ action: "begin", signup: true }), {
-    action: "begin",
-    signup: true,
-  });
+test("Google is the only sign-in path and legacy credential enrollment is disabled", () => {
+  for (const request of [
+    { action: "begin", signup: true },
+    { action: "begin", signup: false },
+    { action: "beginBackup" },
+    { action: "finish", response: { id: "old" } },
+  ]) {
+    assert.equal(stayRequest.safeParse(request).success, false);
+  }
+  assert.ok(
+    stayRequest.safeParse({ action: "googleStart", intent: "continue" })
+      .success,
+  );
   assert.equal(
     stayRequest.safeParse({ action: "preview", code: "bad" }).success,
     false,

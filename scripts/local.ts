@@ -68,7 +68,7 @@ createServer(async (req, res) => {
     }
     const file = req.url === "/" ? "index.html" : req.url?.slice(1) || "";
     if (
-      !/^(index\.html|icon\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
+      !/^(index\.html|icon\.svg|google\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
         file,
       )
     )

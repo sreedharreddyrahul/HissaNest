@@ -6,13 +6,9 @@ import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Logo } from "./logo.tsx";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  startRegistration,
-  startAuthentication,
-} from "@simplewebauthn/browser";
+import { startAuthentication } from "@simplewebauthn/browser";
 import {
   UserPlus,
-  KeyRound,
   LogOut,
   ArrowRight,
   Plus,
@@ -86,6 +82,7 @@ function App() {
     Result<"preview"> & { code: string }
   >();
   const [google, setGoogle] = useState(false);
+  const [legacy, setLegacy] = useState(false);
   const [tab, setTab] = useState<Tab>("Dashboard");
   const [stays, list] = useState<Stay[] | null>(null),
     [stay, setStay] = useState<Stay>(),
@@ -119,6 +116,7 @@ function App() {
       const message = e instanceof Error ? e.message : "Please retry.";
       if (message === "Sign in again.") {
         list(null);
+        setLegacy(false);
         setStay(undefined);
         setView(undefined);
         nav("login");
@@ -204,8 +202,8 @@ function App() {
     list(all);
     nav("accept");
   }
-  async function startGoogle(intent: "login" | "signup" | "link") {
-    const { url } = await api({ action: "googleStart", intent });
+  async function startGoogle() {
+    const { url } = await api({ action: "googleStart", intent: "continue" });
     if (incoming)
       sessionStorage.setItem(
         "hn-join-" + new URL(url).searchParams.get("state"),
@@ -217,7 +215,9 @@ function App() {
     const params = new URLSearchParams(location.search);
     const state = params.get("state");
     if (state) history.replaceState(null, "", "/");
-    setGoogle((await api({ action: "authOptions" })).google);
+    const options = await api({ action: "authOptions" });
+    setGoogle(options.google);
+    setLegacy(options.legacy);
     if (state) {
       const key = "hn-join-" + state;
       const token = sessionStorage.getItem(key);
@@ -225,15 +225,10 @@ function App() {
       const code = params.get("code");
       try {
         if (!code) throw Error("Google sign-in cancelled.");
-        const result = await api({ action: "googleFinish", code, state });
-        if (token && !result.linked) return await join(token);
+        await api({ action: "googleFinish", code, state });
+        setLegacy(false);
+        if (token) return await join(token);
         await refresh();
-        if (result.linked) {
-          setTab("Settings");
-          notice(
-            "Google account linked. You can now sign in with either method.",
-          );
-        }
       } catch (error) {
         if (token)
           history.replaceState(null, "", invitationURL(location.origin, token));
@@ -243,7 +238,7 @@ function App() {
         });
         warn(
           error instanceof RequestFailure && error.status === 409
-            ? "That Google account is already linked or a different account is linked here. Sign in with your original method."
+            ? "Google sign-in could not be completed. Try again."
             : error instanceof Error
               ? error.message
               : "Google sign-in failed.",
@@ -273,70 +268,64 @@ function App() {
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, [days, original]);
-  async function recovery(method: "google" | "passkey") {
+  const googleButton = (submit: boolean) => (
+    <button
+      type={submit ? "submit" : "button"}
+      className="google-signin"
+      disabled={pending || !google}
+      onClick={submit ? undefined : () => void run(startGoogle)}
+    >
+      <img src="/google.svg" alt="" width="20" height="20" />
+      {pending ? "Please wait…" : "Continue with Google"}
+    </button>
+  );
+  async function restore() {
     try {
-      if (method === "google") return await startGoogle("link");
-      const optionsJSON = await api({ action: "beginBackup" });
-      const response = await startRegistration({ optionsJSON });
-      await api({ action: "finish", response: { ...response } });
-      notice("Passkey saved to this account.");
+      const optionsJSON = await api({ action: "restoreStart" });
+      const response = await startAuthentication({ optionsJSON });
+      await api({ action: "restoreFinish", response: { ...response } });
+      await refresh();
+      notice("Your existing Stay is now linked to Google.");
     } catch (e) {
       if (e instanceof RequestFailure && e.status === 403)
         throw Error(
-          "For your safety, sign out and sign back in before adding a sign-in method. Try within five minutes.",
+          "Use the original device credential within five minutes of Google sign-in. Sign out and try again if needed.",
         );
       throw e;
     }
   }
-  const recoveryActions = (
+  const recoveryActions = legacy ? (
     <>
-      <h3>Sign-in and recovery</h3>
+      <h3>Move your Stay to Google</h3>
       <p>
-        Within five minutes of signing in, save a backup passkey on another
-        device or password manager.
+        Continue with Google, then choose Restore my Stay and verify your
+        original passkey once. Your balances and membership will stay together.
       </p>
-      <div className="buttons">
-        <button
-          type="button"
-          className="secondary"
-          disabled={pending}
-          onClick={() => void run(() => recovery("passkey"))}
-        >
-          Add a passkey
-        </button>
-        {google && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={pending}
-            onClick={() => void run(() => recovery("google"))}
-          >
-            Link Google account
-          </button>
-        )}
-      </div>
+      {googleButton(false)}
     </>
-  );
+  ) : stays?.length === 0 ? (
+    <>
+      <h3>Already had a Stay?</h3>
+      <p>
+        Verify your old passkey once to connect your existing Stay to this
+        Google account.
+      </p>
+      <button
+        className="secondary"
+        disabled={pending}
+        onClick={() => void run(restore)}
+      >
+        Restore my Stay
+      </button>
+    </>
+  ) : null;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "");
     void run(async () => {
-      if (page === "login" || page === "signup") {
-        const response =
-          page === "signup"
-            ? await startRegistration({
-                optionsJSON: await api({
-                  action: "begin",
-                  signup: true,
-                }),
-              })
-            : await startAuthentication({
-                optionsJSON: await api({ action: "begin", signup: false }),
-              });
-        await api({ action: "finish", response: { ...response } });
-        if (incoming) await join(incoming.code);
-        else await refresh();
+      if (page === "login") {
+        if (google) await startGoogle();
       } else if (page === "accept" && incoming) {
         await join(incoming.code);
       } else if (page === "join") {
@@ -374,11 +363,10 @@ function App() {
     date.setUTCMonth(date.getUTCMonth() + step);
     if (leave()) void run(() => load(stay!, date.toISOString().slice(0, 7)));
   }
-  const auth = page === "login" || page === "signup";
+  const auth = page === "login";
   const titles: Record<string, string> = {
     accept: "Join this Stay",
-    login: "Welcome back",
-    signup: "Create your account",
+    login: "Welcome to HissaNest",
     create: "Create a Stay",
     join: "Join a Stay",
     add: "Invite housemate",
@@ -435,13 +423,18 @@ function App() {
             </p>
           )}
           {auth ? (
-            <>
-              <p>
-                {page === "login"
-                  ? "Use your device’s fingerprint, face recognition or PIN to sign in."
-                  : "Save a passkey to your device or password manager. Keep a synced copy to avoid losing access."}
+            google ? (
+              !incoming && (
+                <p>
+                  Sign in or create an account to manage your shared expenses.
+                </p>
+              )
+            ) : (
+              <p role="alert">
+                Google sign-in is unavailable on this site. Please try again
+                later.
               </p>
-            </>
+            )
           ) : page === "accept" ? null : page === "join" ? (
             <label>
               Invitation link or code
@@ -504,42 +497,20 @@ function App() {
               </small>
             </>
           )}
-          <button className="primary" disabled={pending}>
-            {auth && <KeyRound size={19} />}
-            {pending
-              ? "Please wait…"
-              : page === "login"
-                ? incoming
-                  ? "Sign in and join"
-                  : "Sign in with a passkey"
-                : page === "signup"
-                  ? incoming
-                    ? "Create passkey and join"
-                    : "Create passkey"
-                  : page === "add"
-                    ? "Create invitation"
-                    : page === "accept"
-                      ? "Accept invitation"
-                      : page === "join"
-                        ? "Review invitation"
-                        : titles[page]}
-            <ArrowRight size={17} />
-          </button>
-          {auth && google && (
-            <button
-              type="button"
-              className="secondary"
-              disabled={pending}
-              onClick={() =>
-                void run(() =>
-                  startGoogle(page === "login" ? "login" : "signup"),
-                )
-              }
-            >
-              {page === "signup"
-                ? "Sign up with Google"
-                : "Continue with Google"}
-              {incoming ? " and join" : ""}
+          {auth ? (
+            googleButton(true)
+          ) : (
+            <button className="primary" disabled={pending}>
+              {pending
+                ? "Please wait…"
+                : page === "add"
+                  ? "Create invitation"
+                  : page === "accept"
+                    ? "Accept invitation"
+                    : page === "join"
+                      ? "Review invitation"
+                      : titles[page]}
+              <ArrowRight size={17} />
             </button>
           )}
           {incoming && (
@@ -575,30 +546,16 @@ function App() {
               Switch account
             </button>
           )}
-          {page !== "add" && page !== "accept" && (
+          {(page === "create" || page === "join") && (
             <button
               type="button"
               disabled={pending}
               className="link"
-              onClick={() =>
-                nav(
-                  auth
-                    ? page === "login"
-                      ? "signup"
-                      : "login"
-                    : page === "join"
-                      ? "create"
-                      : "join",
-                )
-              }
+              onClick={() => nav(page === "join" ? "create" : "join")}
             >
-              {auth
-                ? page === "login"
-                  ? "New here? Create an account"
-                  : "Already registered? Sign in"
-                : page === "join"
-                  ? "Create a Stay instead"
-                  : "Have an invitation? Join a Stay"}
+              {page === "join"
+                ? "Create a Stay instead"
+                : "Have an invitation? Join a Stay"}
             </button>
           )}
           {auth && (
@@ -608,7 +565,7 @@ function App() {
                 ? prismaPreview
                   ? "Local preview · stored in Prisma Postgres"
                   : "Local workspace · stored on this Mac"
-                : "Your device keeps your passkey private"}
+                : "Only invited members can join a Stay"}
             </small>
           )}
         </form>
@@ -662,10 +619,12 @@ function App() {
         </header>
         <main className="wrap" aria-busy={pending}>
           {feedback}
-          {form}
-          {stays && !incoming && (
-            <section className="settings">{recoveryActions}</section>
+          {stays && !incoming && recoveryActions && (
+            <section className="settings restore-stay">
+              {recoveryActions}
+            </section>
           )}
+          {form}
           {error && page === "loading" && (
             <button onClick={() => location.reload()}>Retry</button>
           )}

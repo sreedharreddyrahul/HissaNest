@@ -1,12 +1,9 @@
 import { mutate, readExpenses, readTransfers } from "./ledger.ts";
 import { authorize, googleSubject, type Google } from "./google.ts";
-import { appName } from "../shared/brand.ts";
 import { createHash, randomBytes } from "node:crypto";
 import {
   generateAuthenticationOptions,
-  generateRegistrationOptions,
   verifyAuthenticationResponse,
-  verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { stayRequest } from "../contracts/stay.ts";
 import type { Transaction, Query } from "./db.ts";
@@ -104,7 +101,17 @@ export function service(tx: Transaction, origin: string, google?: Google) {
       const b = parsed.data;
       operation = b.action;
       const sid = scopedHash(get("sid"));
-      if (b.action === "authOptions") return reply({ google: !!google });
+      if (b.action === "authOptions") {
+        const legacy = get("sid")
+          ? await tx((q) =>
+              q(
+                `SELECT 1 FROM "Session" s JOIN "Account" a ON a.id=s."accountId" WHERE s.hash=$1 AND s.expires>now() AND a.subject NOT LIKE 'google:%'`,
+                [sid],
+              ),
+            )
+          : [];
+        return reply({ google: !!google, legacy: legacy.length > 0 });
+      }
       if (b.action === "preview") {
         const [details] = await tx((q) =>
           q(
@@ -127,7 +134,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
         check(active, 401);
         const [recent] = await q(
           'SELECT 1 FROM "Challenge" WHERE hash=$1 AND expires>now()',
-          [scopedHash("recent:" + sid)],
+          [scopedHash("google-recent:" + sid)],
         );
         check(recent);
         return active.accountId as string;
@@ -142,7 +149,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
         );
         await q(
           `INSERT INTO "Challenge" VALUES ($1,'recent',false,now()+interval '5 minutes')`,
-          [scopedHash("recent:" + next)],
+          [scopedHash("google-recent:" + next)],
         );
       };
       const allowChallenge = async (q: Query) => {
@@ -162,13 +169,10 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           verifier = token();
         const ok = await tx(async (q) => {
           if (!(await allowChallenge(q))) return false;
-          if (b.intent === "link") await fresh(q);
+
           await q(
             `INSERT INTO "Challenge" VALUES ($1,$2,false,now()+interval '5 minutes')`,
-            [
-              scopedHash("oauth:" + state + ":" + verifier),
-              b.intent === "link" ? "link:" + sid : b.intent,
-            ],
+            [scopedHash("oauth:" + state + ":" + verifier), b.intent],
           );
           return true;
         });
@@ -195,146 +199,104 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           verifier,
         ).catch(() => null);
         check(subject);
-        const linked = attempt.challenge === "link:" + sid;
+        check(["login", "signup", "continue"].includes(attempt.challenge));
         await tx(async (q) => {
-          if (linked) {
-            const account = await fresh(q);
-            const updated = await q(
-              `UPDATE "Account" SET subject=$1 WHERE id=$2 AND (subject NOT LIKE 'google:%' OR subject=$1) RETURNING id`,
-              [subject, account],
-            );
-            check(updated.length, 409);
-            return;
-          }
-          check(["login", "signup"].includes(attempt.challenge));
-          const [user] = await q('SELECT id FROM "Account" WHERE subject=$1', [
-            subject,
-          ]);
-          if (user) await createSession(q, user.id);
-          else {
-            check(attempt.challenge === "signup", 404);
-            const [created] = await q(
-              'INSERT INTO "Account"(subject) VALUES ($1) RETURNING id',
-              [subject],
-            );
-            await createSession(q, created.id);
-          }
+          const [user] = await q(
+            `INSERT INTO "Account"(subject) VALUES ($1)
+            ON CONFLICT (subject) DO UPDATE SET subject=excluded.subject RETURNING id`,
+            [subject],
+          );
+          await createSession(q, user.id);
         });
-        if (!linked) cookie("sid", session, 2592000);
-        return reply({ linked });
+        cookie("sid", session, 2592000);
+        return reply({ linked: false });
       }
-      if (b.action === "begin" || b.action === "beginBackup") {
-        const backup = b.action === "beginBackup";
-        const signup = backup || b.signup;
-        const excludeCredentials = backup
-          ? await tx(async (q) => {
-              const account = await fresh(q);
-              const keys = await q(
-                'SELECT id FROM "Passkey" WHERE "accountId"=$1',
-                [account],
-              );
-              return keys.map(({ id }) => ({ id }));
-            })
-          : undefined;
-        const options = signup
-          ? await generateRegistrationOptions({
-              rpID,
-              rpName: appName,
-              excludeCredentials,
-              userName: appName + " " + token().slice(0, 6),
-              authenticatorSelection: {
-                residentKey: "required",
-                userVerification: "required",
-              },
-            })
-          : await generateAuthenticationOptions({
-              rpID,
-              userVerification: "required",
-            });
+      // Only an already authenticated Google user may prove ownership of a legacy Stay.
+      // This challenge cannot start a session on its own.
+      if (b.action === "restoreStart") {
+        const options = await generateAuthenticationOptions({
+          rpID,
+          userVerification: "required",
+        });
         const key = token();
         const ok = await tx(async (q) => {
+          await fresh(q);
           if (!(await allowChallenge(q))) return false;
           await q(
-            `INSERT INTO "Challenge" VALUES ($1,$2,$3,now()+interval '3 minutes')`,
-            [
-              scopedHash("passkey:" + key),
-              backup
-                ? "backup:" + sid + ":" + options.challenge
-                : options.challenge,
-              signup,
-            ],
+            `INSERT INTO "Challenge" VALUES ($1,$2,false,now()+interval '3 minutes')`,
+            [scopedHash("restore:" + sid + ":" + key), options.challenge],
           );
           return true;
         });
         check(ok, 429);
-        cookie("challenge", key, 180);
+        cookie("restore", key, 180);
         return reply(options);
       }
-      if (b.action === "finish") {
-        const [item] = await tx((q) =>
+      if (b.action === "restoreFinish") {
+        const [attempt] = await tx((q) =>
           q(
-            'DELETE FROM "Challenge" WHERE hash=$1 AND expires>now() RETURNING *',
-            [scopedHash("passkey:" + get("challenge"))],
+            'DELETE FROM "Challenge" WHERE hash=$1 AND expires>now() RETURNING challenge',
+            [scopedHash("restore:" + sid + ":" + get("restore"))],
           ),
         );
-        check(item);
-        cookie("challenge", "", 0);
-        const backup = item.challenge.startsWith("backup:");
-        if (backup) check(item.challenge.startsWith("backup:" + sid + ":"));
-        const params = {
-          expectedChallenge: backup
-            ? item.challenge.split(":")[2]
-            : item.challenge,
-          expectedOrigin: origin,
-          expectedRPID: rpID,
-          requireUserVerification: true,
-        };
+        check(attempt);
+        cookie("restore", "", 0);
         await tx(async (q) => {
-          let account;
-          if (item.signup) {
-            const result = await verifyRegistrationResponse({
-              ...params,
-              response: b.response as any,
-            }).catch(() => null);
-            check(result?.verified && result.registrationInfo);
-            const cred = result.registrationInfo.credential;
-            if (backup) account = await fresh(q);
-            else {
-              const [row] = await q(
-                'INSERT INTO "Account"(subject) VALUES ($1) RETURNING id',
-                [token()],
-              );
-              account = row.id;
-            }
-            await q('INSERT INTO "Passkey" VALUES ($1,$2,$3,$4)', [
-              cred.id,
-              account,
-              Buffer.from(cred.publicKey),
-              cred.counter,
-            ]);
-          } else {
-            const [cred] = await q(
-              'SELECT * FROM "Passkey" WHERE id=$1 FOR UPDATE',
-              [b.response.id],
-            );
-            check(cred);
-            const result = await verifyAuthenticationResponse({
-              ...params,
-              response: b.response as any,
-              credential: {
-                id: cred.id,
-                publicKey: new Uint8Array(cred.key),
-                counter: Number(cred.counter),
-              },
-            }).catch(() => null);
-            check(result?.verified);
-            account = cred.accountId;
-            await q('UPDATE "Passkey" SET counter=$2 WHERE id=$1', [
-              cred.id,
-              result.authenticationInfo.newCounter,
-            ]);
-          }
-          await createSession(q, account);
+          const account = await fresh(q);
+          const [cred] = await q(
+            `SELECT p.* FROM "Passkey" p JOIN "Account" a ON a.id=p."accountId"
+             WHERE p.id=$1 AND a.subject NOT LIKE 'google:%' AND a.subject NOT LIKE 'retired:%' FOR UPDATE`,
+            [b.response.id],
+          );
+          check(cred);
+          const result = await verifyAuthenticationResponse({
+            expectedChallenge: attempt.challenge,
+            expectedOrigin: origin,
+            expectedRPID: rpID,
+            requireUserVerification: true,
+            response: b.response as unknown as Parameters<
+              typeof verifyAuthenticationResponse
+            >[0]["response"],
+            credential: {
+              id: cred.id,
+              publicKey: new Uint8Array(cred.key),
+              counter: Number(cred.counter),
+            },
+          }).catch(() => null);
+          check(result?.verified);
+          const [googleAccount] = await q(
+            `SELECT subject FROM "Account" WHERE id=$1 AND subject LIKE 'google:%' FOR UPDATE`,
+            [account],
+          );
+          check(googleAccount);
+          const existing = await q(
+            'SELECT 1 FROM "StayMember" WHERE "accountId"=$1',
+            [account],
+          );
+          check(!existing.length, 409);
+          const previous = await q(
+            'SELECT 1 FROM "StayMember" WHERE "accountId"=$1',
+            [cred.accountId],
+          );
+          check(previous.length);
+          // Preserve the original account ID and every related ledger and membership.
+          await q('UPDATE "Passkey" SET counter=$2 WHERE id=$1', [
+            cred.id,
+            result.authenticationInfo.newCounter,
+          ]);
+          await q('UPDATE "Account" SET subject=$1 WHERE id=$2', [
+            "retired:" + token(),
+            account,
+          ]);
+          await q('UPDATE "Account" SET subject=$1 WHERE id=$2', [
+            googleAccount.subject,
+            cred.accountId,
+          ]);
+          await q('DELETE FROM "Session" WHERE "accountId" IN ($1,$2)', [
+            account,
+            cred.accountId,
+          ]);
+          await createSession(q, cred.accountId);
         });
         cookie("sid", session, 2592000);
         return reply({});

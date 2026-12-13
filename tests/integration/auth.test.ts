@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../../src/server/service.ts";
 import { responses, type StayRequest } from "../../src/contracts/stay.ts";
 
-test("Google uses one-use browser-bound state, explicit linking and renewable sessions", async (t) => {
+test("Google uses one-use browser-bound state, automatic signup and renewable sessions", async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
   await db.transaction(async (q) => {
@@ -76,8 +76,8 @@ test("Google uses one-use browser-bound state, explicit linking and renewable se
     else assert.deepEqual(body, { error: status });
     return body;
   }
-  async function start(intent: "signup" | "login" | "link") {
-    const result = await call({ action: "googleStart", intent });
+  async function start() {
+    const result = await call({ action: "googleStart", intent: "continue" });
     const url = new URL(result.url);
     assert.equal(url.origin, "https://accounts.google.com");
     assert.equal(url.searchParams.get("code_challenge_method"), "S256");
@@ -89,9 +89,8 @@ test("Google uses one-use browser-bound state, explicit linking and renewable se
       state: url.searchParams.get("state")!,
     } as const;
   }
-  await call({ action: "googleStart", intent: "link" }, 401);
-  await call(await start("login"), 404);
-  const signup = await start("signup");
+  await call({ action: "restoreStart" }, 401);
+  const signup = await start();
   const verifier = cookies.get("__Host-oauth")!;
   cookies.delete("__Host-oauth");
   await call(signup, 403);
@@ -100,7 +99,10 @@ test("Google uses one-use browser-bound state, explicit linking and renewable se
   await call(signup);
   cookies.set("__Host-oauth", verifier);
   await call(signup, 403);
-  assert.equal(exchanges, 2);
+  assert.equal(exchanges, 1);
+  await call({ action: "restoreStart" });
+  await call({ action: "restoreFinish", response: { id: "invalid" } }, 403);
+  await call({ action: "restoreFinish", response: { id: "invalid" } }, 403);
   const stay = await call({
     action: "create",
     name: "Birch",
@@ -108,7 +110,7 @@ test("Google uses one-use browser-bound state, explicit linking and renewable se
     person: "Lee",
     date: "2025-01-01",
   });
-  await call({ action: "beginBackup" });
+
   await db.exec(`UPDATE "Session" SET expires=now()+interval '1 day'`);
   await call({ action: "list" });
   assert.equal(
@@ -119,16 +121,63 @@ test("Google uses one-use browser-bound state, explicit linking and renewable se
     ).rows.length,
     1,
   );
-  await db.exec(`UPDATE "Account" SET subject='legacy-random-id'`);
-  assert.deepEqual(await call(await start("link")), { linked: true });
-  subject = "second";
-  await call(await start("link"), 409);
   await call({ action: "logout" });
   await call({ action: "list" }, 401);
-  subject = "first";
-  await call(await start("login"));
+  await call(await start());
   assert.equal((await call({ action: "list" }))[0].id, stay.id);
+  assert.equal((await db.query('SELECT id FROM "Account"')).rows.length, 1);
+  // Reproduce a pre-Google account with an actual ES256 verification key.
+  const { publicKey, privateKey } = generateKeyPairSync("ec", {
+    namedCurve: "P-256",
+  });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const cose = Buffer.concat([
+    Buffer.from("a5010203262001215820", "hex"),
+    Buffer.from(x!, "base64url"),
+    Buffer.from("225820", "hex"),
+    Buffer.from(y!, "base64url"),
+  ]);
+  const id = Buffer.from("original-key").toString("base64url");
+  await db.query(`INSERT INTO "Passkey" SELECT $1,id,$2,0 FROM "Account"`, [
+    id,
+    cose,
+  ]);
+  await db.exec(`UPDATE "Account" SET subject='original-owner'`);
+  assert.equal((await call({ action: "authOptions" })).legacy, true);
+  await call(await start());
+  assert.deepEqual(await call({ action: "list" }), []);
+  const { challenge: proof } = await call({ action: "restoreStart" });
+  const client = Buffer.from(
+    JSON.stringify({ type: "webauthn.get", challenge: proof, origin }),
+  );
+  const auth = Buffer.concat([
+    createHash("sha256").update("example.test").digest(),
+    Buffer.from([5, 0, 0, 0, 1]),
+  ]);
+  const signature = sign(
+    "sha256",
+    Buffer.concat([auth, createHash("sha256").update(client).digest()]),
+    privateKey,
+  );
+  const response = {
+    id,
+    rawId: id,
+    type: "public-key",
+    clientExtensionResults: {},
+    response: {
+      clientDataJSON: client.toString("base64url"),
+      authenticatorData: auth.toString("base64url"),
+      signature: signature.toString("base64url"),
+    },
+  };
+  await call({ action: "restoreFinish", response });
+  await call({ action: "restoreFinish", response }, 403);
+  await call({ action: "logout" });
+  await call(await start());
+  const [restored] = await call({ action: "list" });
+  assert.equal(restored.id, stay.id);
+  assert.equal(restored.isAdmin, true);
+  assert.equal((await call({ action: "authOptions" })).legacy, false);
   await db.exec(`UPDATE "Challenge" SET expires=now()-interval '1 minute'`);
-  await call({ action: "beginBackup" }, 403);
-  await call({ action: "googleStart", intent: "link" }, 403);
+  await call({ action: "restoreStart" }, 403);
 });

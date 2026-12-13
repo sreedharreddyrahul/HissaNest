@@ -2,6 +2,8 @@
 
 **Accepted · 2026-12-13 · Identity and membership**
 
+Sign-in and recovery superseded by [ADR 2](adr_2_google_only.md). The invitation rules still apply.
+
 ## Decision
 
 Anyone can register and create a Stay. Existing users sign in with their original passkey. The device handles face, fingerprint or PIN verification. Retire the shared registration secret. A signed-in account gains access to another Stay only by claiming a specific invitation.

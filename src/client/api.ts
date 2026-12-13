@@ -1,7 +1,4 @@
-import type {
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-} from "@simplewebauthn/browser";
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import type { Result, StayRequest, Mutation } from "../contracts/stay.ts";
 import { RequestFailure } from "./availability.ts";
 
@@ -10,16 +7,10 @@ type WithoutSelection<T> = T extends Mutation
   : never;
 export type LedgerCommand = WithoutSelection<Mutation>;
 
-type Begin = Extract<StayRequest, { action: "begin" }>;
 export function api(
-  data:
-    | (Begin & { signup: true })
-    | Extract<StayRequest, { action: "beginBackup" }>,
-): Promise<PublicKeyCredentialCreationOptionsJSON>;
-export function api(
-  data: Begin & { signup: false },
+  data: Extract<StayRequest, { action: "restoreStart" }>,
 ): Promise<PublicKeyCredentialRequestOptionsJSON>;
-export function api<T extends Exclude<StayRequest, Begin>>(
+export function api<T extends StayRequest>(
   data: T,
 ): Promise<Result<T["action"]>>;
 export async function api(data: StayRequest) {
@@ -41,7 +32,6 @@ export async function api(data: StayRequest) {
         {
           401: "Sign in again.",
           403: "Access denied. Check your invitation or sign in again.",
-          404: "This Google account isn’t linked yet. Sign in with your passkey to link it in Settings, or create an account.",
           409: "Details changed. Reload to see the latest version.",
           429: "Too many attempts. Try again in five minutes.",
           400: "Check your dates and details.",

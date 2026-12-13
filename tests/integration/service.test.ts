@@ -87,13 +87,10 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     assert.equal(crossHost.status, 401);
     await call("", "list", {}, 401);
     await call("admin", "read", { stay: "invalid" }, 400);
-    await call("", "begin", { signup: false });
-    await call("", "begin", { signup: true });
     await call("admin", "list", {}, 403, "https://elsewhere.test");
-    await call("", "beginBackup", {}, 401);
-    await call("admin", "beginBackup", {}, 403);
-    await call("", "googleStart", { intent: "login" }, 403);
-    await call("", "finish", { response: { id: "fake" } }, 403);
+    await call("", "restoreStart", {}, 401);
+    await call("admin", "restoreStart", {}, 403);
+    await call("", "googleStart", { intent: "continue" }, 403);
     const { id: stay } = await call("admin", "create", {
       name: "Test",
       locality: "Test",
