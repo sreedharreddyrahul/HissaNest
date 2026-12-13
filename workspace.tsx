@@ -1,0 +1,808 @@
+import { useState, type ReactNode } from "react";
+import {
+  House,
+  LayoutDashboard,
+  ReceiptText,
+  CalendarDays,
+  Users,
+  ArrowRightLeft,
+  Settings,
+  ArrowRight,
+  Plus,
+  UserPlus,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Wallet,
+  ChartPie,
+  ShoppingBasket,
+  Utensils,
+  Zap,
+  Wifi,
+  Trash2,
+  ChevronDown,
+} from "lucide-react";
+import { appName } from "./brand.ts";
+import {
+  categories,
+  equal,
+  fixed,
+  lastDay,
+  indiaToday,
+  balances,
+  plan,
+  type Kind,
+  type Ledger,
+  type Expense,
+} from "./ledger.ts";
+
+export const tabs = [
+  "Dashboard",
+  "Expenses",
+  "Availability",
+  "Housemates",
+  "Settlements",
+  "Settings",
+] as const;
+export type Tab = (typeof tabs)[number];
+export type Resident = {
+  id: string;
+  name: string;
+  start: string;
+  end: string | null;
+  role: string;
+  linked: boolean;
+};
+export type Stay = {
+  id: string;
+  name: string;
+  locality: string;
+  isAdmin: boolean;
+  me: string;
+};
+const icons = [
+  LayoutDashboard,
+  ReceiptText,
+  CalendarDays,
+  Users,
+  ArrowRightLeft,
+  Settings,
+];
+const money = (n: number) =>
+  "₹" +
+  (Math.abs(n) / 100).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+const total = (list: Expense[], read: (e: Expense) => number) =>
+  list.reduce((s, e) => s + read(e), 0);
+type Props = {
+  stay: Stay;
+  stays: Stay[];
+  members: Resident[];
+  ledger: Ledger;
+  days: string;
+  month: string;
+  tab: Tab;
+  busy: boolean;
+  go: (t: Tab) => void;
+  open: (form: string) => void;
+  change: (id: string) => void;
+  move: (n: number) => void;
+  signOut: () => void;
+  post: (data: Record<string, unknown>, message: string) => Promise<boolean>;
+  calendar: ReactNode;
+  housemates: ReactNode;
+  art: ReactNode;
+  feedback: ReactNode;
+  overlay?: ReactNode;
+};
+function Entry({
+  members,
+  stay,
+  month,
+  busy,
+  post,
+  cancel,
+}: Pick<Props, "members" | "stay" | "month" | "busy" | "post"> & {
+  cancel: () => void;
+}) {
+  const [kind, category] = useState<Kind>("FOOD"),
+    [value, set] = useState(""),
+    [selected, pick] = useState<string[]>([stay.me]);
+  const max = [indiaToday(), lastDay(month)].sort()[0];
+  const [date, choose] = useState(max);
+  const amount = Math.round(Number(value) * 100);
+  const eligible = members.filter(
+    (m) => m.start <= date && (!m.end || m.end >= date),
+  );
+  const group = eligible.filter((m) =>
+    fixed(kind) ? m.role === "OWNER" : selected.includes(m.id),
+  );
+  const ids = group.map((m) => m.id);
+  const shares = equal(amount, ids);
+  const allowed = eligible.some((m) => m.id === stay.me);
+  return (
+    <section className="entry">
+      <div className="bar">
+        <h2>Add expense</h2>
+        <button onClick={cancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const title = new FormData(e.currentTarget).get("title");
+          if (
+            await post(
+              {
+                action: "expense",
+                title,
+                kind,
+                date,
+                participants: ids,
+                amount,
+              },
+              "Expense saved",
+            )
+          )
+            cancel();
+        }}
+      >
+        <label>
+          Description
+          <input
+            required
+            name="title"
+            maxLength={80}
+            pattern=".*\S.*"
+            placeholder="e.g. Weekend groceries"
+          />
+        </label>
+        <div className="fields">
+          <label>
+            Amount (₹)
+            <input
+              required
+              type="number"
+              min="0.01"
+              step="0.01"
+              max="1000000"
+              placeholder="0.00"
+              value={value}
+              onChange={(e) => set(e.target.value)}
+            />
+          </label>
+          <label>
+            Expense date
+            <input
+              required
+              type="date"
+              min={month + "-01"}
+              max={max}
+              value={date}
+              onChange={(e) => choose(e.target.value)}
+            />
+          </label>
+        </div>
+        <label>
+          Category
+          <select
+            value={kind}
+            onChange={(e) => category(e.target.value as Kind)}
+          >
+            {Object.entries(categories).map(([k, label]) => (
+              <option value={k} key={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div>
+          <h3>Paid by you · Split equally</h3>
+          <p>
+            {fixed(kind)
+              ? "All owners on the bill date share this cost, including those away."
+              : "Choose everyone who shared this purchase. Check the amounts before saving."}
+          </p>
+        </div>
+        {eligible.map((m) => (
+          <label key={m.id} className="participant">
+            <input
+              type="checkbox"
+              disabled={fixed(kind)}
+              checked={ids.includes(m.id)}
+              onChange={(e) =>
+                pick(
+                  e.target.checked
+                    ? [...selected, m.id]
+                    : selected.filter((x) => x !== m.id),
+                )
+              }
+            />
+            {m.name}
+            {m.id === stay.me ? " (you)" : ""}
+            <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
+          </label>
+        ))}
+        {!allowed ? (
+          <small>Choose a date when you were a resident.</small>
+        ) : !ids.length ? (
+          <small>No eligible participants selected.</small>
+        ) : amount > 0 && amount < ids.length ? (
+          <small>Each share must be at least one paisa.</small>
+        ) : null}
+        <button
+          className="primary"
+          disabled={busy || !allowed || !ids.length || amount < ids.length}
+        >
+          Save expense
+        </button>
+      </form>
+    </section>
+  );
+}
+export function Workspace(p: Props) {
+  const {
+    stay,
+    stays,
+    members,
+    days,
+    month,
+    tab,
+    busy,
+    go,
+    open,
+    post,
+    ledger: { expenses, locked, transfers },
+  } = p;
+  const [adding, add] = useState(false);
+  const [preferenceError, setPreferenceError] = useState(false);
+  let preferred = "";
+  try {
+    preferred = localStorage.getItem("hn-default") || "";
+  } catch {}
+  const me = members.find((m) => m.id === stay.me)!;
+  const name = (id: string) =>
+    id === stay.me
+      ? "You"
+      : (members.find((m) => m.id === id)?.name ?? "Former resident");
+  const paid = total(expenses, (e) => (e.payer === stay.me ? e.amount : 0)),
+    share = total(expenses, (e) => e.shares[stay.me] ?? 0),
+    sum = total(expenses, (e) => e.amount);
+  const net = balances(expenses),
+    payments = locked ? transfers : plan(net);
+  const pending = payments.filter((t) => !t.paid);
+  const due = pending.reduce(
+    (a, t) =>
+      a + (t.from === stay.me ? -t.amount : t.to === stay.me ? t.amount : 0),
+    0,
+  );
+  const unlinked = members.some((m) => !m.linked && net.get(m.id));
+  const counts = ["H", "A", "?"].map((c) => days.split(c).length - 1);
+  const label = new Date(month + "-01T12:00Z").toLocaleDateString("en-IN", {
+    year: "numeric",
+    month: "long",
+  });
+  const canAdd =
+    !locked &&
+    me.start <= indiaToday() &&
+    month + "-01" <= indiaToday() &&
+    me.start <= lastDay(month) &&
+    (!me.end || me.end >= month + "-01");
+  const navigate = (t: Tab) => {
+    if (adding && !confirm("Discard this expense draft?")) return;
+    add(false);
+    go(t);
+  };
+  const invite = stay.isAdmin && (
+    <button className="secondary" disabled={busy} onClick={() => open("add")}>
+      <UserPlus size={17} />
+      Invite housemate
+    </button>
+  );
+  const addButton = canAdd && (
+    <button
+      className="primary"
+      disabled={busy}
+      onClick={() => {
+        go("Expenses");
+        add(true);
+      }}
+    >
+      <Plus size={18} />
+      Add expense
+    </button>
+  );
+  const logo = (
+    <button
+      className="logo"
+      onClick={() => navigate("Dashboard")}
+      disabled={busy}
+    >
+      <House size={35} />
+      {appName}
+    </button>
+  );
+  const signout = (
+    <button
+      className="exit"
+      disabled={busy}
+      onClick={() => {
+        if (!adding || confirm("Discard this expense draft?")) p.signOut();
+      }}
+    >
+      <LogOut size={17} />
+      Sign out
+    </button>
+  );
+  const list = (recent: boolean) => (
+    <section className="expense-list">
+      <div className="bar">
+        <h2>{recent ? "Recent expenses" : "Monthly expenses"}</h2>
+        {recent ? (
+          <button className="link" onClick={() => go("Expenses")}>
+            View all <ArrowRight size={15} />
+          </button>
+        ) : (
+          <b>{money(sum)}</b>
+        )}
+      </div>
+      {!expenses.length ? (
+        <div className="empty">
+          <ReceiptText />
+          <h3>No expenses for {label}</h3>
+          <p>
+            {canAdd
+              ? "Record a bill you paid to see how much each person shares."
+              : "There are no entries for this month."}
+          </p>
+          {canAdd && (
+            <button
+              className="link"
+              onClick={() => {
+                go("Expenses");
+                add(true);
+              }}
+            >
+              <Plus size={16} />
+              Add first expense
+            </button>
+          )}
+        </div>
+      ) : (
+        expenses.slice(0, recent ? 4 : undefined).map((e) => {
+          const Icon =
+            e.kind === "FOOD"
+              ? Utensils
+              : e.kind === "GROCERIES"
+                ? ShoppingBasket
+                : e.kind === "ELECTRICITY"
+                  ? Zap
+                  : e.kind === "WIFI"
+                    ? Wifi
+                    : ReceiptText;
+          return (
+            <details key={e.id}>
+              <summary>
+                <span className="tile">
+                  <Icon size={19} />
+                </span>
+                <div>
+                  <b>{e.title}</b>
+                  <small>
+                    {e.date.slice(-2)} {label.split(" ")[0].slice(0, 3)} ·{" "}
+                    {name(e.payer)} paid
+                  </small>
+                </div>
+                <strong>{money(e.amount)}</strong>
+                <ChevronDown size={15} />
+              </summary>
+              <div className="shares">
+                <small>{categories[e.kind]} · Equal split</small>
+                {Object.entries(e.shares).map(([id, amount]) => (
+                  <div key={id} className="bar">
+                    {name(id)}
+                    <b>{money(amount)}</b>
+                  </div>
+                ))}
+                {!locked && e.payer === stay.me && (
+                  <button
+                    className="remove"
+                    disabled={busy}
+                    onClick={() =>
+                      confirm("Remove this expense and all its shares?") &&
+                      void post(
+                        { action: "removeExpense", expense: e.id },
+                        "Expense removed",
+                      )
+                    }
+                  >
+                    <Trash2 size={15} />
+                    Remove expense
+                  </button>
+                )}
+              </div>
+            </details>
+          );
+        })
+      )}
+    </section>
+  );
+  const summary = (
+    <section className="summary">
+      <div>
+        <small>
+          <Wallet size={17} />
+          {due < 0
+            ? "You owe"
+            : due > 0
+              ? "You’re owed"
+              : locked
+                ? "Outstanding balance"
+                : "Your balance"}
+        </small>
+        <strong>{expenses.length ? money(due) : "—"}</strong>
+        <button onClick={() => go("Settlements")}>
+          {locked
+            ? "View settlements"
+            : expenses.length
+              ? "View estimate"
+              : "Review balances"}{" "}
+          <ArrowRight size={16} />
+        </button>
+      </div>
+      <div>
+        <small>
+          <ReceiptText size={17} />
+          You paid
+        </small>
+        <strong>{money(paid)}</strong>
+      </div>
+      <div>
+        <small>
+          <ChartPie size={17} />
+          Your share
+        </small>
+        <strong>{money(share)}</strong>
+      </div>
+      {p.art}
+    </section>
+  );
+  return (
+    <div className="workspace">
+      <div className="rail">
+        {logo}
+        <nav aria-label="Main navigation">
+          {tabs.map((t, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                disabled={busy}
+                aria-current={!p.overlay && tab === t ? "page" : undefined}
+                key={t}
+                onClick={() => navigate(t)}
+              >
+                <Icon size={19} />
+                {t}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="account">
+          <b>{me.name}</b>
+          <small>{stay.isAdmin ? "Stay admin" : "Resident"}</small>
+          {signout}
+        </div>
+      </div>
+      <div className="panel">
+        <div className="top">
+          <div className="frame">
+            <div className="switch">
+              <House size={18} />
+              <select
+                aria-label="Change Stay"
+                value={stay.id}
+                disabled={busy || adding || !!p.overlay}
+                onChange={(e) => p.change(e.target.value)}
+              >
+                {stays.map((s) => (
+                  <option value={s.id} key={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="month">
+              <button
+                aria-label="Previous month"
+                disabled={busy || adding || !!p.overlay || month === "2000-01"}
+                onClick={() => p.move(-1)}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <b>{label}</b>
+              <button
+                aria-label="Next month"
+                disabled={busy || adding || !!p.overlay || month === "2099-12"}
+                onClick={() => p.move(1)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
+        </div>
+        <main className="frame" aria-busy={busy}>
+          {p.feedback}
+          {p.overlay || (
+            <>
+              <div className="page-title">
+                <div>
+                  <h1>{tab}</h1>
+                  <p>
+                    {tab === "Dashboard"
+                      ? "Your household overview"
+                      : stay.name}{" "}
+                    · {locked ? "Finalized" : label}
+                  </p>
+                </div>
+                <div className="buttons">
+                  {(tab === "Dashboard" || tab === "Housemates") && invite}
+                  {(tab === "Dashboard" || tab === "Expenses") &&
+                    !adding &&
+                    addButton}
+                </div>
+              </div>
+              {tab === "Dashboard" && (
+                <>
+                  {summary}
+                  <div className="overview">
+                    <div>
+                      {list(true)}
+                      <section className="strip">
+                        <span className="tile">
+                          <ArrowRightLeft size={20} />
+                        </span>
+                        <div>
+                          <h3>Settlements</h3>
+                          <small>
+                            {locked
+                              ? pending.length
+                                ? pending.length + " payments pending"
+                                : "All settled"
+                              : expenses.length
+                                ? "Estimated until the month is finalized"
+                                : "No shared bills yet"}
+                          </small>
+                        </div>
+                        <button
+                          className="link"
+                          onClick={() => go("Settlements")}
+                        >
+                          Review <ArrowRight size={15} />
+                        </button>
+                      </section>
+                    </div>
+                    <div>
+                      <section>
+                        <div className="bar">
+                          <h2>My availability</h2>
+                          <button
+                            className="link"
+                            onClick={() => go("Availability")}
+                          >
+                            {locked ? "View" : "Edit dates"}
+                            <ArrowRight size={15} />
+                          </button>
+                        </div>
+                        <div className="bands" aria-hidden="true">
+                          {[...days].map((c, i) => (
+                            <span key={i} className={c === "?" ? "U" : c} />
+                          ))}
+                        </div>
+                        <div className="stats">
+                          {["Home", "Away", "Unknown"].map((x, i) => (
+                            <div key={x}>
+                              <b>{counts[i]}</b>
+                              <small>{x}</small>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                      <section>
+                        <div className="bar">
+                          <h2>Housemates</h2>
+                          <button
+                            className="link"
+                            onClick={() => go("Housemates")}
+                          >
+                            View all <ArrowRight size={15} />
+                          </button>
+                        </div>
+                        {members.slice(0, 4).map((m) => (
+                          <div key={m.id} className="person">
+                            <span>{m.name[0].toUpperCase()}</span>
+                            <div>
+                              <b>
+                                {m.name}
+                                {m.id === stay.me ? " (you)" : ""}
+                              </b>
+                              <small>
+                                {m.role === "OWNER" ? "Owner" : "Member"}
+                                {m.linked ? "" : " · Invite pending"}
+                              </small>
+                            </div>
+                          </div>
+                        ))}
+                        {stay.isAdmin && members.length === 1 && (
+                          <button
+                            className="link first-friend"
+                            onClick={() => open("add")}
+                          >
+                            <UserPlus size={16} />
+                            Invite your first housemate
+                          </button>
+                        )}
+                      </section>
+                    </div>
+                  </div>
+                </>
+              )}
+              {tab === "Availability" && p.calendar}
+              {tab === "Housemates" && p.housemates}
+              {tab === "Expenses" &&
+                (adding ? (
+                  <Entry {...p} cancel={() => add(false)} />
+                ) : (
+                  list(false)
+                ))}
+              {tab === "Settlements" && (
+                <section className="settlements">
+                  <h2>
+                    {locked ? "Month-end payments" : "Estimated payments"}
+                  </h2>
+                  <p>
+                    {!expenses.length
+                      ? "Add expenses to calculate balances."
+                      : locked
+                        ? "Payments are reported by the person who owes money."
+                        : "Amounts can change until the admin finalizes the month."}
+                  </p>
+                  {expenses.length > 0 && !payments.length && (
+                    <p>Everyone’s share is covered.</p>
+                  )}
+                  {payments.map((t) => (
+                    <div key={t.from + t.to} className="payment">
+                      <b>
+                        {name(t.from)} → {name(t.to)}
+                      </b>
+                      <strong>{money(t.amount)}</strong>
+                      <small>
+                        {t.paid
+                          ? "Marked paid"
+                          : locked
+                            ? "Pending"
+                            : "Estimate"}
+                      </small>
+                    </div>
+                  ))}
+                  {!locked && expenses.length > 0 && (
+                    <p className="info">
+                      {unlinked
+                        ? "Housemates with balances need to join before finalization."
+                        : lastDay(month) > indiaToday()
+                          ? "Finalization opens on " + lastDay(month) + "."
+                          : stay.isAdmin
+                            ? "Finalizing locks expenses and availability for everyone."
+                            : "Your Stay admin can finalize the month."}
+                    </p>
+                  )}
+                  {!locked &&
+                    !!expenses.length &&
+                    stay.isAdmin &&
+                    !unlinked &&
+                    lastDay(month) <= indiaToday() && (
+                      <button
+                        disabled={busy}
+                        className="primary"
+                        onClick={() =>
+                          confirm(
+                            "Finalize " +
+                              label +
+                              "? This permanently locks all expenses and dates for your Stay this month.",
+                          ) &&
+                          void post({ action: "finalize" }, "Month finalized")
+                        }
+                      >
+                        Finalize month
+                      </button>
+                    )}
+                  {locked && pending.some((t) => t.from === stay.me) && (
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() =>
+                        confirm(
+                          "Have you paid all listed recipients? This records your confirmation only. No money is transferred.",
+                        ) && void post({ action: "settle" }, "Marked paid")
+                      }
+                    >
+                      Mark settled · {money(due)}
+                    </button>
+                  )}
+                </section>
+              )}
+              {tab === "Settings" && (
+                <section className="settings">
+                  <h2>Stay settings</h2>
+                  <div className="person">
+                    <span>{me.name[0]}</span>
+                    <div>
+                      <b>{me.name}</b>
+                      <small>
+                        {stay.isAdmin ? "Stay admin" : "Resident"} ·{" "}
+                        {me.role === "OWNER" ? "Owner" : "Member"}
+                      </small>
+                    </div>
+                  </div>
+                  <h3>{stay.name}</h3>
+                  {preferenceError && (
+                    <small role="alert">
+                      This browser blocked saving your preference.
+                    </small>
+                  )}
+                  {stays.length > 1 && (
+                    <label>
+                      Open this Stay after sign-in on this device
+                      <select
+                        aria-label="Default Stay"
+                        defaultValue={
+                          stays.some((s) => s.id === preferred) ? preferred : ""
+                        }
+                        onChange={(e) => {
+                          try {
+                            localStorage.setItem("hn-default", e.target.value);
+                            setPreferenceError(false);
+                          } catch {
+                            setPreferenceError(true);
+                          }
+                        }}
+                      >
+                        <option value="">First alphabetically</option>
+                        {stays.map((s) => (
+                          <option value={s.id} key={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <p>{stay.locality} · INR · India Standard Time</p>
+                  <p>
+                    Rent, electricity, Wi-Fi, maid and cook costs are split
+                    equally among owners on the bill date, even while away.
+                    Choose participants for other purchases.
+                  </p>
+                  <div className="buttons">
+                    <button
+                      className="secondary"
+                      onClick={() => open("create")}
+                    >
+                      <Plus size={16} />
+                      New Stay
+                    </button>
+                    <button className="secondary" onClick={() => open("join")}>
+                      Join Stay
+                    </button>
+                  </div>
+                  {signout}
+                </section>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

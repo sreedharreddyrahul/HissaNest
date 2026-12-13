@@ -1,0 +1,14 @@
+.env*
+.local-db
+.playwright-cli
+demo
+*.png
+*.md
+public/*.jpg
+local.ts
+backend/*.test.ts
+backend/check.ts
+backend/install.ts
+design
+prisma
+node_modules

@@ -1,0 +1,40 @@
+{
+  "name": "hissanest",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "tsc && esbuild app.tsx --bundle --outdir=public --loader:.woff2=file --minify",
+    "start": "npm run build && node --env-file=.env.local local.ts --prisma",
+    "test": "tsc && node --test design/rules.test.ts backend/service.test.ts",
+    "demo": "npm run build:demo && cd demo && node server.ts",
+    "build:demo": "esbuild demo/app.tsx --bundle --outdir=demo/public --loader:.woff2=file --minify",
+    "offline": "npm run build && node local.ts",
+    "check:db": "node --env-file=.env.local backend/check.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.91.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/emscripten": "^1.41.6",
+    "@types/pg": "^8.23.1",
+    "prettier": "^3.10.2"
+  },
+  "private": true
+}
