@@ -24,7 +24,7 @@ import {
   Trash2,
   ChevronDown,
 } from "lucide-react";
-import { appName } from "../shared/brand.ts";
+import { Logo } from "./logo.tsx";
 import {
   categories,
   equal,
@@ -310,8 +310,7 @@ export function Workspace(p: Props) {
       onClick={() => navigate("Dashboard")}
       disabled={busy}
     >
-      <House size={35} />
-      {appName}
+      <Logo />
     </button>
   );
   const signout = (
@@ -490,6 +489,7 @@ export function Workspace(p: Props) {
           <div className="frame">
             <div className="switch">
               <House size={18} />
+              <img src="/icon.svg" width="24" height="24" alt="" />
               <select
                 aria-label="Change Stay"
                 value={stay.id}

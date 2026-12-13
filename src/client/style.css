@@ -41,16 +41,10 @@ h2,
 header .bar {
   height: 76px;
 }
-.logo {
-  font-size: 25px;
-  font-weight: 780;
-  letter-spacing: -1px;
-}
-.logo svg {
-  background: #6744ea;
-  padding: 6px;
-  border-radius: 11px;
-  color: white;
+.logo img {
+  width: min(186px, 55vw);
+  height: auto;
+  display: block;
 }
 main {
   padding: 4vh 0 60px;
@@ -402,8 +396,11 @@ code {
   overflow: auto;
 }
 .rail .logo {
-  margin: 0 auto 38px;
-  font-size: 23px;
+  margin: 0 auto 26px;
+  padding: 0;
+}
+.rail .logo img {
+  width: 174px;
 }
 .rail nav {
   display: grid;
@@ -472,10 +469,15 @@ summary,
   color: var(--accent);
   gap: 4px;
 }
-.switch svg {
+.switch svg,
+.switch img {
   flex-shrink: 0;
 }
+.switch img {
+  display: none;
+}
 .switch select {
+  min-width: 0;
   background: transparent;
   border: 0;
   color: #27243f;
@@ -812,6 +814,12 @@ summary strong,
     font-size: 12px;
     letter-spacing: -0.25px;
   }
+  .switch svg {
+    display: none;
+  }
+  .switch img {
+    display: block;
+  }
   .top .frame {
     height: 68px;
   }
@@ -942,8 +950,9 @@ summary strong,
     font-size: 12px;
     gap: 4px;
   }
-  .switch svg {
-    display: none;
+  .switch img {
+    width: 20px;
+    height: 20px;
   }
   .switch select {
     max-width: 34vw;

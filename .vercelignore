@@ -3,6 +3,7 @@
 .playwright-cli
 demo
 *.png
+!public/hissanest.png
 *.md
 public/*.jpg
 scripts

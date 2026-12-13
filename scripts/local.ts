@@ -66,19 +66,25 @@ createServer(async (req, res) => {
       return res.writeHead(result.status).end(await result.text());
     }
     const file = req.url === "/" ? "index.html" : req.url?.slice(1) || "";
-    if (!/^(index\.html|icon\.svg|app\.(js|css)|[\w-]+\.woff2)$/.test(file))
+    if (
+      !/^(index\.html|icon\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
+        file,
+      )
+    )
       return res.writeHead(404).end();
     res.setHeader(
       "Content-Type",
-      file.endsWith("svg")
-        ? "image/svg+xml"
-        : file.endsWith("html")
-          ? "text/html"
-          : file.endsWith("js")
-            ? "text/javascript"
-            : file.endsWith("css")
-              ? "text/css"
-              : "font/woff2",
+      file.endsWith("png")
+        ? "image/png"
+        : file.endsWith("svg")
+          ? "image/svg+xml"
+          : file.endsWith("html")
+            ? "text/html"
+            : file.endsWith("js")
+              ? "text/javascript"
+              : file.endsWith("css")
+                ? "text/css"
+                : "font/woff2",
     );
     res.end(readFileSync("public/" + file));
   } catch {

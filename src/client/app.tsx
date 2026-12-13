@@ -2,7 +2,7 @@ import { Workspace, type Tab } from "./workspace.js";
 import type { Stay, Resident, View } from "../contracts/stay.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
-import { appName } from "../shared/brand.ts";
+import { Logo } from "./logo.tsx";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -10,7 +10,6 @@ import {
   startAuthentication,
 } from "@simplewebauthn/browser";
 import {
-  House,
   UserPlus,
   KeyRound,
   LogOut,
@@ -430,8 +429,7 @@ function App() {
         <header>
           <div className="wrap bar">
             <div className="logo">
-              <House size={35} />
-              {appName}
+              <Logo />
             </div>
             {stays && (
               <button disabled={pending} onClick={signOut}>
