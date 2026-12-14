@@ -27,3 +27,45 @@ jobs:
         run: npm ci
       - name: Typecheck, test and build app and demo
         run: npm run verify
+
+  deploy:
+    name: Deploy production
+    needs: verify
+    if: >-
+      github.repository == 'sreedharreddyrahul/HissaNest' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://hissanest.vercel.app
+    concurrency:
+      group: hissanest-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Install Vercel CLI outside the deployment directory
+        run: npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund --ignore-scripts vercel@69.1.0
+      - name: Reject stale runs before deployment
+        run: |
+          head_sha=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::This commit is no longer the tip of main. Run the workflow on the latest commit."
+            exit 1
+          fi
+      - name: Deploy verified source to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_TOKEN:?Missing production environment secret}"
+          "$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy --prod --yes \
+            --project hissanest --scope splits-tracker --token "$VERCEL_TOKEN"
+      - name: Check the production site and anonymous API access
+        run: node scripts/smoke-production.mjs

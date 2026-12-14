@@ -45,6 +45,10 @@ The local PGlite sandbox lives under .local-db. Keep this directory private. The
 
 The earlier mock dashboard is in demo/. To rebuild it use `cd demo && npm run --prefix .. build:demo`. It is separate from the new app.
 
+## Continuous delivery
+
+[Verify on GitHub Actions](https://github.com/sreedharreddyrahul/HissaNest/actions/workflows/ci.yml) runs `npm ci` and `npm run verify` on pull requests and pushes to main. Successful pushes to main deploy to [production](https://hissanest.vercel.app). To redeploy, choose **Run workflow** on main. See [ADR 3](adr/adr_3_delivery.md) for checks, token rotation and rollback.
+
 ## Private Vercel deployment checklist
 
 1. Use a stable HTTPS production hostname for Google sign-in and legacy account restoration. Keep previews on separate test databases and domains. Do not expose production credentials to pull requests. Use the repository root as the project root, Node 24, npm ci, npm run build, output public. The api/stay.ts Node function is same-origin. Never expose the project root as static files.
