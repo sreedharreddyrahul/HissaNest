@@ -1,3 +1,4 @@
+import { displayDate, indiaDate } from "../shared/dates.ts";
 import { useEffect, useState } from "react";
 import { Logo } from "./logo.tsx";
 import { api } from "./api.ts";
@@ -96,7 +97,13 @@ export function Connected() {
               <h2>MCP Inspector</h2>
               <p>
                 {c.stays.length} Stay(s) · Expires{" "}
-                {new Date(c.expires).toLocaleString()}
+                {displayDate(indiaDate(c.expires))}{" "}
+                {new Date(c.expires).toLocaleTimeString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}{" "}
+                IST
               </p>
               <ul>
                 {c.scopes.map((s) => (

@@ -1,3 +1,4 @@
+import { displayDate } from "../shared/dates.ts";
 import { useState } from "react";
 import { ArrowUpRight, ChevronDown, Search, Trash2, X } from "lucide-react";
 import { categories, type Expense, type Kind } from "../domain/ledger.ts";
@@ -183,12 +184,7 @@ export function Expenses({
         {[...days].map(([date, list]) => (
           <div key={date}>
             <div className="feed-date">
-              {new Date(date + "T12:00:00Z").toLocaleDateString("en-IN", {
-                timeZone: "Asia/Kolkata",
-                weekday: "long",
-                day: "numeric",
-                month: "short",
-              })}
+              {displayDate(date)}
               <b>{subtotal(list)}</b>
             </div>
             {list.map((e) => {

@@ -1,3 +1,5 @@
+import { displayDate } from "../shared/dates.ts";
+import { DateField } from "./date-field.tsx";
 import { Expenses } from "./expenses.tsx";
 import {
   MerchantPicker,
@@ -186,30 +188,28 @@ function Entry({
                 onChange={(e) => set(e.target.value)}
               />
             </label>
-            <label>
-              Expense date
-              <input
-                required
-                type="date"
-                min={month + "-01"}
-                max={max}
-                value={date}
-                onChange={(e) => choose(e.target.value)}
-              />
-            </label>
+            <DateField
+              label="Expense date"
+              initial={max}
+              min={month + "-01"}
+              max={max}
+              onChange={choose}
+            />
           </div>
           <label>
             Category
-            <select
-              value={kind}
-              onChange={(e) => category(e.target.value as Kind)}
-            >
-              {Object.entries(categories).map(([k, label]) => (
-                <option value={k} key={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <span className="select-box">
+              <select
+                value={kind}
+                onChange={(e) => category(e.target.value as Kind)}
+              >
+                {Object.entries(categories).map(([k, label]) => (
+                  <option value={k} key={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </span>
           </label>
           <div>
             <h3>Paid by you · Split equally</h3>
@@ -395,8 +395,7 @@ export function Workspace(p: Props) {
                   <b>{e.title}</b>
                   <small>
                     {e.merchant ? e.merchant.name + " · " : ""}
-                    {e.date.slice(-2)} {label.split(" ")[0].slice(0, 3)} ·{" "}
-                    {name(e.payer)} paid
+                    {displayDate(e.date)} · {name(e.payer)} paid
                   </small>
                 </div>
                 <strong>{money(e.amount)}</strong>
@@ -500,18 +499,20 @@ export function Workspace(p: Props) {
             <div className="switch">
               <House size={18} />
               <img src="/icon.svg" width="24" height="24" alt="" />
-              <select
-                aria-label="Change Stay"
-                value={stay.id}
-                disabled={busy || adding || !!p.overlay}
-                onChange={(e) => p.change(e.target.value)}
-              >
-                {stays.map((s) => (
-                  <option value={s.id} key={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              <span className="select-box">
+                <select
+                  aria-label="Change Stay"
+                  value={stay.id}
+                  disabled={busy || adding || !!p.overlay}
+                  onChange={(e) => p.change(e.target.value)}
+                >
+                  {stays.map((s) => (
+                    <option value={s.id} key={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </div>
             <div className="month">
               <button
@@ -723,7 +724,9 @@ export function Workspace(p: Props) {
                       {unlinked
                         ? "Housemates with balances need to join before finalization."
                         : lastDay(month) > indiaToday()
-                          ? "Finalization opens on " + lastDay(month) + "."
+                          ? "Finalization opens on " +
+                            displayDate(lastDay(month)) +
+                            "."
                           : stay.isAdmin
                             ? "Finalizing locks expenses and availability for everyone."
                             : "Your Stay admin can finalize the month."}
@@ -789,27 +792,34 @@ export function Workspace(p: Props) {
                   {stays.length > 1 && (
                     <label>
                       Open this Stay after sign-in on this device
-                      <select
-                        aria-label="Default Stay"
-                        defaultValue={
-                          stays.some((s) => s.id === preferred) ? preferred : ""
-                        }
-                        onChange={(e) => {
-                          try {
-                            localStorage.setItem("hn-default", e.target.value);
-                            setPreferenceError(false);
-                          } catch {
-                            setPreferenceError(true);
+                      <span className="select-box">
+                        <select
+                          aria-label="Default Stay"
+                          defaultValue={
+                            stays.some((s) => s.id === preferred)
+                              ? preferred
+                              : ""
                           }
-                        }}
-                      >
-                        <option value="">First alphabetically</option>
-                        {stays.map((s) => (
-                          <option value={s.id} key={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
+                          onChange={(e) => {
+                            try {
+                              localStorage.setItem(
+                                "hn-default",
+                                e.target.value,
+                              );
+                              setPreferenceError(false);
+                            } catch {
+                              setPreferenceError(true);
+                            }
+                          }}
+                        >
+                          <option value="">First alphabetically</option>
+                          {stays.map((s) => (
+                            <option value={s.id} key={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
                     </label>
                   )}
                   <p>{stay.locality} · INR · India Standard Time</p>

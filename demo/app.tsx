@@ -1,3 +1,4 @@
+import { displayDate, indiaDate } from "../src/shared/dates.ts";
 import { appName } from "../src/shared/brand.js";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -179,11 +180,7 @@ function App() {
             <div className="grow">
               <b>{r.title}</b>
               <small>
-                {groups[r.group]} ·{" "}
-                {new Date(r.date).toLocaleDateString("en-GB", {
-                  day: "numeric",
-                  month: "short",
-                })}
+                {groups[r.group]} · {displayDate(indiaDate(r.date))}
               </small>
             </div>
             <div className="payer">
@@ -411,20 +408,22 @@ function App() {
               >
                 <label>
                   Friend
-                  <select
-                    value={friend}
-                    onChange={(e) => pick(+e.target.value)}
-                  >
-                    {friends.map((f, i) => (
-                      <option
-                        key={f}
-                        value={i}
-                        disabled={modal === "Settle up" && !balances[i]}
-                      >
-                        {f}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="select-box">
+                    <select
+                      value={friend}
+                      onChange={(e) => pick(+e.target.value)}
+                    >
+                      {friends.map((f, i) => (
+                        <option
+                          key={f}
+                          value={i}
+                          disabled={modal === "Settle up" && !balances[i]}
+                        >
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
                 </label>
                 {modal === "Add expense" ? (
                   <>
@@ -451,21 +450,25 @@ function App() {
                     </label>
                     <label>
                       Paid by
-                      <select name="payer">
-                        <option value="me">You</option>
-                        <option value="them">{friends[friend]}</option>
-                      </select>
+                      <span className="select-box">
+                        <select name="payer">
+                          <option value="me">You</option>
+                          <option value="them">{friends[friend]}</option>
+                        </select>
+                      </span>
                     </label>
                     {[groups, categories.slice(0, 5)].map((list, i) => (
                       <label key={i}>
                         {i ? "Category" : "Group"}
-                        <select name={i ? "category" : "group"}>
-                          {list.map((x, j) => (
-                            <option key={x} value={j}>
-                              {x}
-                            </option>
-                          ))}
-                        </select>
+                        <span className="select-box">
+                          <select name={i ? "category" : "group"}>
+                            {list.map((x, j) => (
+                              <option key={x} value={j}>
+                                {x}
+                              </option>
+                            ))}
+                          </select>
+                        </span>
                       </label>
                     ))}
                     <p>

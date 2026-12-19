@@ -508,3 +508,20 @@ body:has(.expense-sheet[open]) {
 .expense-feed summary > svg {
   flex: none;
 }
+.workspace .merchant-options h3 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 650;
+  background: #f6f4fd;
+  color: #57478a;
+  border-radius: 8px;
+}
+.merchant-options [role="group"] + [role="group"] {
+  margin-top: 8px;
+}
+.merchant-options button {
+  scroll-margin-top: 35px;
+}

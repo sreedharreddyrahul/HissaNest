@@ -80,7 +80,7 @@ export function MerchantPicker({
     [failed, fail] = useState(false),
     [retry, refresh] = useState(0);
   useEffect(() => {
-    if (filter) return;
+    if (filter && !open) return;
     let live = true;
     fail(false);
     load().then(
@@ -94,7 +94,7 @@ export function MerchantPicker({
     return () => {
       live = false;
     };
-  }, [filter, retry]);
+  }, [filter, open, retry]);
   const used = new Map<string, Merchant>();
   for (const e of expenses)
     if (e.merchant) used.set(tagKey(e.merchant), e.merchant);
@@ -110,11 +110,24 @@ export function MerchantPicker({
       iconKey: null,
     });
   const q = query.trim().toLowerCase();
-  const matches = [...options.values()].filter((t) =>
-    [t.name, ...(items?.find((m) => m.id === t.id)?.aliases ?? [])].some((x) =>
-      x.toLowerCase().includes(q),
-    ),
-  );
+  const groups = new Map<string, Merchant[]>();
+  for (const merchant of options.values()) {
+    const item = items?.find((m) => m.id === merchant.id);
+    const group = item
+      ? categories[item.suggestedKind]
+      : merchant.id
+        ? "Other"
+        : "Custom merchants";
+    if (
+      ![merchant.name, group, ...(item?.aliases ?? [])].some((value) =>
+        value.toLowerCase().includes(q),
+      )
+    )
+      continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(merchant);
+  }
+  const matches = [...groups.values()].flat();
   const custom =
     !filter && !!q && !matches.some((m) => m.name.toLowerCase() === q);
   function pick(t: Tag) {
@@ -198,7 +211,7 @@ export function MerchantPicker({
           <input
             autoFocus
             aria-label="Search merchants"
-            placeholder="Search merchants"
+            placeholder="Search merchants or categories"
             value={query}
             maxLength={60}
             onChange={(e) => search(e.target.value)}
@@ -211,24 +224,31 @@ export function MerchantPicker({
               }
             }}
           />
-          <div className="merchant-options">
+          <div className="merchant-options" key={q}>
             {filter && !q && (
               <button type="button" onClick={() => pick(null)}>
                 All merchants
               </button>
             )}
-            {matches.map((m) => {
-              const item = items?.find((x) => x.id === m.id);
-              return (
-                <button type="button" key={tagKey(m)} onClick={() => pick(m)}>
-                  <MerchantIcon tag={m} />
-                  <span>
-                    {m.name}
-                    {item && <small>{categories[item.suggestedKind]}</small>}
-                  </span>
-                </button>
-              );
-            })}
+            {[...groups]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([group, entries]) => (
+                <div role="group" aria-label={group} key={group}>
+                  <h3>{group}</h3>
+                  {entries
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((m) => (
+                      <button
+                        type="button"
+                        key={tagKey(m)}
+                        onClick={() => pick(m)}
+                      >
+                        <MerchantIcon tag={m} />
+                        <span>{m.name}</span>
+                      </button>
+                    ))}
+                </div>
+              ))}
             {custom && (
               <button
                 type="button"

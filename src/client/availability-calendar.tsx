@@ -1,3 +1,4 @@
+import { displayDate } from "../shared/dates.ts";
 import { useState } from "react";
 import {
   House,
@@ -47,6 +48,7 @@ export function AvailabilityCalendar({
     year: "numeric",
     timeZone: "UTC",
   });
+  const dateFor = (i: number) => month + "-" + String(i + 1).padStart(2, "0");
   const today = indiaToday();
   const total = days.replaceAll("-", "").length;
   const remaining = days.split("?").length - 1;
@@ -120,10 +122,8 @@ export function AvailabilityCalendar({
               : range
                 ? start === undefined
                   ? "Choose the first date to mark " + current.label + "."
-                  : "Start: " +
-                    (start + 1) +
-                    " " +
-                    label +
+                  : "Starting " +
+                    displayDate(dateFor(start)) +
                     ". Choose the last date to mark " +
                     current.label +
                     "."
@@ -138,8 +138,7 @@ export function AvailabilityCalendar({
           ))}
           {[...days].map((code, i) => {
             const option = options.find((o) => o.code === code);
-            const isToday =
-              month + "-" + String(i + 1).padStart(2, "0") === today;
+            const isToday = dateFor(i) === today;
             return (
               <button
                 key={i}
@@ -147,7 +146,7 @@ export function AvailabilityCalendar({
                 className={code === "?" ? "U" : code}
                 data-start={start === i || undefined}
                 aria-current={isToday ? "date" : undefined}
-                aria-label={`${i + 1} ${label}, ${option?.label ?? "outside stay"}${start === i ? ", range start" : ""}`}
+                aria-label={`${displayDate(dateFor(i))}, ${option?.label ?? "outside stay"}${start === i ? ", range start" : ""}`}
                 onClick={() => select(i)}
               >
                 {i + 1}
@@ -222,7 +221,7 @@ export function AvailabilityCalendar({
         )}
       </div>
       {editable && (
-        <div className="date-footer" data-dirty={changed>0}>
+        <div className="date-footer" data-dirty={changed > 0}>
           <span aria-live="polite">
             {changed
               ? `${changed} unsaved ${changed === 1 ? "change" : "changes"}`

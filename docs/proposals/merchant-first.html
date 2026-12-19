@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <link rel="icon" href="data:," /><title>HissaNest · Split preview</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6fb;
+      color: #211e39;
+      font:
+        14px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 510px;
+      background: white;
+      border: 1px solid #e8e7ef;
+      border-radius: 24px;
+      margin: 24px auto;
+      box-shadow: 0 10px 50px #2117450a;
+      overflow: clip;
+    }
+    article,
+    footer,
+    dialog {
+      padding: 22px;
+    }
+    header,
+    .line,
+    button,
+    label.person,
+    .tile {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header,
+    .line {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 22px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 23px;
+      letter-spacing: -0.7px;
+    }
+    h2 {
+      font-size: 16px;
+    }
+    small,
+    p {
+      color: #69667c;
+      font-size: 13px;
+    }
+    small {
+      display: block;
+      font-weight: 450;
+    }
+    header small {
+      color: #6240d8;
+      background: #f2edff;
+      border-radius: 24px;
+      padding: 6px 10px;
+      font-weight: 600;
+    }
+    input,
+    button {
+      font: inherit;
+      color: inherit;
+      min-width: 0;
+    }
+    input:not([type="checkbox"]),
+    button {
+      border: 1px solid #deddea;
+      background: white;
+      min-height: 44px;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    input:not([type="checkbox"]) {
+      width: 100%;
+      margin-top: 6px;
+      font-size: 16px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 570;
+    }
+    button:hover {
+      background: #f7f5ff;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #a18cfb;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+    }
+    .full {
+      width: 100%;
+      justify-content: flex-start;
+      text-align: left;
+    }
+    button span,
+    .person span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #merchant {
+      margin: 7px 0 10px;
+      min-height: 56px;
+    }
+    .tile,
+    img {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+    }
+    .tile {
+      background: #efebff;
+      color: #6845d6;
+      justify-content: center;
+      flex: none;
+    }
+    .tile svg {
+      width: 36px;
+      height: 36px;
+    }
+    #quick {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    #quick button {
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      padding: 9px 2px;
+    }
+    .inputs {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: 1fr 1.2fr;
+      margin: 17px 0;
+    }
+    .inputs label {
+      min-width: 0;
+    }
+    #note {
+      margin-bottom: 19px;
+    }
+    .split {
+      border-top: 1px solid #ecebf5;
+      padding-top: 18px;
+    }
+    .link {
+      border: 0;
+      color: #6142d3;
+      padding: 4px;
+      font-size: 13px;
+    }
+    #policy {
+      margin: 4px 0 9px;
+    }
+    .person {
+      padding: 11px 9px;
+      border-radius: 13px;
+      margin-top: 5px;
+      background: #fafafd;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .person:has(:checked) {
+      background: #f7f5ff;
+      border-color: #e1dafb;
+    }
+    .person input {
+      accent-color: #6445da;
+      width: 19px;
+      height: 19px;
+    }
+    .person b {
+      margin-left: auto;
+    }
+    .avatar {
+      font-style: normal;
+      border-radius: 50%;
+      width: 31px;
+      height: 31px;
+      display: grid;
+      place-items: center;
+      color: #6041be;
+      background: #ede6ff;
+    }
+    .person:nth-child(2) .avatar {
+      background: #ffead4;
+      color: #904c1c;
+    }
+    .person:nth-child(3) .avatar {
+      background: #d4f5ea;
+      color: #09785f;
+    }
+    .person.fixed {
+      cursor: default;
+      background: #f6f7fc;
+    }
+    footer {
+      position: sticky;
+      bottom: 0;
+      background: white;
+      border-top: 1px solid #eeeaf6;
+      padding-block: 14px;
+    }
+    .action {
+      background: #6142d3;
+      color: white;
+      justify-content: center;
+      border: 0;
+      min-height: 46px;
+    }
+    .action:hover {
+      background: #5031be;
+    }
+    #summary {
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    dialog {
+      width: min(470px, 96%);
+      border-radius: 21px;
+      border: 0;
+      color: inherit;
+      max-height: 90dvh;
+    }
+    dialog::backdrop {
+      background: #17152f77;
+      backdrop-filter: blur(4px);
+    }
+    .filters {
+      margin: 12px 0 0;
+    }
+    .filters .select-box {
+      color: #5536b4;
+      max-width: calc(100% - 85px);
+      width: 195px;
+    }
+    .filters select {
+      min-height: 42px;
+      font: inherit;
+      font-weight: 600;
+      color: #5536b4;
+      background: #f7f5ff;
+      border: 1px solid #ded7fa;
+      padding: 7px 12px;
+      border-radius: 10px;
+    }
+    .filters small {
+      font-size: 12px;
+    }
+    #options {
+      margin-top: 12px;
+      max-height: min(52dvh, calc(90dvh - 215px));
+      overflow: auto;
+    }
+    #options h3 {
+      position: sticky;
+      top: 0;
+      margin: 0;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 650;
+      background: #f6f4fd;
+      color: #57478a;
+      border-radius: 8px;
+    }
+    #options section + section {
+      margin-top: 8px;
+    }
+    #options button {
+      scroll-margin-top: 35px;
+    }
+    #options button {
+      border-color: transparent;
+    }
+    #reviewMerchant {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    #receipt {
+      white-space: pre-line;
+      line-height: 1.9;
+      margin: 16px auto;
+    }
+    #error {
+      color: #a54b21;
+    }
+    @media (max-width: 540px) {
+      main {
+        margin: 0;
+        border-radius: 0;
+      }
+      article,
+      footer {
+        padding: 16px;
+      }
+      dialog {
+        margin: auto 0 0;
+        width: 100%;
+        max-width: 100%;
+        border-radius: 20px 20px 0 0;
+      }
+      #quick button {
+        font-size: 11px;
+      }
+      #date {
+        padding: 8px;
+        font-size: 14px;
+      }
+    }
+    /* Keep the native menu and let the whole field, including the arrow, open it. */
+    .select-box {
+      display: grid;
+      position: relative;
+      min-width: 0;
+      --arrow-inset: 15px;
+    }
+    .select-box select {
+      appearance: none;
+      min-width: 0;
+      width: 100%;
+      padding-inline-end: calc(var(--arrow-inset) + 21px);
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .select-box::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      inset-inline-end: var(--arrow-inset);
+      width: 7px;
+      height: 7px;
+      box-sizing: border-box;
+      border: solid currentColor;
+      border-width: 0 1.7px 1.7px 0;
+      transform: translateY(-70%) rotate(45deg);
+      pointer-events: none;
+    }
+    @media (forced-colors: active) {
+      .select-box select {
+        appearance: auto;
+        padding-inline-end: 4px;
+      }
+      .select-box::after {
+        display: none;
+      }
+    }
+  </style>
+  <main>
+    <article>
+      <header>
+        <h1>Add expense</h1>
+        <small>HissaNest preview</small>
+      </header>
+      <label for="merchant">Merchant or service *</label
+      ><button id="merchant" class="full">
+        Choose a merchant or household bill
+      </button>
+      <div id="quick"></div>
+      <div class="inputs">
+        <label
+          >Amount (₹)<input
+            id="amount"
+            type="number"
+            min=".01"
+            max="1000000"
+            step=".01"
+            value="850"
+            required /></label
+        ><label
+          >Expense date (DD/MM/YYYY)<input
+            id="date"
+            type="text"
+            inputmode="numeric"
+            pattern="(0[1-9]|1[0-9])/12/2026"
+            title="Enter DD/MM/YYYY from 01/12/2026 to 19/12/2026"
+            placeholder="DD/MM/YYYY"
+            value="19/12/2026"
+            required
+        /></label>
+      </div>
+      <label
+        >Note <small style="display: inline">Optional</small
+        ><input id="note" maxlength="80" placeholder="What was this for?"
+      /></label>
+      <div class="line split">
+        <h2 id="heading">Split with</h2>
+        <button class="link" id="all">Select all</button>
+      </div>
+      <p id="policy">Choose a merchant to see who shares this expense.</p>
+      <div id="people"></div>
+      <p id="error" role="alert"></p>
+    </article>
+    <footer>
+      <div id="summary" class="line" aria-live="polite"></div>
+      <button class="full action" id="review" disabled>Review split</button>
+    </footer>
+  </main>
+  <dialog id="picker">
+    <div class="line">
+      <h2>Merchants & services</h2>
+      <button class="link" id="close">Cancel</button>
+    </div>
+    <input
+      type="search"
+      id="query"
+      aria-label="Search"
+      placeholder="Search merchants, services or categories"
+    />
+    <div class="line filters">
+      <span class="select-box"
+        ><select id="categoryFilter" aria-label="Filter by category">
+          <option value="">All categories</option>
+        </select></span
+      ><small id="matchCount" role="status"></small>
+    </div>
+    <div id="options"></div>
+  </dialog>
+  <dialog id="result">
+    <h2>Review split</h2>
+    <div id="reviewMerchant"></div>
+    <div id="receipt"></div>
+    <p>Preview only. Nothing has been saved.</p>
+    <button class="link" id="back">Back to expense</button>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $("date").addEventListener("input", (e) => {
+      const field = e.target;
+      const formatted = field.value
+        .replace(/^(\d{2})(\d)/, "$1/$2")
+        .replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
+      if (formatted !== field.value) field.value = formatted;
+    });
+    const catalogue = [
+      ["Swiggy", "Food", "swiggy", "food delivery"],
+      ["Swish", "Food", "swish", "food delivery"],
+      ["Zomato", "Food", "zomato", "food delivery"],
+      ["Blinkit", "Quick commerce", "blinkit", "groceries grofers"],
+      [
+        "Flipkart Minutes",
+        "Quick commerce",
+        "flipkart",
+        "groceries flipmart minutes",
+      ],
+      [
+        "Swiggy Instamart",
+        "Quick commerce",
+        "instamart",
+        "groceries swiggy mart",
+      ],
+      ["Zepto", "Quick commerce", "zepto", "groceries"],
+      ["BBinstant", "Groceries", "bbinstant", "bigbasket instant vending"],
+      ["BigBasket", "Groceries", "bigbasket"],
+      ["DMart", "Groceries", "dmart"],
+      ["Amazon", "E-commerce", "amazon", "shopping"],
+      ["Flipkart", "E-commerce", "flipkart", "shopping flipmart"],
+      ["Meesho", "E-commerce", "meesho", "shopping"],
+      ["Myntra", "E-commerce", "myntra", "shopping"],
+      ["Rent", "Housing", "rent", "landlord flat house rent"],
+      [
+        "Society Maintenance",
+        "Housing",
+        "building",
+        "society maintainance apartment maintenance association dues",
+      ],
+      ["BESCOM", "Electricity", "bescom", "power bill"],
+      ["Homehelp", "Maid", "cleaning", "helper house help cleaning maid"],
+      ["Cook", "Cook", "cook"],
+      ["Airtel Wi-Fi", "Wi-Fi", "airtel"],
+      ["JioFiber", "Wi-Fi", "myjio"],
+      ["ACT Fibernet", "Wi-Fi", "actfibernet"],
+      ["Uber", "Travel", "uber", "cab taxi auto ride"],
+      ["Ola", "Travel", "ola", "cab taxi auto ride"],
+      ["Rapido", "Travel", "rapido", "cab bike taxi auto ride"],
+      ["Namma Yatri", "Travel", "nammayatri", "cab taxi auto ride"],
+      [
+        "BMTC",
+        "Public transport",
+        "bmtc",
+        "bus pass travel bengaluru bangalore",
+      ],
+      [
+        "Namma Metro",
+        "Public transport",
+        "nammametro",
+        "metro bmrcl train travel bengaluru bangalore",
+      ],
+      [
+        "Playo",
+        "Games",
+        "playo",
+        "sports turf court badminton cricket football",
+      ],
+      [
+        "Hudle",
+        "Games",
+        "hudle",
+        "sports turf court badminton cricket football",
+      ],
+      ["Other games", "Games", "games", "sports gaming"],
+      ["Plumber", "Repairs", "plumber", "plumbing pipes leaks tap"],
+      ["Carpenter", "Repairs", "carpenter", "carpentry wood furniture"],
+      ["Electrician", "Repairs", "electrician", "electrical wiring"],
+      ["Painter", "Repairs", "painter", "painting"],
+      ["AC service", "Repairs", "air", "air conditioner cooling"],
+      [
+        "Appliance repair",
+        "Repairs",
+        "appliance",
+        "washing machine refrigerator fridge",
+      ],
+      ["Other repairs", "Repairs", "repair", "handyman maintenance"],
+    ];
+    const quickPicks = ["swiggy", "blinkit", "bescom", "cleaning"];
+    const categoryNames = [...new Set(catalogue.map((m) => m[1]))];
+    for (const name of categoryNames)
+      $("categoryFilter").add(new Option(name, name));
+    const serviceArt = {
+      building:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#5841b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-building-complex lucide-building-2" aria-hidden="true" style="background:#eeeaff;padding:7px;border-radius:11px"><path d="M10 12h4"></path><path d="M10 8h4"></path><path d="M14 21v-3a2 2 0 0 0-4 0v3"></path><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"></path><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"></path></svg>',
+      plumber:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1765b5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-droplets" aria-hidden="true" style="background:#dceeff;padding:7px;border-radius:11px"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"></path><path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path></svg>',
+      carpenter:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#9b561b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-hammer" aria-hidden="true" style="background:#ffead0;padding:7px;border-radius:11px"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"></path><path d="m18 15 4-4"></path><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"></path></svg>',
+      electrician:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#994c12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plug-zap lucide-plug-zap-2" aria-hidden="true" style="background:#ffefbf;padding:7px;border-radius:11px"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"></path><path d="m2 22 3-3"></path><path d="M7.5 13.5 10 11"></path><path d="M10.5 16.5 13 14"></path><path d="m18 3-4 4h6l-4 4"></path></svg>',
+      painter:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#a7396e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-paint-roller" aria-hidden="true" style="background:#fce4f2;padding:7px;border-radius:11px"><rect width="16" height="6" x="2" y="2" rx="2"></rect><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect width="4" height="6" x="8" y="16" rx="1"></rect></svg>',
+      air: '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#107476" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-air-vent" aria-hidden="true" style="background:#d3f8f5;padding:7px;border-radius:11px"><path d="M18 17.5a2.5 2.5 0 1 1-4 2.03V12"></path><path d="M6 12H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><path d="M6 8h12"></path><path d="M6.6 15.572A2 2 0 1 0 10 17v-5"></path></svg>',
+      appliance:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#4651a2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-washing-machine" aria-hidden="true" style="background:#e6eaff;padding:7px;border-radius:11px"><path d="M3 6h3"></path><path d="M17 6h.01"></path><rect width="18" height="20" x="3" y="2" rx="2"></rect><circle cx="12" cy="13" r="5"></circle><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"></path></svg>',
+      repair:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#4b5565" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true" style="background:#e2e8ef;padding:7px;border-radius:11px"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg>',
+      games:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#702eaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gamepad-2" aria-hidden="true" style="background:#f0dcff;padding:7px;border-radius:11px"><line x1="6" x2="10" y1="11" y2="11"></line><line x1="8" x2="8" y1="9" y2="13"></line><line x1="15" x2="15.01" y1="12" y2="12"></line><line x1="18" x2="18.01" y1="10" y2="10"></line><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"></path></svg>',
+    };
+    const icons = {
+      cleaning: `<rect width="40" height="40" rx="12" fill="#d2f6eb"/>
+      <path d="M20 21 32 7" stroke="#14675c" stroke-width="4" stroke-linecap="round"/>
+      <path d="M17 17Q14 24 6 26Q11 34 27 32Q29 26 24 21Z" fill="#0eaa88"/>
+      <path d="M16 18 25 24" stroke="#096d60" stroke-width="3" stroke-linecap="round"/>
+      <path d="m14 31 4-5m2 7 2-6" stroke="#d2f6eb" stroke-width="1.6"/>
+      <path fill="#067664" d="m11 5 1.5 4.5L17 11l-4.5 1.5L11 17l-1.5-4.5L5 11l4.5-1.5zM31 17l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>`,
+      rent: `<rect width="40" height="40" rx="12" fill="#ebe5ff"/>
+      <path d="M8 18 20 7l12 11v12q0 2-2 2H10q-2 0-2-2Z" fill="#7956dc"/>
+      <path d="M5 19 20 6l15 13" fill="none" stroke="#5234a4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      <g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><circle cx="15" cy="23" r="3.4"/><path d="M19 23h9v3m-4-3v2"/></g>`,
+      cook: `<rect width="40" height="40" rx="12" fill="#ffead5"/>
+      <path d="M15 13q-4-3 0-6m6 5q-4-3 0-7m6 8q-4-3 0-6" fill="none" stroke="#bd5720" stroke-width="2" stroke-linecap="round"/>
+      <path d="M5 22h30" stroke="#963914" stroke-width="4" stroke-linecap="round"/>
+      <path d="M9 20h22v7q0 6-6 6H15q-6 0-6-6Z" fill="#ec6c29"/>
+      <path d="M8 18q12-7 24 0Z" fill="#ab431b"/><path d="M13 24v4" stroke="#ffd9b8" stroke-width="2.5" stroke-linecap="round"/>`,
+    };
+    const people = [
+      ["You", true, 1],
+      ["Asha", true, 1],
+      ["Ravi", true, 1],
+      ["Nia", false, 15],
+    ];
+    let selected = new Set(["You"]),
+      choice = null,
+      parts = [];
+    const money = (n) =>
+      "₹" +
+      (n / 100).toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    const el = (tag, t = "") => {
+      const x = document.createElement(tag);
+      x.textContent = t;
+      return x;
+    };
+    function tile(m) {
+      const i = el("div");
+      i.className = "tile";
+      i.setAttribute("aria-hidden", "true");
+      if (serviceArt[m[2]]) {
+        i.innerHTML = serviceArt[m[2]];
+      } else if (icons[m[2]])
+        i.innerHTML = '<svg viewBox="0 0 40 40">' + icons[m[2]] + "</svg>";
+      else {
+        const img = el("img");
+        img.alt = "";
+        img.src = "merchants/" + m[2] + ".jpg";
+        i.append(img);
+      }
+      return i;
+    }
+    function option(m) {
+      const b = el("button"),
+        label = el("span", m[0]);
+      b.className = "full";
+
+      b.append(tile(m), label);
+      b.onclick = () => {
+        choice = m;
+        $("picker").close();
+        const name = el("span", m[0]);
+        name.append(el("small", m[1]));
+        $("merchant").replaceChildren(tile(m), name, el("small", "Change"));
+        $("quick").replaceChildren();
+        render();
+        $("merchant").focus();
+      };
+      return b;
+    }
+    function options() {
+      const q = $("query").value.trim().toLowerCase().replace(/[ -]/g, "");
+      const list = $("options");
+      list.replaceChildren();
+      list.scrollTop = 0;
+      const normalize = (value) => value.toLowerCase().replace(/[ -]/g, "");
+      let count = 0;
+      for (const category of categoryNames) {
+        if ($("categoryFilter").value && $("categoryFilter").value !== category)
+          continue;
+        const matches = catalogue.filter(
+          ([name, type, , aliases = ""]) =>
+            type === category &&
+            [
+              name,
+              type,
+              aliases,
+              type === "Wi-Fi" ? "internet broadband" : "",
+            ].some((text) => normalize(text).includes(q)),
+        );
+        if (!matches.length) continue;
+        count += matches.length;
+        const group = el("section");
+        group.setAttribute("aria-label", category);
+        group.append(
+          el("h3", category),
+          ...matches.sort((a, b) => a[0].localeCompare(b[0])).map(option),
+        );
+        list.append(group);
+      }
+      $("matchCount").textContent =
+        count + (count === 1 ? " result" : " results");
+      if (!count) {
+        const reset = el("button", "Clear search and filters");
+        reset.className = "link";
+        reset.onclick = () => {
+          $("categoryFilter").value = "";
+          $("query").value = "";
+          options();
+          $("query").focus();
+        };
+        list.append(el("p", "No matches found."), reset);
+      }
+    }
+    $("quick").append(
+      ...quickPicks.map((key) => option(catalogue.find((m) => m[2] === key))),
+    );
+    $("categoryFilter").onchange = options;
+    $("merchant").onclick = () => {
+      $("categoryFilter").value = "";
+      $("query").value = "";
+      options();
+      $("picker").showModal();
+      $("query").focus();
+    };
+    $("close").onclick = () => $("picker").close();
+    $("query").oninput = options;
+    function render() {
+      const total = Math.round(Number($("amount").value) * 100),
+        valid = $("amount").checkValidity() && $("date").checkValidity();
+      const owners =
+        choice &&
+        ["Housing", "Maid", "Electricity", "Wi-Fi", "Cook"].includes(choice[1]);
+      const eligible = people.filter(
+        (p) => p[2] <= Number($("date").value.slice(0, 2)),
+      );
+      const group = eligible.filter((p) =>
+        owners ? p[1] : selected.has(p[0]),
+      );
+      const n = group.length;
+      parts = group.map(([name], i) => [
+        name,
+        Math.floor(total / n) + (i < total % n ? 1 : 0),
+      ]);
+      $("all").style.display = choice && !owners ? "flex" : "none";
+      $("all").textContent =
+        n === eligible.length
+          ? "Clear"
+          : "Select all (" + eligible.length + ")";
+      $("all").onclick = () => {
+        selected =
+          n === eligible.length
+            ? new Set()
+            : new Set(eligible.map((p) => p[0]));
+        render();
+      };
+      $("people").replaceChildren();
+      if (choice) {
+        $("heading").textContent = owners
+          ? "Shared by " + n + " owners"
+          : "Split equally · " + n + " of " + eligible.length;
+        $("policy").textContent = owners
+          ? "All owners on the bill date are included, even when away."
+          : "Paid by you. Select everyone who shared this purchase.";
+        for (const [name] of owners ? group : eligible) {
+          const row = el(owners ? "div" : "label"),
+            a = el("i", name[0]),
+            who = el("span", name),
+            part = parts.find((p) => p[0] === name);
+          row.className = "person" + (owners ? " fixed" : "");
+          a.className = "avatar";
+          row.append(a, who);
+          if (name === "Ravi" && owners)
+            who.append(el("small", "Away · Included"));
+          row.append(el("b", part && valid ? money(part[1]) : "—"));
+          if (!owners) {
+            const input = el("input");
+            input.type = "checkbox";
+            input.checked = !!part;
+            input.onchange = () => {
+              input.checked ? selected.add(name) : selected.delete(name);
+              render();
+              $("people")
+                .querySelectorAll("input")
+                [eligible.findIndex((p) => p[0] === name)].focus();
+            };
+            row.append(input);
+          }
+          $("people").append(row);
+        }
+      }
+      $("error").textContent = !valid
+        ? "Check the amount and enter a date from 01/12/2026 to 19/12/2026."
+        : choice && !n
+          ? "Select at least one person."
+          : choice && total < n
+            ? "Each share needs at least ₹0.01."
+            : "";
+      $("summary").replaceChildren(
+        el("span", valid ? money(total) : "—"),
+        el(
+          "small",
+          choice && valid
+            ? "Your share " + money(parts.find((p) => p[0] === "You")?.[1] ?? 0)
+            : "Merchant required",
+        ),
+      );
+      $("review").disabled = !choice || !valid || !n || total < n;
+    }
+    $("amount").oninput = render;
+    $("date").oninput = () => {
+      if (!$("date").checkValidity()) {
+        render();
+        return;
+      }
+      const day = Number($("date").value.slice(0, 2));
+      const removed = people.filter((p) => p[2] > day && selected.delete(p[0]));
+      render();
+      if (removed.length)
+        $("error").textContent =
+          "Removed " +
+          removed.map((p) => p[0]).join(", ") +
+          " for this date. Review the split.";
+    };
+    $("review").onclick = () => {
+      $("reviewMerchant").replaceChildren(
+        tile(choice),
+        el("b", choice[0] + " · " + choice[1]),
+      );
+      $("receipt").textContent = [
+        $("note").value,
+        $("date").value +
+          " · You paid " +
+          money(Math.round(Number($("amount").value) * 100)),
+        ...parts.map(([name, n]) => name + "   " + money(n)),
+      ]
+        .filter(Boolean)
+        .join("\n");
+      $("result").showModal();
+    };
+    $("back").onclick = () => $("result").close();
+    render();
+  </script>
+</html>

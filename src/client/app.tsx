@@ -1,3 +1,4 @@
+import { DateField } from "./date-field.tsx";
 import { AvailabilityCalendar } from "./availability-calendar.tsx";
 import { Workspace, type Tab } from "./workspace.js";
 import { invitationURL, invitationCode } from "./invitations.ts";
@@ -484,22 +485,16 @@ function App() {
                 {page === "add" ? "Housemate’s name" : "Your name"}
                 <input name="person" required maxLength={60} />
               </label>
-              <label>
-                Member since
-                <input
-                  type="date"
-                  name="date"
-                  required
-                  defaultValue={month + "-01"}
-                />
-              </label>
+              <DateField label="Member since" initial={month + "-01"} />
               {page === "add" && (
                 <label>
                   Responsibility
-                  <select name="role">
-                    <option value="OWNER">Owner · shares common bills</option>
-                    <option value="MEMBER">Member · selected expenses</option>
-                  </select>
+                  <span className="select-box">
+                    <select name="role">
+                      <option value="OWNER">Owner · shares common bills</option>
+                      <option value="MEMBER">Member · selected expenses</option>
+                    </select>
+                  </span>
                 </label>
               )}
               <small>

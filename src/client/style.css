@@ -1,3 +1,4 @@
+@import "../shared/select.css";
 @font-face {
   font-family: Inter;
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
@@ -435,6 +436,10 @@ summary,
 .switch img {
   display: none;
 }
+.switch .select-box {
+  --arrow-inset: 6px;
+  color: #27243f;
+}
 .switch select {
   min-width: 0;
   background: transparent;
@@ -443,7 +448,8 @@ summary,
   font-weight: 650;
   max-width: 32vw;
   text-overflow: ellipsis;
-  padding: 10px 5px;
+  padding-block: 10px;
+  padding-inline-start: 5px;
   font-size: 15px;
 }
 .month-short {
@@ -1074,7 +1080,7 @@ summary strong,
   }
   .switch select {
     max-width: 100%;
-    padding-inline: 2px;
+    padding-inline-start: 2px;
   }
 }
 .connected {
@@ -1117,4 +1123,41 @@ summary strong,
   width: 18px;
   height: 18px;
   accent-color: #603bce;
+}
+.date-field {
+  min-width: 0;
+}
+.date-field > div {
+  position: relative;
+  margin-top: 7px;
+}
+.date-field input[type="text"] {
+  padding-right: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.date-field span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: #645b83;
+  border-radius: 10px;
+}
+.date-field span:focus-within {
+  outline: 2px solid #6945ec;
+}
+.date-field input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.date-field small {
+  color: #a73847;
 }
