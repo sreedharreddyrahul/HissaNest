@@ -36,6 +36,7 @@ type Props = {
   busy: boolean;
   locked: boolean;
   due: number;
+  shareLabel: (expense: Expense, id: string) => string;
   paid: number;
   share: number;
   balances: () => void;
@@ -47,6 +48,7 @@ export function Expenses({
   name,
   busy,
   locked,
+  shareLabel,
   due,
   paid,
   share,
@@ -224,7 +226,7 @@ export function Expenses({
                     </small>
                     {Object.entries(e.shares).map(([id, value]) => (
                       <div className="bar" key={id}>
-                        {name(id)}
+                        {shareLabel(e, id)}
                         <b>{money(value)}</b>
                       </div>
                     ))}

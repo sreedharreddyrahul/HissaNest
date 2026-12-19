@@ -4,7 +4,7 @@
 
 ## Implementation notes
 
-See [ADR 5](../../adr/adr_5_merchants.md) and the [wire contract](../../src/contracts/stay.ts). The live mutation accepts a merchant object containing either id or name. An explicit null clears a tag. The preview uses illustrative data. The app preserves the existing ledger categories and starts with only the payer selected for manual splits.
+See [ADR 5](../../adr/adr_005_merchants.md) and the [wire contract](../../src/contracts/stay.ts). The live mutation accepts a merchant object containing either id or name. An explicit null clears a tag. The preview uses illustrative data. The app preserves the existing ledger categories and starts with only the payer selected for manual splits.
 
 ## User flow
 

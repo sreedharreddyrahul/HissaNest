@@ -1,6 +1,6 @@
 # Proposed MCP deployment plan
 
-[ADR 4](../adr/adr_4_mcp.md) defines trust boundaries. The [tool contracts](mcp-tools.md) define permissions. See the [deployed dev pilot](mcp-dev.md) for current routes and settings. The full target configuration and release jobs below remain proposals.
+[ADR 4](../adr/adr_004_mcp.md) defines trust boundaries. The [tool contracts](mcp-tools.md) define permissions. See the [deployed dev pilot](mcp-dev.md) for current routes and settings. The full target configuration and release jobs below remain proposals.
 
 ## Environment map
 
@@ -45,7 +45,7 @@ Authenticate discovery of tools as well as execution. Exchange a ticket scoped t
 
 ## Release gates
 
-Extend [Verify](../.github/workflows/ci.yml) following [ADR 3](../adr/adr_3_delivery.md). The current workflow covers production app delivery. Add dev app delivery and both MCP jobs explicitly.
+Extend [Verify](../.github/workflows/ci.yml) following [ADR 3](../adr/adr_003_delivery.md). The current workflow covers production app delivery. Add dev app delivery and both MCP jobs explicitly.
 
 1. Verify every pull request without deployment secrets. Run the existing app checks plus schema, authorization, ledger parity and SDK interoperability tests. Build the isolated MCP directory and check its deployment manifest for accidental app files.
 2. Allow deployments only from the canonical repo on push or manual dispatch of the matching branch. Restrict GitHub environments by branch. Serialize each environment’s app and MCP releases, reject stale SHAs before each deploy and disable duplicate Vercel Git deployments.

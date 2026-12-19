@@ -37,7 +37,14 @@ const mutations = [
   }),
   z.object({ ...base, action: z.literal("removeExpense"), expense: z.uuid() }),
   z.object({ ...base, action: z.literal("finalize") }),
-  z.object({ ...base, action: z.literal("settle") }),
+  z.strictObject({ ...base, action: z.literal("settle") }),
+  z.strictObject({
+    ...base,
+    action: z.literal("recordPayment"),
+    to: z.uuid(),
+    amount: z.int().positive().max(1_000_000_000_000),
+    expenses: z.array(z.uuid()).max(1000),
+  }),
 ] as const;
 function categoriesAsKeys() {
   return Object.keys(categories) as [
@@ -143,6 +150,15 @@ const transfer = z.strictObject({
   to: stay,
   amount: z.int().positive(),
   paid: z.boolean(),
+  receipts: z.array(
+    z.strictObject({
+      amount: z.int().positive(),
+      surplus: z.int().nonnegative(),
+      origin: z.iso.date().nullable(),
+      expenses: z.array(stay),
+      at: z.iso.datetime(),
+    }),
+  ),
   settledAt: z.iso.datetime().nullable(),
 });
 
@@ -192,12 +208,24 @@ export const responses = {
     locked: z.boolean(),
     expenses: z.array(expense),
     transfers: z.array(transfer),
+    outstandingMonths: z.array(month).optional(),
+    credits: z
+      .array(
+        z.strictObject({
+          from: stay,
+          to: stay,
+          amount: z.int().positive(),
+          origin: month,
+        }),
+      )
+      .optional(),
   }),
   save: z.strictObject({ revision: z.int().nonnegative() }),
   expense: empty,
   removeExpense: empty,
   finalize: empty,
   settle: empty,
+  recordPayment: empty,
 } satisfies Record<StayRequest["action"], z.ZodType>;
 
 export type Result<A extends StayRequest["action"]> = z.output<

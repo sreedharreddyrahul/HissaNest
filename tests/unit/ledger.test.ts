@@ -59,3 +59,45 @@ test("a debtor's history reconciles their shares and advances across recipients"
     group.total,
   );
 });
+
+import {
+  shareStatus,
+  estimatePayments,
+  outstanding,
+} from "../../src/domain/settlements.ts";
+test("share status follows explicit selections until every recipient is covered", () => {
+  const receipt = {
+    amount: 100,
+    surplus: 0,
+    origin: null,
+    expenses: ["lunch"],
+    at: "2025-01-01T00:00:00Z",
+  };
+  const payments = [
+    { from: "a", to: "b", amount: 100, paid: true, receipts: [receipt] },
+    {
+      from: "a",
+      to: "c",
+      amount: 300,
+      paid: false,
+      receipts: [{ ...receipt, expenses: [] }],
+    },
+  ];
+  const [partial] = settlementGroups(payments);
+  assert.equal(partial.pending, 200);
+  assert.equal(shareStatus(partial, "lunch"), "Paid");
+  assert.equal(shareStatus(partial, "tea"), "Unmarked");
+  payments[1].paid = true;
+  assert.equal(shareStatus(settlementGroups(payments)[0], "tea"), "Paid");
+});
+test("credit estimates only reduce the matching recipient's remaining balance", () => {
+  const transfers = estimatePayments(
+    new Map([
+      ["a", -700],
+      ["b", 400],
+      ["c", 300],
+    ]),
+    [{ from: "a", to: "b", amount: 500, origin: "2025-01-01" }],
+  );
+  assert.deepEqual(transfers.map(outstanding), [0, 300]);
+});

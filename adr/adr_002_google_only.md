@@ -1,6 +1,6 @@
 # ADR 2 — Google-only sign-in
 
-**Accepted · 2026-12-13 · Supersedes the sign-in and recovery sections of [ADR 1](adr_1_authentication_and_onboarding.md)**
+**Accepted · 2026-12-13 · Supersedes the sign-in and recovery sections of [ADR 1](adr_001_authentication_and_onboarding.md)**
 
 ## Decision
 

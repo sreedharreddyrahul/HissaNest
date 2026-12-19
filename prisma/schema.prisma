@@ -201,6 +201,7 @@ model PaymentInstruction {
   amountPaise BigInt
   debtor      Statement @relation("Debtor", fields: [stayId, month, debtorId], references: [stayId, month, memberId])
   creditor    Statement @relation("Creditor", fields: [stayId, month, creditorId], references: [stayId, month, memberId])
+  settlements Settlement[]
 
   @@id([stayId, month, debtorId, creditorId])
   @@schema("hissanest")
@@ -245,5 +246,22 @@ model Throttle {
   hash String @id
   hits Int
   expires DateTime @db.Timestamptz(6)
+  @@schema("hissanest")
+}
+
+model Settlement {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stayId       String @db.Uuid
+  month        DateTime @db.Date
+  debtorId     String @db.Uuid
+  creditorId   String @db.Uuid
+  appliedPaise BigInt
+  surplus      BigInt @default(0)
+  remaining    BigInt @default(0)
+  origin       DateTime? @db.Date
+  expenses     String[] @default([]) @db.Uuid
+  at           DateTime @default(dbgenerated("now() AT TIME ZONE 'UTC'")) @db.Timestamp(3)
+  instruction  PaymentInstruction @relation(fields: [stayId, month, debtorId, creditorId], references: [stayId, month, debtorId, creditorId])
+  @@index([stayId, month, debtorId, creditorId], map: "settlement_instruction")
   @@schema("hissanest")
 }

@@ -2,7 +2,7 @@
 
 **Accepted · 2026-12-13 · Identity and membership**
 
-Sign-in and recovery superseded by [ADR 2](adr_2_google_only.md). The invitation rules still apply.
+Sign-in and recovery superseded by [ADR 2](adr_002_google_only.md). The invitation rules still apply.
 
 ## Decision
 

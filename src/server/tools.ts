@@ -1,8 +1,8 @@
+import { outstanding, estimatePayments } from "../domain/settlements.ts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import {
   balances,
-  plan,
   fixed,
   equal,
   categories,
@@ -196,6 +196,7 @@ const tools = [
           toMemberId: id,
           amountPaise: money,
           paid: z.boolean(),
+          pendingPaise: money,
         }),
       ),
     },
@@ -277,7 +278,7 @@ export async function execute(
   }
   const { stayId, month } = a;
   const me = accessible.find((s) => s.id === stayId)?.me ?? fail("NOT_FOUND");
-  const { locked, revision, expenses, members, transfers } =
+  const { locked, revision, expenses, members, transfers, credits } =
     responses.read.parse(
       await stayAction(q, g.account, { action: "read", stay: stayId, month }),
     );
@@ -379,7 +380,7 @@ export async function execute(
         myNetPaise: net.get(me) ?? 0,
         myOutstandingPaise: locked
           ? transfers.reduce(
-              (s, x) => s + (x.from === me && !x.paid ? x.amount : 0),
+              (s, x) => s + (x.from === me ? outstanding(x) : 0),
               0,
             )
           : null,
@@ -406,12 +407,13 @@ export async function execute(
     case "list_settlements":
       return result({
         phase: locked ? "FINALIZED" : "ESTIMATED",
-        transfers: (locked ? transfers : plan(net)).map(
-          ({ from, to, amount, paid }) => ({
-            fromMemberId: from,
-            toMemberId: to,
-            amountPaise: amount,
-            paid,
+        transfers: (locked ? transfers : estimatePayments(net, credits)).map(
+          (t) => ({
+            fromMemberId: t.from,
+            toMemberId: t.to,
+            amountPaise: t.amount,
+            paid: t.paid,
+            pendingPaise: outstanding(t),
           }),
         ),
       });

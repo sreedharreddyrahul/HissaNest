@@ -81,3 +81,63 @@
     gap: 8px;
   }
 }
+.payment-form {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.payment-form select,
+.payment-form input:not([type="checkbox"]) {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+  color: inherit;
+}
+.payment-modes {
+  display: flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1eff9;
+}
+.payment-modes button {
+  flex: 1;
+  justify-content: center;
+  padding: 10px 4px;
+  font-size: 14px;
+}
+.payment-modes button[aria-pressed="true"] {
+  background: white;
+  color: var(--accent);
+  border-radius: 9px;
+}
+.payment-options {
+  max-height: 30dvh;
+  overflow: auto;
+}
+.payment-options input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.payment-options label {
+  cursor: pointer;
+}
+.payment-preview {
+  background: #f6f4ff;
+  border-radius: 14px;
+  padding: 14px;
+}
+.payment-preview small {
+  display: block;
+  margin-top: 6px;
+}
+.settlement-record summary strong,
+.settlement-line b {
+  text-align: right;
+}

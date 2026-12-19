@@ -43,8 +43,8 @@ Keep suggestions editable. Unknown dates, no eligible participants or no owners 
 
 1. During the month show estimates only. At month end the Stay admin reviews open issues, confirms all shares and finalizes in one database transaction. The next month can start while older payments are pending.
 2. Freeze each person's net = paid minus assigned shares. Require the net sum to equal zero. Match debtors to creditors by outstanding amount, breaking ties by member ID, until every paise is allocated.
-3. A debtor sees a checklist of recipients and amounts, then one **Mark settled** action for the whole month. Example: pay Mira ₹800 and Sam ₹200, then confirm once for ₹1,000. No partial tracking, money movement or creditor approval. Display “Marked paid by Dev” with time. This is self-reported.
-4. Only the authenticated debtor can set their own settledAt once on a finalized negative statement. Repeating the request returns the original timestamp. Positive and zero statements need no action. A finalized month is complete when there are no unpaid debtors, including a zero-debt month. Retain prior month history separately.
+3. Each debtor confirms the month and recipient and records an amount or specific shares. The oldest unpaid finalized month is selected by default. See [monthly partial payments](../adr/adr_006_settlements.md).
+4. A debtor’s settledAt is set once all outgoing payments for the month are covered. Excess carries forward to that recipient. Positive and zero balances require no action.
 
 ## Proposed PostgreSQL design
 
@@ -53,7 +53,7 @@ See prisma/schema.prisma. Composite keys keep expense shares and payment instruc
 - Account → StayMember ← Stay. A person can belong to multiple Stays.
 - StayMember → MembershipPeriod → AvailabilityDay. Date range selections produce one confirmed row per eligible day. Missing rows inside membership mean unknown.
 - Stay → StayMonth → Expense → ExpenseShare. Payer and beneficiaries reference members independently.
-- StayMonth → Statement → PaymentInstruction. Each instruction connects a debtor statement to a creditor statement. Derive the paid flag from settledAt.
+- StayMonth → Statement → PaymentInstruction. Each instruction connects a debtor statement to a creditor statement. Derive the paid flag from applied Settlement amounts.
 
 Before any migration inspect existing schema and migrations read-only, isolate new objects from unrelated tables and review the SQL. Add database checks for positive amounts, non-overlapping membership periods, ordered dates, first-of-month keys, valid debtor flags and distinct payment parties. Validate day containment, expense totals, authorization and finalization locks transactionally. Split service periods at month boundaries with explicit amounts. Keep credentials server-side. Add correction references and audit history before production.
 

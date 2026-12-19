@@ -1,3 +1,9 @@
+import {
+  outstanding,
+  estimatePayments,
+  settlementGroups,
+  shareStatus,
+} from "../domain/settlements.ts";
 import { flatSpending } from "../domain/trends.ts";
 import { Trends } from "./trends.tsx";
 import { money } from "./money.ts";
@@ -6,7 +12,7 @@ import { displayDate } from "../shared/dates.ts";
 import { DateField } from "./date-field.tsx";
 import { Expenses } from "./expenses.tsx";
 import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
-import type { Resident, Stay } from "../contracts/stay.ts";
+import type { Resident, Stay, View } from "../contracts/stay.ts";
 import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
 import {
@@ -41,8 +47,6 @@ import {
   lastDay,
   indiaToday,
   balances,
-  plan,
-  type Ledger,
   type Expense,
 } from "../domain/ledger.ts";
 
@@ -69,7 +73,7 @@ type Props = {
   stay: Stay;
   stays: Stay[];
   members: Resident[];
-  ledger: Ledger;
+  ledger: View;
   days: string;
   month: string;
   tab: Tab;
@@ -372,11 +376,23 @@ export function Workspace(p: Props) {
     share = total(expenses, (e) => e.shares[stay.me] ?? 0),
     flat = flatSpending(expenses);
   const net = balances(expenses),
-    payments = locked ? transfers : plan(net);
+    payments = locked ? transfers : estimatePayments(net, p.ledger.credits);
+  const debtors = new Map(
+    settlementGroups(transfers).map((group) => [group.from, group]),
+  );
+  const shareLabel = (e: Expense, id: string) =>
+    locked && e.payer !== id && e.shares[id]
+      ? name(id) + " · " + shareStatus(debtors.get(id), e.id)
+      : name(id);
   const pending = payments.filter((t) => !t.paid);
   const due = pending.reduce(
     (a, t) =>
-      a + (t.from === stay.me ? -t.amount : t.to === stay.me ? t.amount : 0),
+      a +
+      (t.from === stay.me
+        ? -outstanding(t)
+        : t.to === stay.me
+          ? outstanding(t)
+          : 0),
     0,
   );
   const unlinked = members.some((m) => !m.linked && net.get(m.id));
@@ -491,7 +507,7 @@ export function Workspace(p: Props) {
                 <small>{categories[e.kind]} · Equal split</small>
                 {Object.entries(e.shares).map(([id, amount]) => (
                   <div key={id} className="bar">
-                    {name(id)}
+                    {shareLabel(e, id)}
                     <b>{money(amount)}</b>
                   </div>
                 ))}
@@ -554,6 +570,13 @@ export function Workspace(p: Props) {
           Your share
         </small>
         <strong>{money(share)}</strong>
+      </div>
+      <div>
+        <small>
+          <House size={17} />
+          Flat total
+        </small>
+        <strong>{money(flat.total)}</strong>
       </div>
       {p.art}
     </section>
@@ -684,39 +707,6 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
-                  <details
-                    className="flat-spending"
-                    key={"flat-" + stay.id + month}
-                  >
-                    <summary>
-                      <Users size={20} aria-hidden="true" />
-                      <span>
-                        Flat expenses
-                        <small>
-                          {label} · {flat.shared.length} shared{" "}
-                          {flat.shared.length === 1 ? "bill" : "bills"}
-                        </small>
-                      </span>
-                      <strong>{money(flat.total)}</strong>
-                      <ChevronDown size={17} aria-hidden="true" />
-                    </summary>
-                    <small>
-                      Includes the full amount of each bill split between two or
-                      more people. Personal expenses are excluded.
-                    </small>
-                    {flat.shared.map((e) => (
-                      <div key={e.id} className="trend-item">
-                        <MerchantIcon tag={e.merchant} />
-                        <span>
-                          {e.title}
-                          <small>
-                            {displayDate(e.date)} · {name(e.payer)} paid
-                          </small>
-                        </span>
-                        <b>{money(e.amount)}</b>
-                      </div>
-                    ))}
-                  </details>
                   <Trends
                     compact
                     key={stay.id + month}
@@ -856,6 +846,7 @@ export function Workspace(p: Props) {
                       name={name}
                       busy={busy}
                       locked={locked}
+                      shareLabel={shareLabel}
                       due={due}
                       paid={paid}
                       share={share}
@@ -877,7 +868,10 @@ export function Workspace(p: Props) {
                     me={stay.me}
                     busy={busy}
                     period={label}
-                    settle={() => post({ action: "settle" }, "Settled up")}
+                    stay={stay.id}
+                    months={p.ledger.outstandingMonths ?? []}
+                    credits={p.ledger.credits ?? []}
+                    settle={(data) => post(data, "Payment recorded")}
                   />
                   {!locked && expenses.length > 0 && (
                     <p className="info">

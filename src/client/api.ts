@@ -3,7 +3,9 @@ import type { Result, StayRequest, Mutation } from "../contracts/stay.ts";
 import { RequestFailure } from "./availability.ts";
 
 type WithoutSelection<T> = T extends Mutation
-  ? Omit<T, "stay" | "month" | "revision">
+  ? T extends { action: "recordPayment" }
+    ? Omit<T, "stay">
+    : Omit<T, "stay" | "month" | "revision">
   : never;
 export type LedgerCommand = WithoutSelection<Mutation>;
 

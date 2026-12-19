@@ -1,6 +1,6 @@
 # HissaNest MCP tool contracts v1
 
-See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_4_mcp.md). The catalogue covers the actions in the [Stay contract](../src/contracts/stay.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, editing an existing expense and transferring money are outside the current ledger.
+See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_004_mcp.md). The catalogue covers the actions in the [Stay contract](../src/contracts/stay.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, editing an existing expense and transferring money are outside the current ledger.
 
 ## Common wire rules
 
@@ -8,7 +8,7 @@ See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is propo
 - IDs are UUIDs. All member references are Stay member IDs. Resolve the caller from the grant. Never accept a payer, account ID, admin flag or arbitrary callback. A Stay must be both selected and currently accessible. Admin privileges are independent of the OWNER expense role.
 - `M` expands to `stayId, month` with month a valid first day such as `2026-12-01`. Calendar dates use YYYY-MM-DD in Asia/Kolkata, years 2000–2099. Timestamps use UTC RFC 3339. `V` expands to M plus `revision`, the nonnegative integer from a fresh month read. Every M read includes `stayId, month, revision, locked` alongside the listed fields.
 - `P` means optional `limit` (1–100, default 25) and optional opaque `cursor`. Paged results include `nextCursor` or null. Bind cursors to grant, filters, ordering and snapshot. Return STALE_CURSOR on changed results. Order expenses by date descending, approval time descending, then ID. Order other pages by ID.
-- Monetary fields are safe integer INR paise. `Expense` is {expenseId, title, kind, date, amountPaise, payerId, shares, merchant}, where shares maps member ID to paise. Merchant is null or {id, name, iconKey}. Custom names have null id and iconKey. `Transfer` is {fromMemberId, toMemberId, amountPaise, paid}. Never include emails, private notes, credentials or another resident’s day-level availability.
+- Monetary fields are safe integer INR paise. `Expense` is {expenseId, title, kind, date, amountPaise, payerId, shares, merchant}, where shares maps member ID to paise. Merchant is null or {id, name, iconKey}. Custom names have null id and iconKey. `Transfer` is {fromMemberId, toMemberId, amountPaise, pendingPaise, paid}. Never include emails, private notes, credentials or another resident’s day-level availability.
 
 ## Reads and previews
 

@@ -1,3 +1,4 @@
+import { applyCredit, lockPayments, record } from "./settlements.ts";
 import type { Mutation } from "../contracts/stay.ts";
 import type { Query } from "./db.ts";
 import {
@@ -8,7 +9,6 @@ import {
   indiaToday,
   lastDay,
   type Expense,
-  type Transfer,
 } from "../domain/ledger.ts";
 export async function readExpenses(q: Query, args: string[]) {
   const rows = await q(
@@ -21,12 +21,6 @@ export async function readExpenses(q: Query, args: string[]) {
   );
   return rows as Expense[];
 }
-export async function readTransfers(q: Query, args: string[]) {
-  return (await q(
-    `SELECT i."debtorId" AS "from", i."creditorId" AS "to", i."amountPaise"::float8 AS amount, s."settledAt" IS NOT NULL AS paid, to_char(s."settledAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "settledAt" FROM "PaymentInstruction" i JOIN "Statement" s ON i."stayId"=s."stayId" AND i.month=s.month AND s."memberId"=i."debtorId" WHERE i."stayId"=$1 AND i.month=$2 ORDER BY i."debtorId", i."creditorId"`,
-    args,
-  )) as Transfer[];
-}
 export async function mutate(
   q: Query,
   b: Mutation,
@@ -34,14 +28,22 @@ export async function mutate(
   check: (value: unknown, status?: number) => void,
 ) {
   const args = [b.stay, b.month];
-  if (b.action === "settle") {
-    const paid = await q(
-      `UPDATE "Statement" s SET "settledAt"=coalesce("settledAt",now() AT TIME ZONE 'UTC') FROM "StayMonth" m WHERE m."stayId"=$1 AND m.month=$2 AND m.status='FINALIZED' AND s."stayId"=m."stayId" AND s.month=m.month AND s."memberId"=$3 AND s."netPaise"<0 RETURNING s."memberId"`,
-      [...args, me.id],
+  if (
+    b.action === "settle" ||
+    b.action === "recordPayment" ||
+    b.action === "finalize"
+  )
+    await lockPayments(q, b.stay);
+  if (b.action === "settle" || b.action === "recordPayment")
+    return record(
+      q,
+      b,
+      me.id,
+      check,
+      b.action === "recordPayment" && b.expenses.length
+        ? await readExpenses(q, args)
+        : [],
     );
-    check(paid.length);
-    return {};
-  }
   await q(
     'INSERT INTO "StayMonth" ("stayId",month) VALUES ($1,$2) ON CONFLICT DO NOTHING',
     args,
@@ -151,6 +153,7 @@ export async function mutate(
       `UPDATE "StayMonth" SET status='FINALIZED',"finalizedAt"=now() WHERE "stayId"=$1 AND month=$2`,
       args,
     );
+    await applyCredit(q, b.stay);
   }
   return {};
 }

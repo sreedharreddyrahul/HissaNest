@@ -660,11 +660,17 @@ function App() {
   const post = async (data: LedgerCommand, message: string) => {
     let saved = false;
     await run(async () => {
-      const selected = { stay: stay.id, month: month + "-01" };
+      const target =
+        data.action === "recordPayment" ? data.month.slice(0, 7) : month;
       try {
-        await api({ ...data, ...selected, revision: view.revision });
+        await api({
+          month: target + "-01",
+          revision: view.revision,
+          ...data,
+          stay: stay.id,
+        });
         saved = true;
-        await load(stay, month);
+        await load(stay, target);
         notice(message);
       } catch (e) {
         if (saved)

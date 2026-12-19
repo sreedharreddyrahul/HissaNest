@@ -25,6 +25,7 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
       "004_expense_kinds",
       "005_service_catalogue",
       "006_other_merchant",
+      "007_settlements",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -268,7 +269,30 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     assert.equal(closed.transfers[0].paid, false);
     await call("admin", "expense", { ...bill, revision: 4 }, 409);
     await call("admin", "settle", { ...past, revision: 4 }, 403);
-    await call("guest", "settle", { ...past, revision: 4 });
+    assert.deepEqual(closed.outstandingMonths, [past.month]);
+    const partial = {
+      ...past,
+      revision: 4,
+      to: people[0],
+      amount: 1000,
+      expenses: [],
+    };
+    await call("admin", "recordPayment", partial, 403);
+    await call("guest", "recordPayment", { ...partial, amount: 0 }, 400);
+    await call("guest", "recordPayment", { ...partial, to: people[1] }, 403);
+    await call(
+      "guest",
+      "recordPayment",
+      { ...partial, month: other.month },
+      403,
+    );
+    await call("guest", "recordPayment", partial);
+    await call("guest", "recordPayment", partial, 409);
+    const progress = (await call("guest", "read", past)).transfers[0];
+    assert.equal(progress.paid, false);
+    assert.equal(progress.receipts[0].amount, 1000);
+    assert.deepEqual(progress.receipts[0].expenses, []);
+    await call("guest", "settle", { ...past, revision: 5 });
     const settled = await call("admin", "read", past);
     assert.equal(closed.transfers[0].settledAt, null);
     assert.equal(settled.transfers[0].paid, true);
@@ -277,6 +301,75 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     const retry = await call("guest", "read", past);
     assert.deepEqual(retry.transfers, settled.transfers);
     assert.deepEqual(retry.expenses, closed.expenses);
+    const july = { stay, month: "2025-07-01" };
+    for (const [revision, amount] of [30000, 15000, 20000, 5000].entries())
+      await call("admin", "expense", {
+        ...other,
+        ...july,
+        date: "2025-07-10",
+        revision,
+        amount,
+      });
+    await call("admin", "finalize", { ...july, revision: 4 });
+    const bills = (await call("guest", "read", july)).expenses;
+    const id = bills.find((e: { amount: number }) => e.amount === 30000).id;
+    const pick = {
+      ...partial,
+      ...july,
+      revision: 5,
+      amount: 30000,
+      expenses: [id],
+    };
+    await call("guest", "recordPayment", { ...pick, amount: 1 }, 400);
+    await call("guest", "recordPayment", { ...pick, expenses: [id, id] }, 400);
+    await call("guest", "recordPayment", pick);
+    await call("guest", "recordPayment", { ...pick, revision: 6 }, 409);
+    const selected = (await call("admin", "read", july)).transfers[0];
+    assert.deepEqual(selected.receipts[0].expenses, [id]);
+    assert.equal(selected.paid, false);
+    await call("guest", "recordPayment", {
+      ...partial,
+      ...july,
+      revision: 6,
+      amount: 70000,
+    });
+    const cleared = (await call("guest", "read", july)).transfers[0];
+    assert.equal(cleared.paid, true);
+    const august = { stay, month: "2025-08-01" };
+    assert.equal(
+      (await call("guest", "read", august)).credits[0].amount,
+      30000,
+    );
+    await call("admin", "expense", {
+      ...other,
+      ...august,
+      date: "2025-08-01",
+      amount: 40000,
+    });
+    await call("admin", "finalize", { ...august, revision: 1 });
+    const rolled = await call("guest", "read", august);
+    assert.equal(rolled.transfers[0].receipts[0].amount, 30000);
+    assert.equal(rolled.transfers[0].receipts[0].origin, july.month);
+    assert.equal(rolled.transfers[0].paid, false);
+    assert.deepEqual(rolled.credits, []);
+    assert.deepEqual(rolled.outstandingMonths, [august.month]);
+    // Simulate a legacy settled statement with no payment rows and rerun the offline migration.
+    await db.query('DELETE FROM "Settlement" WHERE month=$1', [past.month]);
+    const migration = readFileSync(
+      "prisma/migrations/007_settlements/migration.sql",
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    const legacy = (await call("guest", "read", past)).transfers[0];
+    assert.equal(legacy.paid, true);
+    assert.equal(legacy.receipts.length, 1);
+    assert.equal(legacy.receipts[0].amount, legacy.amount);
+    assert.deepEqual((await call("guest", "read", july)).transfers, [cleared]);
+    assert.deepEqual(
+      (await call("guest", "read", august)).transfers,
+      rolled.transfers,
+    );
     await tx((q) =>
       q(
         'UPDATE "MembershipPeriod" SET "startsOn"=$1 WHERE "stayId"=$2 AND "memberId"=$3',

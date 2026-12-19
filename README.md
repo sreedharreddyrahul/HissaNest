@@ -5,11 +5,13 @@ Dashboard opens for existing Stay members. Desktop navigation uses the sidebar. 
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 
-Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Each debtor can use Settle up to review their shares and credits, then confirm payment once for all listed recipients. Expand Settlement history in the selected month to see the date, recipients and transactions. This is self-reported and sends no money. See [the roadmap](docs/STAY-PLAN.md).
+Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Use **Record payment** to confirm the month and recipient. The oldest outstanding finalized month is selected initially. Enter an amount to leave the payment unassigned, or select specific shares and confirm their sum. Paying the remaining balance clears all your shares that month. Excess is credit toward later payments to that recipient. Settlement history shows payments and applied credits. No money moves. See [ADR 6](adr/adr_006_settlements.md).
+
+Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql) in a transaction. The offline server runs it automatically.
 
 ## Development
 
-Start with [ADR 0](adr/adr_0.md) and the [feature decision index](adr/README.md). Define the contract, write a failing example, implement the behavior, then run `npm run verify`. Verification uses a temporary database and needs no environment file.
+Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decision index](adr/README.md). Define the contract, write a failing example, implement the behavior, then run `npm run verify`. Verification uses a temporary database and needs no environment file.
 
 | Path | Purpose |
 | --- | --- |
@@ -29,7 +31,7 @@ Start with [ADR 0](adr/adr_0.md) and the [feature decision index](adr/README.md)
 - **Already have a Stay from before Google sign-in?** On the original hostname, sign in with Google and choose **Restore my Stay** within five minutes, before creating or joining another Stay. Verify your old passkey once. If you are still signed into your old account, start in Settings.
 - **Inviting a housemate?** From Housemates choose Invite housemate and copy the link. Send it privately. It expires after 48 hours or its first successful use. Replace invitation invalidates the previous link. Anyone with the link can claim that housemate’s place.
 - **Joining?** Open the link in your browser and check the Stay and housemate names. Sign in or register to join. If already signed in, accept or switch accounts. Older codes still work through Join Stay. A localhost link works only on the same computer.
-- Recover a linked Google account through Google. Sessions last 30 days and renew during the last week. See [ADR 2](adr/adr_2_google_only.md).
+- Recover a linked Google account through Google. Sessions last 30 days and renew during the last week. See [ADR 2](adr/adr_002_google_only.md).
 
 ### Google configuration
 
@@ -47,7 +49,7 @@ The earlier mock dashboard is in demo/. To rebuild it use `cd demo && npm run --
 
 ## Continuous delivery
 
-[Verify on GitHub Actions](https://github.com/sreedharreddyrahul/HissaNest/actions/workflows/ci.yml) runs `npm ci` and `npm run verify` on pull requests and pushes to main. Successful pushes to main deploy to [production](https://hissanest.vercel.app). To redeploy, choose **Run workflow** on main. See [ADR 3](adr/adr_3_delivery.md) for checks, token rotation and rollback.
+[Verify on GitHub Actions](https://github.com/sreedharreddyrahul/HissaNest/actions/workflows/ci.yml) runs `npm ci` and `npm run verify` on pull requests and pushes to main. Successful pushes to main deploy to [production](https://hissanest.vercel.app). To redeploy, choose **Run workflow** on main. See [ADR 3](adr/adr_003_delivery.md) for checks, token rotation and rollback.
 
 ## Private Vercel deployment checklist
 

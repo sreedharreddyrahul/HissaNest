@@ -4,7 +4,7 @@
 
 ## Context
 
-Changes to shared expenses and authentication need the [ADR 0](adr_0.md) checks before release. Pull requests must run without production credentials.
+Changes to shared expenses and authentication need the [ADR 0](adr_000_engineering_standards.md) checks before release. Pull requests must run without production credentials.
 
 ## Decision
 

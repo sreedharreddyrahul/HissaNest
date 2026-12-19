@@ -135,3 +135,30 @@ test("Google is the only sign-in path and legacy credential enrollment is disabl
     false,
   );
 });
+
+test("payments require a month, recipient, revision, integer paise and explicit selection list", () => {
+  const payment = {
+    action: "recordPayment",
+    stay,
+    month,
+    revision: 2,
+    to: stay,
+    amount: 500,
+    expenses: [],
+  };
+  assert.deepEqual(stayRequest.parse(payment), payment);
+  for (const change of [
+    { month: undefined },
+    { month: "2025-05-04" },
+    { revision: undefined },
+    { to: undefined },
+    { amount: 0 },
+    { amount: 1.5 },
+    { expenses: undefined },
+    { action: "settle" },
+  ])
+    assert.equal(
+      stayRequest.safeParse({ ...payment, ...change }).success,
+      false,
+    );
+});

@@ -1,4 +1,5 @@
-import { mutate, readExpenses, readTransfers } from "./ledger.ts";
+import { readTransfers } from "./settlements.ts";
+import { mutate, readExpenses } from "./ledger.ts";
 import { authorize, googleSubject, type Google } from "./google.ts";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -367,6 +368,7 @@ export async function stayAction(
         | "setExpenseMerchant"
         | "expense"
         | "settle"
+        | "recordPayment"
         | "finalize"
         | "removeExpense";
     }
@@ -447,6 +449,16 @@ export async function stayAction(
       locked: ledger?.status === "FINALIZED",
       members,
       expenses: ledger ? await readExpenses(q, values) : [],
+      outstandingMonths: (
+        await q(
+          'SELECT DISTINCT month::text AS period FROM "SettlementBalance" WHERE "stayId"=$1 AND "debtorId"=$2 AND pending>0 ORDER BY period',
+          [b.stay, me.id],
+        )
+      ).map((r) => r.period),
+      credits: await q(
+        'SELECT "debtorId" AS "from","creditorId" AS "to",month::text AS origin,remaining::float8 AS amount FROM "Settlement" WHERE "stayId"=$1 AND month<$2 AND remaining>0',
+        values,
+      ),
       transfers:
         ledger?.status === "FINALIZED" ? await readTransfers(q, values) : [],
     };
