@@ -1,3 +1,4 @@
+import { Trends } from "./trends.tsx";
 import { money } from "./money.ts";
 import { Settlements } from "./settlements.tsx";
 import { displayDate } from "../shared/dates.ts";
@@ -353,6 +354,7 @@ export function Workspace(p: Props) {
     post,
     ledger: { expenses, locked, transfers },
   } = p;
+  const [trends, showTrends] = useState(false);
   const [adding, add] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
@@ -391,6 +393,7 @@ export function Workspace(p: Props) {
   const navigate = (t: Tab) => {
     if (adding && !confirm("Discard this expense draft?")) return;
     add(false);
+    showTrends(false);
     go(t);
   };
   const invite = stay.isAdmin && (
@@ -680,6 +683,18 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
+                  <Trends
+                    compact
+                    key={stay.id + month}
+                    stay={stay.id}
+                    month={month}
+                    expenses={expenses}
+                    name={name}
+                    expand={() => {
+                      go("Expenses");
+                      showTrends(true);
+                    }}
+                  />
                   <div className="overview">
                     <div>
                       {recentExpenses}
@@ -776,19 +791,44 @@ export function Workspace(p: Props) {
               {tab === "Housemates" && p.housemates}
               {tab === "Expenses" && (
                 <>
-                  <Expenses
-                    key={stay.id + month + String(adding)}
-                    expenses={expenses}
-                    me={stay.me}
-                    name={name}
-                    busy={busy}
-                    locked={locked}
-                    due={due}
-                    paid={paid}
-                    share={share}
-                    balances={() => go("Settlements")}
-                    post={post}
-                  />
+                  <div className="trend-switch expense-modes">
+                    <button
+                      aria-pressed={!trends}
+                      onClick={() => showTrends(false)}
+                    >
+                      Transactions
+                    </button>
+                    <button
+                      aria-pressed={trends}
+                      onClick={() => showTrends(true)}
+                    >
+                      Trends
+                    </button>
+                  </div>
+                  {trends && (
+                    <Trends
+                      key={stay.id + month}
+                      stay={stay.id}
+                      month={month}
+                      expenses={expenses}
+                      name={name}
+                    />
+                  )}
+                  <div hidden={trends}>
+                    <Expenses
+                      key={stay.id + month + String(adding)}
+                      expenses={expenses}
+                      me={stay.me}
+                      name={name}
+                      busy={busy}
+                      locked={locked}
+                      due={due}
+                      paid={paid}
+                      share={share}
+                      balances={() => go("Settlements")}
+                      post={post}
+                    />
+                  </div>
                   {adding && <Entry {...p} cancel={() => add(false)} />}
                 </>
               )}
