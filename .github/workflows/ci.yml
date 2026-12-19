@@ -24,7 +24,7 @@ jobs:
           node-version: 26
           cache: npm
       - name: Install locked dependencies
-        run: npm ci
+        run: npm ci && npm ci --prefix mcp
       - name: Typecheck, test and build app and demo
         run: npm run verify
 

@@ -226,6 +226,15 @@ function App() {
       try {
         if (!code) throw Error("Google sign-in cancelled.");
         await api({ action: "googleFinish", code, state });
+        const pending = sessionStorage.getItem("hn-mcp-" + state);
+        sessionStorage.removeItem("hn-mcp-" + state);
+        if (
+          pending &&
+          ["/oauth/authorize", "/connected-apps"].includes(
+            pending.split("?")[0],
+          )
+        )
+          return location.assign(pending);
         setLegacy(false);
         if (token) return await join(token);
         await refresh();
@@ -799,4 +808,11 @@ function App() {
     />
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+import { Connected } from "./connected.tsx";
+createRoot(document.getElementById("root")!).render(
+  ["/oauth/authorize", "/connected-apps"].includes(location.pathname) ? (
+    <Connected />
+  ) : (
+    <App />
+  ),
+);

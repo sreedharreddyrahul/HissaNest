@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+const app = "https://hissanest-dev.vercel.app",
+  server = "https://hissanest-mcp-dev.vercel.app";
+async function check(path, status, body, headers = {}) {
+  const r = await fetch(path, {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+    ...(body && {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...headers },
+    }),
+  });
+  console.log(path, r.status);
+  assert.equal(r.status, status);
+  return r;
+}
+assert.ok((await (await check(server + "/healthz", 200)).json()).ok);
+const metadata = server + "/.well-known/oauth-protected-resource/mcp";
+const resource = await (await check(metadata, 200)).json();
+assert.deepEqual(resource.authorization_servers, [app]);
+assert.equal(resource.resource, server + "/mcp");
+const issuer = await (
+  await check(app + "/.well-known/oauth-authorization-server", 200)
+).json();
+assert.equal(issuer.issuer, app);
+await check(issuer.authorization_endpoint, 200);
+const call = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+assert.ok(
+  (await check(resource.resource, 401, call)).headers
+    .get("www-authenticate")
+    ?.includes(metadata),
+);
+await check(resource.resource, 401, call, {
+  authorization: "Bearer " + "x".repeat(43),
+});
+await check(resource.resource, 403, call, {
+  origin: "https://untrusted.invalid",
+});
+const headers = { origin: app, "x-hissanest": "1" };
+await check(app + "/oauth/consent", 401, { action: "connections" }, headers);
+assert.ok(
+  (
+    await (
+      await check(app + "/api/stay", 200, { action: "authOptions" }, headers)
+    ).json()
+  ).google,
+);
+await check(app + "/api/stay", 401, { action: "list" }, headers);

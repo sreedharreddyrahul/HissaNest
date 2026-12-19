@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "types": ["node"],
+    "target": "ES2023",
+    "module": "NodeNext",
+    "skipLibCheck": true
+  }
+}

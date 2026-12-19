@@ -723,6 +723,9 @@ export function Workspace(p: Props) {
               {tab === "Settings" && (
                 <section className="settings">
                   <h2>Stay settings</h2>
+                  {location.origin === "https://hissanest-dev.vercel.app" && (
+                    <a href="/connected-apps">Connected apps</a>
+                  )}
                   <div className="person">
                     <span>{me.name[0]}</span>
                     <div>

@@ -1,0 +1,153 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { createHash } from "node:crypto";
+
+export function gateway(
+  resource: string,
+  issuer: string,
+  secret: string,
+  send: (r: Request) => Promise<Response> = fetch,
+) {
+  const base = new URL(resource).origin,
+    metadata = base + "/.well-known/oauth-protected-resource/mcp";
+  const scopes = ["stays:read", "ledger:read", "availability:read"];
+  const error = (status: number) =>
+    new Response(null, {
+      status,
+      headers: {
+        "cache-control": "no-store",
+        ...(status === 401
+          ? {
+              "www-authenticate": 'Bearer resource_metadata="' + metadata + '"',
+            }
+          : status === 405
+            ? { allow: "POST" }
+            : status === 429
+              ? { "retry-after": "60" }
+              : {}),
+      },
+    });
+  return async (req: Request) => {
+    const url = new URL(req.url);
+    if (url.origin !== base) return error(403);
+    const origin = req.headers.get("origin");
+    if (
+      origin &&
+      ![issuer, "http://localhost:6274", "http://127.0.0.1:6274"].includes(
+        origin,
+      )
+    )
+      return error(403);
+    if (url.pathname === "/healthz" && req.method === "GET")
+      return Response.json({ ok: true, version: 1 });
+    if (url.pathname === new URL(metadata).pathname && req.method === "GET")
+      return Response.json({
+        resource,
+        authorization_servers: [issuer],
+        scopes_supported: scopes,
+        bearer_methods_supported: ["header"],
+      });
+    if (url.pathname !== "/mcp") return error(404);
+    if (req.method !== "POST") return error(405);
+    const token = req.headers
+      .get("authorization")
+      ?.match(/^Bearer ([\w-]{43})$/i)?.[1];
+    if (!token) return error(401);
+    if (Number(req.headers.get("content-length")) > 65536) return error(413);
+    const raw = await req.text();
+    if (Buffer.byteLength(raw) > 65536) return error(413);
+    let message;
+    try {
+      message = JSON.parse(raw);
+    } catch {
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32700, message: "Parse error" },
+        },
+        { status: 400 },
+      );
+    }
+    const call = CallToolRequestSchema.safeParse(message);
+    const operation = call.success
+      ? { name: call.data.params.name, args: call.data.params.arguments ?? {} }
+      : {
+          name: message?.method === "tools/list" ? "tools/list" : "protocol",
+          args: {},
+        };
+    const invoke = (path: string, body: object) =>
+      send(
+        new Request(issuer + path, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + secret,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        }),
+      );
+    try {
+      const digest = createHash("sha256")
+        .update(JSON.stringify(operation))
+        .digest("hex");
+      const exchange = await invoke("/oauth/exchange", {
+        token,
+        digest,
+        resource,
+      });
+      if (!exchange.ok)
+        return error(
+          [401, 429].includes(exchange.status) ? exchange.status : 503,
+        );
+      const { ticket } = await exchange.json();
+      async function run() {
+        const r = await invoke("/api/internal/mcp/v1", { ticket, operation });
+        if (!r.ok) throw Error("Unavailable");
+        return r.json();
+      }
+      const server = new Server(
+        { name: "hissanest", version: "1.0.0" },
+        { capabilities: { tools: {} } },
+      );
+      server.setRequestHandler(ListToolsRequestSchema, run);
+      server.setRequestHandler(CallToolRequestSchema, async () => {
+        try {
+          const result = await run();
+          return {
+            content: [{ type: "text", text: JSON.stringify(result) }],
+            structuredContent: result,
+            ...(result.code ? { isError: true } : {}),
+          };
+        } catch {
+          return {
+            content: [{ type: "text", text: "Unavailable" }],
+            isError: true,
+          };
+        }
+      });
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      await server.connect(transport);
+      try {
+        const response = await transport.handleRequest(req, {
+          parsedBody: message,
+        });
+        response.headers.set("cache-control", "no-store");
+        return response;
+      } finally {
+        await server.close();
+      }
+    } catch {
+      return error(503);
+    }
+  };
+}

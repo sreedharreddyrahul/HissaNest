@@ -322,125 +322,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             cookie("sid", get("sid"), 2592000);
           }
           const account = session.accountId;
-          if (b.action === "list")
-            return await q(
-              'SELECT s.id,s.name,s.locality,m."isAdmin",m.id AS me FROM "Stay" s JOIN "StayMember" m ON m."stayId"=s.id WHERE m."accountId"=$1 ORDER BY s.name',
-              [account],
-            );
-          if (b.action === "create") {
-            const [s] = await q(
-              'INSERT INTO "Stay"(name,locality) VALUES ($1,$2) RETURNING id',
-              [b.name, b.locality],
-            );
-            await addPerson(q, s.id, b.person, b.date, "OWNER", account);
-            return s;
-          }
-          if (b.action === "join") {
-            const [i] = await q(
-              'DELETE FROM "Invite" WHERE hash=$1 AND expires>now() RETURNING *',
-              [hash(b.code)],
-            );
-            check(i);
-            const already = await q(
-              'SELECT 1 FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
-              [i.stayId, account],
-            );
-            check(!already.length, 409);
-            const rows = await q(
-              'UPDATE "StayMember" SET "accountId"=$1 WHERE "stayId"=$2 AND id=$3 AND "accountId" IS NULL RETURNING "stayId" AS id',
-              [account, i.stayId, i.memberId],
-            );
-            check(rows.length);
-            return rows[0];
-          }
-          const [me] = await q(
-            'SELECT id,"isAdmin" FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
-            [b.stay, account],
-          );
-          check(me);
-          if (b.action === "add" || b.action === "invite") {
-            check(me.isAdmin);
-            const member =
-              b.action === "add"
-                ? await addPerson(q, b.stay, b.person, b.date, b.role, null)
-                : b.member;
-            return invite(q, b.stay, member);
-          }
-          const values = [b.stay, b.month];
-          if (b.action === "read") {
-            const [ledger] = await q(
-              'SELECT revision,status FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
-              values,
-            );
-            const members = await q(
-              `SELECT m.id,m."displayName" AS name,m."accountId" IS NOT NULL AS linked,p.responsibility AS role,p."startsOn"::text AS start,p."endsOn"::text AS end,
- (SELECT string_agg(extract(day from d.day)::int::text || left(d.presence::text,1),',') FROM "AvailabilityDay" d WHERE d."stayId"=m."stayId" AND d."memberId"=m.id AND d.day>=$2::date AND d.day<$2::date+interval '1 month') AS dates
- FROM "StayMember" m JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id WHERE m."stayId"=$1 ORDER BY m."isAdmin" DESC,m."displayName"`,
-              values,
-            );
-            for (const person of members) {
-              if (person.id === me.id) continue;
-              const dates: string[] = person.dates?.split(",") ?? [];
-              person.home = dates.filter((d) => d.endsWith("H")).length;
-              person.away = dates.length - person.home;
-              delete person.dates;
-            }
-            return {
-              revision: ledger?.revision ?? 0,
-              locked: ledger?.status === "FINALIZED",
-              members,
-              expenses: ledger ? await readExpenses(q, values) : [],
-              transfers:
-                ledger?.status === "FINALIZED"
-                  ? await readTransfers(q, values)
-                  : [],
-            };
-          }
-          if (b.action !== "save")
-            return mutate(q, b, { id: me.id, isAdmin: me.isAdmin }, check);
-          const n = new Date(
-            Date.parse(b.month.replace(/01$/, "28")) + 4 * 86400000,
-          );
-          n.setUTCDate(0);
-          check(b.days.length === n.getUTCDate(), 400);
-          const updated = await q(
-            `INSERT INTO "StayMonth" ("stayId",month,revision)
-              SELECT $1::uuid,$2::date,1 WHERE $3::int=0
-                OR EXISTS (SELECT 1 FROM "StayMonth" WHERE "stayId"=$1 AND month=$2)
-              ON CONFLICT ("stayId",month) DO UPDATE
-              SET revision="StayMonth".revision+1
-              WHERE "StayMonth".revision=$3 AND "StayMonth".status='OPEN'
-              RETURNING revision`,
-            [...values, b.revision],
-          );
-          check(updated.length, 409);
-          // One round trip to validate membership, clear unknown days and
-          // upsert confirmed days. Any mismatch rolls the whole transaction back.
-          const [result] = await q(
-            `WITH calendar AS (
-               SELECT $2::date+i AS day, substr($4::text,i+1,1) AS mark, p."startsOn" AS start
-               FROM generate_series(0,length($4::text)-1) i
-               LEFT JOIN "MembershipPeriod" p ON p."stayId"=$1 AND p."memberId"=$3
-                 AND $2::date+i BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date)
-             ), cleared AS (
-               DELETE FROM "AvailabilityDay" d USING calendar c
-               WHERE d."stayId"=$1 AND d."memberId"=$3 AND d.day=c.day AND c.mark='?'
-             ), saved AS (
-               INSERT INTO "AvailabilityDay" ("stayId","memberId","periodStart",day,presence)
-               SELECT $1,$3,start,day,(CASE mark WHEN 'H' THEN 'HOME' ELSE 'AWAY' END)::"Presence"
-               FROM calendar WHERE start IS NOT NULL AND mark IN ('H','A')
-               ON CONFLICT ("stayId","memberId",day) DO UPDATE SET
-                 presence=excluded.presence,"periodStart"=excluded."periodStart","confirmedAt"=now()
-             )
-             SELECT count(*)::int AS total, bool_or(start IS NOT NULL) AS eligible,
-                    bool_and((mark='-')=(start IS NULL)) AS valid FROM calendar`,
-            [...values, me.id, b.days],
-          );
-          check(
-            result.eligible && result.valid && result.total === b.days.length,
-            400,
-          );
-          return updated[0];
+          return stayAction(q, account, b);
         }),
       );
     } catch (e) {
@@ -465,4 +347,139 @@ export function service(tx: Transaction, origin: string, google?: Google) {
       return reply({ error: status }, status);
     }
   };
+}
+
+export async function stayAction(
+  q: Query,
+  account: string,
+  b: Extract<
+    import("../contracts/stay.ts").StayRequest,
+    {
+      action:
+        | "list"
+        | "read"
+        | "add"
+        | "invite"
+        | "join"
+        | "create"
+        | "save"
+        | "expense"
+        | "settle"
+        | "finalize"
+        | "removeExpense";
+    }
+  >,
+) {
+  if (b.action === "list")
+    return await q(
+      'SELECT s.id,s.name,s.locality,m."isAdmin",m.id AS me FROM "Stay" s JOIN "StayMember" m ON m."stayId"=s.id WHERE m."accountId"=$1 ORDER BY s.name',
+      [account],
+    );
+  if (b.action === "create") {
+    const [s] = await q(
+      'INSERT INTO "Stay"(name,locality) VALUES ($1,$2) RETURNING id',
+      [b.name, b.locality],
+    );
+    await addPerson(q, s.id, b.person, b.date, "OWNER", account);
+    return s;
+  }
+  if (b.action === "join") {
+    const [i] = await q(
+      'DELETE FROM "Invite" WHERE hash=$1 AND expires>now() RETURNING *',
+      [hash(b.code)],
+    );
+    check(i);
+    const already = await q(
+      'SELECT 1 FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
+      [i.stayId, account],
+    );
+    check(!already.length, 409);
+    const rows = await q(
+      'UPDATE "StayMember" SET "accountId"=$1 WHERE "stayId"=$2 AND id=$3 AND "accountId" IS NULL RETURNING "stayId" AS id',
+      [account, i.stayId, i.memberId],
+    );
+    check(rows.length);
+    return rows[0];
+  }
+  const [me] = await q(
+    'SELECT id,"isAdmin" FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
+    [b.stay, account],
+  );
+  check(me);
+  if (b.action === "add" || b.action === "invite") {
+    check(me.isAdmin);
+    const member =
+      b.action === "add"
+        ? await addPerson(q, b.stay, b.person, b.date, b.role, null)
+        : b.member;
+    return invite(q, b.stay, member);
+  }
+  const values = [b.stay, b.month];
+  if (b.action === "read") {
+    const [ledger] = await q(
+      'SELECT revision,status FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
+      values,
+    );
+    const members = await q(
+      `SELECT m.id,m."displayName" AS name,m."accountId" IS NOT NULL AS linked,p.responsibility AS role,p."startsOn"::text AS start,p."endsOn"::text AS end,
+ (SELECT string_agg(extract(day from d.day)::int::text || left(d.presence::text,1),',') FROM "AvailabilityDay" d WHERE d."stayId"=m."stayId" AND d."memberId"=m.id AND d.day>=$2::date AND d.day<$2::date+interval '1 month') AS dates
+ FROM "StayMember" m JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id WHERE m."stayId"=$1 ORDER BY m."isAdmin" DESC,m."displayName"`,
+      values,
+    );
+    for (const person of members) {
+      if (person.id === me.id) continue;
+      const dates: string[] = person.dates?.split(",") ?? [];
+      person.home = dates.filter((d) => d.endsWith("H")).length;
+      person.away = dates.length - person.home;
+      delete person.dates;
+    }
+    return {
+      revision: ledger?.revision ?? 0,
+      locked: ledger?.status === "FINALIZED",
+      members,
+      expenses: ledger ? await readExpenses(q, values) : [],
+      transfers:
+        ledger?.status === "FINALIZED" ? await readTransfers(q, values) : [],
+    };
+  }
+  if (b.action !== "save")
+    return mutate(q, b, { id: me.id, isAdmin: me.isAdmin }, check);
+  const n = new Date(Date.parse(b.month.replace(/01$/, "28")) + 4 * 86400000);
+  n.setUTCDate(0);
+  check(b.days.length === n.getUTCDate(), 400);
+  const updated = await q(
+    `INSERT INTO "StayMonth" ("stayId",month,revision)
+              SELECT $1::uuid,$2::date,1 WHERE $3::int=0
+                OR EXISTS (SELECT 1 FROM "StayMonth" WHERE "stayId"=$1 AND month=$2)
+              ON CONFLICT ("stayId",month) DO UPDATE
+              SET revision="StayMonth".revision+1
+              WHERE "StayMonth".revision=$3 AND "StayMonth".status='OPEN'
+              RETURNING revision`,
+    [...values, b.revision],
+  );
+  check(updated.length, 409);
+  // One round trip to validate membership, clear unknown days and
+  // upsert confirmed days. Any mismatch rolls the whole transaction back.
+  const [result] = await q(
+    `WITH calendar AS (
+               SELECT $2::date+i AS day, substr($4::text,i+1,1) AS mark, p."startsOn" AS start
+               FROM generate_series(0,length($4::text)-1) i
+               LEFT JOIN "MembershipPeriod" p ON p."stayId"=$1 AND p."memberId"=$3
+                 AND $2::date+i BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date)
+             ), cleared AS (
+               DELETE FROM "AvailabilityDay" d USING calendar c
+               WHERE d."stayId"=$1 AND d."memberId"=$3 AND d.day=c.day AND c.mark='?'
+             ), saved AS (
+               INSERT INTO "AvailabilityDay" ("stayId","memberId","periodStart",day,presence)
+               SELECT $1,$3,start,day,(CASE mark WHEN 'H' THEN 'HOME' ELSE 'AWAY' END)::"Presence"
+               FROM calendar WHERE start IS NOT NULL AND mark IN ('H','A')
+               ON CONFLICT ("stayId","memberId",day) DO UPDATE SET
+                 presence=excluded.presence,"periodStart"=excluded."periodStart","confirmedAt"=now()
+             )
+             SELECT count(*)::int AS total, bool_or(start IS NOT NULL) AS eligible,
+                    bool_and((mark='-')=(start IS NULL)) AS valid FROM calendar`,
+    [...values, me.id, b.days],
+  );
+  check(result.eligible && result.valid && result.total === b.days.length, 400);
+  return updated[0];
 }
