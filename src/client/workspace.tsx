@@ -1,3 +1,4 @@
+import { flatSpending } from "../domain/trends.ts";
 import { Trends } from "./trends.tsx";
 import { money } from "./money.ts";
 import { Settlements } from "./settlements.tsx";
@@ -369,7 +370,7 @@ export function Workspace(p: Props) {
       : (members.find((m) => m.id === id)?.name ?? "Former resident");
   const paid = total(expenses, (e) => (e.payer === stay.me ? e.amount : 0)),
     share = total(expenses, (e) => e.shares[stay.me] ?? 0),
-    sum = total(expenses, (e) => e.amount);
+    flat = flatSpending(expenses);
   const net = balances(expenses),
     payments = locked ? transfers : plan(net);
   const pending = payments.filter((t) => !t.paid);
@@ -683,6 +684,39 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
+                  <details
+                    className="flat-spending"
+                    key={"flat-" + stay.id + month}
+                  >
+                    <summary>
+                      <Users size={20} aria-hidden="true" />
+                      <span>
+                        Flat expenses
+                        <small>
+                          {label} · {flat.shared.length} shared{" "}
+                          {flat.shared.length === 1 ? "bill" : "bills"}
+                        </small>
+                      </span>
+                      <strong>{money(flat.total)}</strong>
+                      <ChevronDown size={17} aria-hidden="true" />
+                    </summary>
+                    <small>
+                      Includes the full amount of each bill split between two or
+                      more people. Personal expenses are excluded.
+                    </small>
+                    {flat.shared.map((e) => (
+                      <div key={e.id} className="trend-item">
+                        <MerchantIcon tag={e.merchant} />
+                        <span>
+                          {e.title}
+                          <small>
+                            {displayDate(e.date)} · {name(e.payer)} paid
+                          </small>
+                        </span>
+                        <b>{money(e.amount)}</b>
+                      </div>
+                    ))}
+                  </details>
                   <Trends
                     compact
                     key={stay.id + month}
@@ -802,7 +836,7 @@ export function Workspace(p: Props) {
                       aria-pressed={trends}
                       onClick={() => showTrends(true)}
                     >
-                      Trends
+                      Spending
                     </button>
                   </div>
                   {trends && (

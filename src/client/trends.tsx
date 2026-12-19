@@ -65,13 +65,13 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
   const reading =
     displayDate(month + "-" + String(day).padStart(2, "0")) +
     " · " +
-    (day > t.elapsed ? "Forecast " : "Spent ") +
+    (day > t.elapsed ? "Projected " : "Spent ") +
     (value === null ? "—" : money(value));
   return (
     <div className="trend-chart">
       <div className="trend-key">
         <span>Spent</span>
-        {t.forecast !== null && <span className="projection">Forecast</span>}
+        {t.forecast !== null && <span className="projection">Projected</span>}
         {prior > 0 && (
           <span className="baseline">{monthName(previousMonth(month))}</span>
         )}
@@ -256,7 +256,7 @@ export function Trends({
         <div className="bar">
           <h2>
             <ChartNoAxesCombined size={20} />
-            Spending trend
+            {t.forecast !== null ? "Projected spending" : "Spending overview"}
           </h2>
           {compact && (
             <button className="link" onClick={expand}>
@@ -264,6 +264,9 @@ export function Trends({
             </button>
           )}
         </div>
+        <small className="trend-scope">
+          Includes shared and personal expenses
+        </small>
         {future ? (
           <p>Spending will appear when this month starts.</p>
         ) : (
@@ -279,7 +282,7 @@ export function Trends({
                     <small>
                       {t.usePace && t.forecast !== null
                         ? "At current pace"
-                        : "Month-end forecast"}
+                        : "By month end"}
                     </small>
                     <b className="trend-green">
                       {t.forecast === null ? "—" : money(t.forecast)}
@@ -325,7 +328,7 @@ export function Trends({
             ) : t.forecast !== null ? (
               <details className="trend-note">
                 <summary>
-                  How the forecast works <ChevronDown size={15} />
+                  How the projection works <ChevronDown size={15} />
                 </summary>
                 {t.usePace ? (
                   <p>
@@ -348,8 +351,8 @@ export function Trends({
             ) : (
               open && (
                 <small>
-                  A forecast needs last month’s spending or at least seven days
-                  of this month and a recorded variable expense.
+                  A projection needs last month’s spending or at least seven
+                  days of this month and a recorded variable expense.
                 </small>
               )
             )}

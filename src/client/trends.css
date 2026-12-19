@@ -2,7 +2,64 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.summary + .trends {
+.workspace .flat-spending {
+  margin: 16px 0 0;
+  padding: 0 22px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.flat-spending summary {
+  border: 0;
+  font-weight: 650;
+  gap: 10px;
+}
+.flat-spending summary svg {
+  color: var(--accent);
+  flex: none;
+}
+.flat-spending summary span {
+  min-width: 0;
+}
+.flat-spending summary small {
+  margin-top: 2px;
+  font-weight: 450;
+}
+.flat-spending summary strong {
+  margin-left: auto;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.flat-spending[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.flat-spending > small {
+  padding-bottom: 14px;
+}
+.trend-scope {
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .workspace .flat-spending {
+    padding: 0 15px;
+  }
+  .flat-spending summary {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 6px;
+    font-size: 15px;
+  }
+  .flat-spending summary svg:first-child {
+    display: none;
+  }
+  .flat-spending summary strong {
+    font-size: 17px;
+    white-space: normal;
+    max-width: 42vw;
+  }
+}
+.flat-spending + .trends {
   margin-top: 20px;
 }
 .trends section {
