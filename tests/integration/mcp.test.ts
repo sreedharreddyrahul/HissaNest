@@ -16,6 +16,7 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
       "003_merchants",
       "004_expense_kinds",
       "005_service_catalogue",
+      "006_other_merchant",
     ])
       await db.transaction((t) =>
         t.exec(

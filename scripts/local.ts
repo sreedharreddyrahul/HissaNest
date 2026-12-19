@@ -47,7 +47,11 @@ async function database(): Promise<Transaction> {
         readFileSync("prisma/migrations/003_merchants/migration.sql", "utf8"),
       ),
     );
-  for (const folder of ["004_expense_kinds", "005_service_catalogue"]) {
+  for (const folder of [
+    "004_expense_kinds",
+    "005_service_catalogue",
+    "006_other_merchant",
+  ]) {
     await db.exec(
       readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
     );

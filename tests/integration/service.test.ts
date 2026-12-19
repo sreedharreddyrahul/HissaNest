@@ -21,7 +21,11 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     await db.exec(
       readFileSync("prisma/migrations/003_merchants/migration.sql", "utf8"),
     );
-    for (const folder of ["004_expense_kinds", "005_service_catalogue"]) {
+    for (const folder of [
+      "004_expense_kinds",
+      "005_service_catalogue",
+      "006_other_merchant",
+    ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
       );
@@ -155,7 +159,23 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     };
     await call("", "listMerchants", {}, 401);
     const lookup = await call("admin", "listMerchants");
-    assert.equal(lookup.merchants.length, 38);
+    assert.equal(lookup.merchants.length, 39);
+    const other = {
+      ...bill,
+      month: "2025-06-01",
+      date: "2025-06-10",
+      title: "Local shop",
+      kind: "OTHER",
+      merchant: { id: "other" },
+      participants: [people[1]],
+    };
+    await call("admin", "expense", other);
+    const [savedOther] = (
+      await call("guest", "read", { stay, month: other.month })
+    ).expenses;
+    assert.equal(savedOther.merchant.name, "Other");
+    assert.equal(savedOther.kind, "OTHER");
+    assert.deepEqual(savedOther.shares, { [people[1]]: other.amount });
     const tagged = {
       ...bill,
       month: "2025-05-01",

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
   Search,
   Store,
+  Ellipsis,
   X,
   SlidersHorizontal,
   House,
@@ -35,6 +36,7 @@ const load = () =>
     throw error;
   }));
 const icons: Record<string, typeof Store> = {
+  other: Ellipsis,
   rent: House,
   building: Building2,
   cleaning: BrushCleaning,
@@ -177,6 +179,8 @@ export function MerchantPicker({
     groups.get(group)!.push(merchant);
   }
   const matches = [...groups.values()].flat();
+  const fallback =
+    !filter && !onlyKind && !matches.length && q && options.get("other");
   function pick(t: Tag) {
     choose(t);
     show(false);
@@ -208,9 +212,10 @@ export function MerchantPicker({
                 <>
                   <MerchantIcon tag={tag} />
                   {tag.name}{" "}
-                  {tag.suggestedKind && (
-                    <small>· {categories[tag.suggestedKind]}</small>
-                  )}
+                  {tag.suggestedKind &&
+                    tag.name !== categories[tag.suggestedKind] && (
+                      <small>· {categories[tag.suggestedKind]}</small>
+                    )}
                 </>
               ) : (
                 <>
@@ -323,6 +328,12 @@ export function MerchantPicker({
                     ? "No matching merchants"
                     : "Loading merchants…"}
               </small>
+            )}
+            {fallback && (
+              <button type="button" onClick={() => pick(fallback)}>
+                <MerchantIcon tag={fallback} />
+                Use Other
+              </button>
             )}
           </div>
         </Sheet>
