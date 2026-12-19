@@ -6,11 +6,25 @@ export const categories = {
   COOK: "Cook",
   FOOD: "Food",
   GROCERIES: "Groceries",
+  QUICK_COMMERCE: "Quick commerce",
+  E_COMMERCE: "E-commerce",
+  TRAVEL: "Travel",
+  PUBLIC_TRANSPORT: "Public transport",
+  GAMES: "Games",
+  REPAIRS: "Repairs",
+  SOCIETY_MAINTENANCE: "Society maintenance",
   OTHER: "Other",
 };
 export type Kind = keyof typeof categories;
 export function fixed(kind: Kind) {
-  return !["FOOD", "GROCERIES", "OTHER"].includes(kind);
+  return [
+    "RENT",
+    "ELECTRICITY",
+    "WIFI",
+    "MAID",
+    "COOK",
+    "SOCIETY_MAINTENANCE",
+  ].includes(kind);
 }
 export type Merchant = {
   id: string | null;

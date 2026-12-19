@@ -10,9 +10,7 @@ const slug = z
   .regex(/^[a-z0-9-]+$/)
   .max(64);
 const merchantName = z.string().trim().min(1).max(60);
-const selection = z
-  .union([z.strictObject({ id: slug }), z.strictObject({ name: merchantName })])
-  .nullable();
+const selection = z.strictObject({ id: slug });
 export const merchantResult = z
   .strictObject({
     id: slug.nullable(),
@@ -30,7 +28,7 @@ const mutations = [
   z.object({
     ...base,
     action: z.literal("expense"),
-    merchant: selection.optional(),
+    merchant: selection,
     title: z.string().trim().min(1).max(80),
     kind: z.enum(categoriesAsKeys()),
     date: z.iso.date(),

@@ -1,13 +1,7 @@
 import { displayDate } from "../shared/dates.ts";
 import { DateField } from "./date-field.tsx";
 import { Expenses } from "./expenses.tsx";
-import {
-  MerchantPicker,
-  MerchantIcon,
-  Sheet,
-  selection,
-  type Tag,
-} from "./merchants.tsx";
+import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
 import type { Resident, Stay } from "../contracts/stay.ts";
 import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
@@ -43,7 +37,6 @@ import {
   indiaToday,
   balances,
   plan,
-  type Kind,
   type Ledger,
   type Expense,
 } from "../domain/ledger.ts";
@@ -111,7 +104,11 @@ function Entry({
   cancel: () => void;
 }) {
   const [tag, chooseTag] = useState<Tag>(null);
-  const [kind, category] = useState<Kind>("FOOD"),
+  const kind = tag?.suggestedKind;
+  const owners = !!kind && fixed(kind);
+  const [note, setNote] = useState(""),
+    [query, search] = useState(""),
+    [review, showReview] = useState(false),
     [value, set] = useState(""),
     [selected, pick] = useState<string[]>([stay.me]);
   const max = [indiaToday(), lastDay(month)].sort()[0];
@@ -121,11 +118,19 @@ function Entry({
     (m) => m.start <= date && (!m.end || m.end >= date),
   );
   const group = eligible.filter((m) =>
-    fixed(kind) ? m.role === "OWNER" : selected.includes(m.id),
+    owners ? m.role === "OWNER" : selected.includes(m.id),
   );
   const ids = group.map((m) => m.id);
   const shares = equal(amount, ids);
   const allowed = eligible.some((m) => m.id === stay.me);
+  const valid =
+    !busy &&
+    !!kind &&
+    !!tag?.id &&
+    allowed &&
+    ids.length > 0 &&
+    amount >= ids.length &&
+    amount <= 100000000;
   return (
     <Sheet label="Add expense" close={cancel} busy={busy}>
       <div className="entry">
@@ -137,38 +142,11 @@ function Entry({
         </div>
         {feedback}
         <form
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            const title = String(
-              new FormData(e.currentTarget).get("title") ?? "",
-            );
-            if (
-              await post(
-                {
-                  action: "expense",
-                  merchant: selection(tag),
-                  title,
-                  kind,
-                  date,
-                  participants: ids,
-                  amount,
-                },
-                "Expense saved",
-              )
-            )
-              cancel();
+            if (valid) showReview(true);
           }}
         >
-          <label>
-            Description
-            <input
-              required
-              name="title"
-              maxLength={80}
-              pattern=".*\S.*"
-              placeholder="e.g. Weekend groceries"
-            />
-          </label>
           <MerchantPicker
             expenses={ledger.expenses}
             tag={tag}
@@ -197,63 +175,168 @@ function Entry({
             />
           </div>
           <label>
-            Category
-            <span className="select-box">
-              <select
-                value={kind}
-                onChange={(e) => category(e.target.value as Kind)}
-              >
-                {Object.entries(categories).map(([k, label]) => (
-                  <option value={k} key={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </span>
+            Note (optional)
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={80}
+              placeholder="What was this for?"
+            />
           </label>
-          <div>
-            <h3>Paid by you · Split equally</h3>
-            <p>
-              {fixed(kind)
-                ? "All owners on the bill date share this cost, including those away."
-                : "Choose everyone who shared this purchase. Check the amounts before saving."}
-            </p>
+          <div className="split-heading">
+            <h3>
+              {owners
+                ? "Shared by " +
+                  ids.length +
+                  (ids.length === 1 ? " owner" : " owners")
+                : "Split equally · " + ids.length + " of " + eligible.length}
+            </h3>
+            {!owners && (
+              <button
+                type="button"
+                onClick={() =>
+                  pick(
+                    ids.length === eligible.length
+                      ? []
+                      : eligible.map((m) => m.id),
+                  )
+                }
+              >
+                {ids.length === eligible.length
+                  ? "Clear"
+                  : "Select all (" + eligible.length + ")"}
+              </button>
+            )}
           </div>
+          {owners && (
+            <p>All owners on this date share the bill, including those away.</p>
+          )}
+          {!owners && eligible.length > 6 && (
+            <input
+              aria-label="Search people"
+              placeholder="Search people"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          )}
           <div className="split-members">
-            {eligible.map((m) => (
+            {(owners
+              ? group
+              : eligible.filter((m) =>
+                  m.name.toLowerCase().includes(query.trim().toLowerCase()),
+                )
+            ).map((m) => (
               <label key={m.id} className="participant">
-                <input
-                  type="checkbox"
-                  disabled={fixed(kind)}
-                  checked={ids.includes(m.id)}
-                  onChange={(e) =>
-                    pick(
-                      e.target.checked
-                        ? [...selected, m.id]
-                        : selected.filter((x) => x !== m.id),
-                    )
-                  }
-                />
+                <span className="split-avatar">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
                 {m.name}
                 {m.id === stay.me ? " (you)" : ""}
                 <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
+                {!owners && (
+                  <input
+                    type="checkbox"
+                    checked={ids.includes(m.id)}
+                    onChange={(e) =>
+                      pick(
+                        e.target.checked
+                          ? [...selected, m.id]
+                          : selected.filter((id) => id !== m.id),
+                      )
+                    }
+                  />
+                )}
               </label>
             ))}
           </div>
           {!allowed ? (
             <small>Choose a date when you were a resident.</small>
           ) : !ids.length ? (
-            <small>No eligible participants selected.</small>
+            <small>
+              {owners
+                ? "No eligible owners on this date."
+                : "Choose at least one person."}
+            </small>
           ) : amount > 0 && amount < ids.length ? (
             <small>Each share must be at least one paisa.</small>
           ) : null}
-          <button
-            className="primary"
-            disabled={busy || !allowed || !ids.length || amount < ids.length}
-          >
-            Save expense
-          </button>
+          {!owners &&
+            selected.some((id) => !eligible.some((m) => m.id === id)) && (
+              <small>
+                Excluded for this date:{" "}
+                {members
+                  .filter((m) => selected.includes(m.id) && !ids.includes(m.id))
+                  .map((m) => m.name)
+                  .join(", ")}
+              </small>
+            )}
+          <div className="split-footer">
+            <small aria-live="polite">
+              You pay {money(amount)} · Your share {money(shares[stay.me] ?? 0)}
+            </small>
+            <button className="primary" disabled={!valid}>
+              Review split
+            </button>
+          </div>
         </form>
+        {review && tag?.id && kind && (
+          <Sheet
+            label="Review split"
+            busy={busy}
+            close={() => showReview(false)}
+          >
+            <div className="bar">
+              <h2>Review split</h2>
+              <button disabled={busy} onClick={() => showReview(false)}>
+                Back
+              </button>
+            </div>
+            <div className="review-merchant">
+              <MerchantIcon tag={tag} />
+              <div>
+                <strong>{tag.name}</strong>
+                <small>
+                  {categories[kind]} · {displayDate(date)}
+                </small>
+              </div>
+              <b>{money(amount)}</b>
+            </div>
+            {note.trim() && <p className="review-note">{note.trim()}</p>}
+            <p>Paid by you · Split equally among {ids.length}</p>
+            {group.map((m) => (
+              <div className="review-row" key={m.id}>
+                {m.name}
+                {m.id === stay.me ? " (you)" : ""}
+                <b>{money(shares[m.id])}</b>
+              </div>
+            ))}
+            {feedback}
+            <button
+              className="primary confirm-split"
+              disabled={!valid}
+              onClick={async () => {
+                if (!tag.id) return;
+                if (
+                  await post(
+                    {
+                      action: "expense",
+                      merchant: { id: tag.id },
+                      title: note.trim() || tag.name,
+                      kind,
+                      date,
+                      participants: ids,
+                      amount,
+                    },
+                    "Expense saved",
+                  )
+                )
+                  cancel();
+              }}
+            >
+              Save expense
+            </button>
+          </Sheet>
+        )}
       </div>
     </Sheet>
   );
@@ -824,9 +907,9 @@ export function Workspace(p: Props) {
                   )}
                   <p>{stay.locality} · INR · India Standard Time</p>
                   <p>
-                    Rent, electricity, Wi-Fi, maid and cook costs are split
-                    equally among owners on the bill date, even while away.
-                    Choose participants for other purchases.
+                    Rent, society maintenance, electricity, Wi-Fi, maid and cook
+                    costs are split equally among owners on the bill date, even
+                    while away. Choose participants for other purchases.
                   </p>
                   <div className="buttons">
                     <button

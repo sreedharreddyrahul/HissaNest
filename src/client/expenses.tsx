@@ -6,7 +6,6 @@ import {
   MerchantPicker,
   MerchantIcon,
   Sheet,
-  selection,
   tagKey,
   type Tag,
 } from "./merchants.tsx";
@@ -102,8 +101,8 @@ export function Expenses({
         key,
         value,
         pct,
-        color: palette[i],
-        stop: palette[i] + " " + start + "% " + offset + "%",
+        color: palette[i % palette.length],
+        stop: palette[i % palette.length] + " " + start + "% " + offset + "%",
       };
     });
   const active = q || filter || kind || view !== views[0];
@@ -198,8 +197,10 @@ export function Expenses({
                     <span>
                       {e.merchant?.name || e.title}
                       <small>
-                        {e.merchant ? e.title : categories[e.kind]} ·{" "}
-                        {name(e.payer)} paid
+                        {e.merchant && e.title !== e.merchant.name
+                          ? e.title
+                          : categories[e.kind]}{" "}
+                        · {name(e.payer)} paid
                       </small>
                     </span>
                     <strong>
@@ -342,7 +343,12 @@ export function Expenses({
           <p>
             {edit.title} · {money(edit.amount)}
           </p>
-          <MerchantPicker expenses={expenses} tag={tag} choose={choose} />
+          <MerchantPicker
+            expenses={expenses}
+            tag={tag}
+            choose={choose}
+            onlyKind={edit.kind}
+          />
           {failed && (
             <p role="alert">
               Could not save. Refresh the month and check the current expense.
@@ -350,14 +356,15 @@ export function Expenses({
           )}
           <button
             className="primary"
-            disabled={busy}
+            disabled={busy || !tag?.id || tag.id === edit.merchant?.id}
             onClick={async () => {
+              if (!tag?.id) return;
               if (
                 await post(
                   {
                     action: "setExpenseMerchant",
                     expense: edit.id,
-                    merchant: selection(tag),
+                    merchant: { id: tag.id },
                   },
                   "Merchant updated",
                 )

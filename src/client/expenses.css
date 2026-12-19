@@ -351,18 +351,47 @@ body:has(.expense-sheet[open]) {
 .merchant-options button:hover {
   background: #f7f6fc;
 }
-.split-members {
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  margin-top: 0;
+.service-icon,
+.split-avatar {
+  background: #efebff;
+  color: #6440dc;
+}
+.merchant-category {
+  width: fit-content;
+  margin: 10px 0;
+}
+.merchant-category select {
+  font-size: 13px;
+  min-height: 36px;
+}
+.split-heading,
+.review-row,
+.review-merchant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.entry .split-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.split-heading button {
+  color: var(--accent);
+  font-size: 13px;
+}
+.entry .split-members {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  max-height: 32dvh;
+  overflow: auto;
 }
 .split-members .participant {
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 9px 3px;
-  font-size: 12px;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
   border: 1px solid #e4e1ed;
-  border-radius: 11px;
+  border-radius: 12px;
   min-width: 0;
 }
 .split-members .participant:has(:checked) {
@@ -370,9 +399,49 @@ body:has(.expense-sheet[open]) {
   border-color: #cfbffd;
   color: #5633bf;
 }
-.split-members .participant b {
-  width: 100%;
+.split-members .participant:not(:has(input)) {
+  cursor: default;
+}
+.split-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font-weight: 650;
+}
+.split-footer {
+  display: grid;
+  gap: 8px;
+  background: white;
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
   text-align: center;
+}
+.review-merchant {
+  padding: 13px;
+  background: #f7f6fc;
+  border-radius: 14px;
+}
+.review-merchant b {
+  margin-left: auto;
+}
+.review-merchant small {
+  display: block;
+}
+.review-row {
+  padding: 12px 0;
+  border-bottom: 1px solid #ebe8f5;
+}
+.review-row,
+.review-note {
+  overflow-wrap: anywhere;
+}
+.confirm-split {
+  margin-top: 18px;
+  width: 100%;
 }
 @media (max-width: 1080px) {
   .expense-view {
@@ -478,9 +547,6 @@ body:has(.expense-sheet[open]) {
     padding: 17px 17px max(17px, env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0;
   }
-  .split-members {
-    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-  }
 }
 
 @media (max-width: 720px) {
@@ -529,4 +595,20 @@ body:has(.expense-sheet[open]) {
 }
 .merchant-options button {
   scroll-margin-top: 35px;
+}
+
+@media (min-width: 360px) {
+  .entry .fields {
+    grid-template-columns: minmax(0, 1fr) minmax(196px, 1.25fr);
+    gap: 10px;
+  }
+  .entry .date-field label {
+    font-size: 12px;
+  }
+  .entry .date-field > div {
+    margin-top: 9px;
+  }
+}
+.entry form:has(input:invalid) .split-footer button {
+  opacity: 0.5;
 }

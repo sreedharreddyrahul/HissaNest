@@ -34,11 +34,14 @@ test("expense amounts are positive integer paise", () => {
     revision: 2,
     title: "Rent",
     kind: "RENT",
+    merchant: { id: "rent" },
     date: month,
     participants: [stay],
     amount: 101,
   };
   assert.deepEqual(stayRequest.parse(bill), bill);
+  for (const merchant of [undefined, null, { name: "Rent" }])
+    assert.equal(stayRequest.safeParse({ ...bill, merchant }).success, false);
   for (const amount of [0, -1, 1.1, "101"]) {
     assert.equal(stayRequest.safeParse({ ...bill, amount }).success, false);
   }

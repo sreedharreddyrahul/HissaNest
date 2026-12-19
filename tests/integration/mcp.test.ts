@@ -10,7 +10,13 @@ import type { Transaction } from "../../src/server/db.ts";
 test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
   const db = new PGlite();
   try {
-    for (const name of ["001_hissanest", "002_mcp", "003_merchants"])
+    for (const name of [
+      "001_hissanest",
+      "002_mcp",
+      "003_merchants",
+      "004_expense_kinds",
+      "005_service_catalogue",
+    ])
       await db.transaction((t) =>
         t.exec(
           readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"),
@@ -179,7 +185,7 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
         amount: 3001,
         participants: [member],
         revision: 0,
-        kind: "FOOD",
+        kind: "QUICK_COMMERCE",
       }),
     );
     const [entry] = (await call("list_expenses", month)).expenses;

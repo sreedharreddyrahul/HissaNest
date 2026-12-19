@@ -202,7 +202,7 @@ const tools = [
   ),
   tool(
     "preview_expense_split",
-    "Preview only. Specify participants for FOOD, GROCERIES or OTHER. Omit for fixed owner costs.",
+    "Preview only. Omit participants for RENT, ELECTRICITY, WIFI, MAID, COOK and SOCIETY_MAINTENANCE. Specify them for all other types.",
     [stays, ledger],
     {
       ...month,

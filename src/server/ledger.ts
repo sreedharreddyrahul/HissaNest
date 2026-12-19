@@ -51,35 +51,24 @@ export async function mutate(
     [...args, b.revision],
   );
   check(lock.length, 409);
-  let merchantId: string | null = null,
-    merchantName: string | null = null;
-  if ("merchant" in b && b.merchant) {
-    if ("id" in b.merchant) {
-      merchantId = b.merchant.id;
-      check(
-        (
-          await q('SELECT 1 FROM "Merchant" WHERE id=$1 AND active', [
-            merchantId,
-          ])
-        ).length,
-        400,
-      );
-    } else {
-      const [known] = await q(
-        'SELECT id FROM "Merchant" WHERE lower(name)=lower($1) AND active',
-        [b.merchant.name],
-      );
-      if (known) merchantId = known.id;
-      else merchantName = b.merchant.name;
-    }
-  }
-  if (b.action === "setExpenseMerchant") {
-    const updated = await q(
-      'UPDATE "Expense" SET "merchantId"=$5,"merchantName"=$6 WHERE "stayId"=$1 AND month=$2 AND id=$3 AND "payerId"=$4 AND "approvedAt" IS NOT NULL RETURNING id',
-      [...args, b.expense, me.id, merchantId, merchantName],
+  const merchantId = "merchant" in b ? b.merchant.id : null;
+  if (b.action === "expense" || b.action === "setExpenseMerchant") {
+    const [listed] = await q(
+      'SELECT "suggestedKind" FROM "Merchant" WHERE id=$1 AND active FOR SHARE',
+      [merchantId],
     );
-    check(updated.length);
-    return {};
+    check(
+      listed && (b.action !== "expense" || b.kind === listed.suggestedKind),
+      400,
+    );
+    if (b.action === "setExpenseMerchant") {
+      const updated = await q(
+        'UPDATE "Expense" SET "merchantId"=$5,"merchantName"=NULL WHERE kind=$6 AND "stayId"=$1 AND month=$2 AND id=$3 AND "payerId"=$4 AND "approvedAt" IS NOT NULL RETURNING id',
+        [...args, b.expense, me.id, merchantId, listed.suggestedKind],
+      );
+      check(updated.length);
+      return {};
+    }
   }
   if (b.action === "expense") {
     check(
@@ -109,7 +98,7 @@ export async function mutate(
       );
     const shares = equal(b.amount, ids);
     await q(
-      `WITH new_expense AS (INSERT INTO "Expense" ("stayId",month,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt","merchantId","merchantName") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,now(),$10,$11) RETURNING id,"stayId",month)
+      `WITH new_expense AS (INSERT INTO "Expense" ("stayId",month,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt","merchantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,now(),$10) RETURNING id,"stayId",month)
  INSERT INTO "ExpenseShare" SELECT e."stayId",e.month,e.id,s.key::uuid,s.value::bigint FROM new_expense e CROSS JOIN jsonb_each_text($9::jsonb) s`,
       [
         ...args,
@@ -121,7 +110,6 @@ export async function mutate(
         b.date,
         JSON.stringify(shares),
         merchantId,
-        merchantName,
       ],
     );
   } else if (b.action === "removeExpense") {

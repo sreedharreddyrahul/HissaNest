@@ -1,10 +1,32 @@
 import { useState, useRef, useEffect, type ReactNode } from "react";
-import { Search, Store, X, SlidersHorizontal } from "lucide-react";
+import {
+  Search,
+  Store,
+  X,
+  SlidersHorizontal,
+  House,
+  Building2,
+  BrushCleaning,
+  ChefHat,
+  Gamepad2,
+  Wrench,
+  Hammer,
+  Zap,
+  PaintRoller,
+  AirVent,
+  WashingMachine,
+  Droplets,
+} from "lucide-react";
 import { api } from "./api.ts";
 import type { Result } from "../contracts/stay.ts";
-import { categories, type Expense, type Merchant } from "../domain/ledger.ts";
+import {
+  categories,
+  type Expense,
+  type Merchant,
+  type Kind,
+} from "../domain/ledger.ts";
 
-export type Tag = Merchant | null;
+export type Tag = (Merchant & { suggestedKind?: Kind }) | null;
 type Catalogue = Result<"listMerchants">["merchants"];
 let request: Promise<Result<"listMerchants">> | undefined;
 const load = () =>
@@ -12,13 +34,32 @@ const load = () =>
     request = undefined;
     throw error;
   }));
-export const selection = (tag: Tag) =>
-  tag ? (tag.id ? { id: tag.id } : { name: tag.name }) : null;
+const icons: Record<string, typeof Store> = {
+  rent: House,
+  building: Building2,
+  cleaning: BrushCleaning,
+  cook: ChefHat,
+  games: Gamepad2,
+  plumber: Droplets,
+  carpenter: Hammer,
+  electrician: Zap,
+  painter: PaintRoller,
+  air: AirVent,
+  appliance: WashingMachine,
+  repair: Wrench,
+};
 export const tagKey = (tag?: Tag) =>
   tag?.id ?? (tag ? "custom:" + tag.name.toLowerCase() : "untagged");
 export function MerchantIcon({ tag }: { tag?: Tag }) {
   const [failed, setFailed] = useState("");
   const key = tag?.iconKey;
+  const Icon = key && Object.hasOwn(icons, key) ? icons[key] : undefined;
+  if (Icon)
+    return (
+      <span className="merchant-icon service-icon">
+        <Icon size={19} />
+      </span>
+    );
   return key && /^[a-z0-9-]+$/.test(key) && failed !== key ? (
     <img
       className="merchant-icon"
@@ -68,12 +109,15 @@ export function MerchantPicker({
   tag,
   choose,
   filter = false,
+  onlyKind,
 }: {
   expenses: Expense[];
   tag: Tag;
   choose: (value: Tag) => void;
   filter?: boolean;
+  onlyKind?: Kind;
 }) {
+  const [section, changeSection] = useState("");
   const [open, show] = useState(false),
     [query, search] = useState(""),
     [items, set] = useState<Catalogue>(),
@@ -99,10 +143,10 @@ export function MerchantPicker({
   for (const e of expenses)
     if (e.merchant) used.set(tagKey(e.merchant), e.merchant);
   const options = new Map<string, Merchant>();
-  for (const [key, value] of used)
-    if (filter || !value.id || items?.some((m) => m.id === value.id))
-      options.set(key, value);
-  if (!filter) for (const t of items ?? []) options.set(t.id, t);
+  if (filter) for (const [key, value] of used) options.set(key, value);
+  else
+    for (const t of items ?? [])
+      if (!onlyKind || t.suggestedKind === onlyKind) options.set(t.id, t);
   if (filter && expenses.some((e) => !e.merchant))
     options.set("untagged", {
       id: "untagged",
@@ -110,14 +154,19 @@ export function MerchantPicker({
       iconKey: null,
     });
   const q = query.trim().toLowerCase();
+  const sections = new Set<string>();
   const groups = new Map<string, Merchant[]>();
   for (const merchant of options.values()) {
     const item = items?.find((m) => m.id === merchant.id);
     const group = item
-      ? categories[item.suggestedKind]
+      ? ["RENT", "SOCIETY_MAINTENANCE"].includes(item.suggestedKind)
+        ? "Housing"
+        : categories[item.suggestedKind]
       : merchant.id
         ? "Other"
         : "Custom merchants";
+    sections.add(group);
+    if (section && group !== section) continue;
     if (
       ![merchant.name, group, ...(item?.aliases ?? [])].some((value) =>
         value.toLowerCase().includes(q),
@@ -128,8 +177,6 @@ export function MerchantPicker({
     groups.get(group)!.push(merchant);
   }
   const matches = [...groups.values()].flat();
-  const custom =
-    !filter && !!q && !matches.some((m) => m.name.toLowerCase() === q);
   function pick(t: Tag) {
     choose(t);
     show(false);
@@ -137,6 +184,7 @@ export function MerchantPicker({
   const label = filter ? "Filter by merchant" : "Choose a merchant";
   const openPicker = () => {
     search("");
+    changeSection("");
     show(true);
   };
   return (
@@ -153,32 +201,38 @@ export function MerchantPicker({
         </button>
       ) : (
         <>
-          <div className="merchant-label">
-            Merchant <small>Optional</small>
-          </div>
+          <div className="merchant-label">Merchant or service</div>
           <div className="merchant-select">
             <button type="button" onClick={openPicker}>
               {tag ? (
                 <>
                   <MerchantIcon tag={tag} />
-                  {tag.name}
+                  {tag.name}{" "}
+                  {tag.suggestedKind && (
+                    <small>· {categories[tag.suggestedKind]}</small>
+                  )}
                 </>
               ) : (
                 <>
                   <Search size={17} />
-                  Search or add a merchant
+                  Choose a merchant or service
                 </>
               )}
             </button>
             {tag && (
-              <button type="button" onClick={() => pick(null)}>
-                Clear
+              <button type="button" onClick={openPicker}>
+                Change
               </button>
             )}
           </div>
           {!tag && (
             <div className="merchant-quick">
-              {[...options.values()].slice(0, 4).map((m) => (
+              {(onlyKind
+                ? [...options.values()].slice(0, 4)
+                : ["swiggy", "blinkit", "bescom", "homehelp"].flatMap(
+                    (id) => options.get(id) ?? [],
+                  )
+              ).map((m) => (
                 <button type="button" key={tagKey(m)} onClick={() => pick(m)}>
                   <MerchantIcon tag={m} />
                   {m.id === "swiggy-instamart" ? "Instamart" : m.name}
@@ -188,7 +242,7 @@ export function MerchantPicker({
           )}
           {failed && (
             <small>
-              Merchant list unavailable. You can enter a name.{" "}
+              Merchant list unavailable.{" "}
               <button type="button" onClick={() => refresh(retry + 1)}>
                 Retry
               </button>
@@ -219,12 +273,24 @@ export function MerchantPicker({
               if (e.key === "Enter") {
                 e.preventDefault();
                 if (matches.length === 1) pick(matches[0]);
-                else if (!matches.length && custom)
-                  pick({ id: null, name: query.trim(), iconKey: null });
               }
             }}
           />
-          <div className="merchant-options" key={q}>
+          {!onlyKind && (
+            <span className="select-box merchant-category">
+              <select
+                aria-label="Filter by category"
+                value={section}
+                onChange={(e) => changeSection(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {[...sections].sort().map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </span>
+          )}
+          <div className="merchant-options" key={section + ":" + q}>
             {filter && !q && (
               <button type="button" onClick={() => pick(null)}>
                 All merchants
@@ -249,17 +315,15 @@ export function MerchantPicker({
                     ))}
                 </div>
               ))}
-            {custom && (
-              <button
-                type="button"
-                onClick={() =>
-                  pick({ name: query.trim(), id: null, iconKey: null })
-                }
-              >
-                Use “{query.trim()}”
-              </button>
+            {!matches.length && (
+              <small>
+                {failed
+                  ? "Merchant list unavailable"
+                  : items
+                    ? "No matching merchants"
+                    : "Loading merchants…"}
+              </small>
             )}
-            {filter && !matches.length && <small>No matching merchants</small>}
           </div>
         </Sheet>
       )}
