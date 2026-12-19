@@ -191,13 +191,41 @@ select {
   font-size: 12px;
 }
 [role="alert"],
-p[role="status"],
 .info {
   border-radius: 12px;
   padding: 15px;
   margin: 15px 0;
   background: #f0ecff;
   color: #554493;
+}
+.success-toast {
+  position: fixed;
+  z-index: 10;
+  bottom: 28px;
+  left: calc(50% + var(--rail, 0px) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #27243f;
+  color: white;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 6px 24px #19162f30;
+  pointer-events: none;
+}
+.success-toast svg {
+  color: #80e6bd;
+  flex: none;
+}
+@media (max-width: 900px) {
+  .success-toast {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+  }
 }
 [role="alert"] {
   background: #ffebeb;

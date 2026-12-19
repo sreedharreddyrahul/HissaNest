@@ -20,6 +20,7 @@ import {
   Copy,
   CalendarDays,
   ShieldCheck,
+  CircleCheck,
 } from "lucide-react";
 import "./style.css";
 const today = new Intl.DateTimeFormat("sv-SE", {
@@ -97,6 +98,11 @@ function App() {
     [error, warn] = useState(""),
     [code, invite] = useState(""),
     [note, notice] = useState("");
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => notice(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [note]);
   function nav(x: string) {
     if (x === "home" && incoming) clearInvitation();
     window.scrollTo(0, 0);
@@ -604,7 +610,14 @@ function App() {
           <button onClick={() => invite("")}>Dismiss</button>
         </section>
       )}
-      {note && <p role="status">{note}</p>}
+      <div role="status" aria-atomic="true">
+        {note && (
+          <div className="success-toast">
+            <CircleCheck size={18} aria-hidden="true" />
+            {note}
+          </div>
+        )}
+      </div>
     </>
   );
   if (!stay || !view || !stays)
