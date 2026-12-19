@@ -549,7 +549,32 @@ body:has(.expense-sheet[open]) {
   }
 }
 
+.expense-heading .buttons {
+  flex-wrap: nowrap;
+}
+@keyframes refresh-expenses {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refresh-expenses[aria-busy="true"] svg {
+    animation: refresh-expenses 0.9s linear infinite;
+  }
+}
 @media (max-width: 720px) {
+  .expense-heading .buttons {
+    gap: 6px;
+  }
+  .expense-heading .refresh-expenses {
+    flex: none;
+    width: 42px;
+    min-height: 42px;
+    padding: 0;
+  }
+  .refresh-expenses span {
+    display: none;
+  }
   .workspace .expense-heading {
     flex-direction: row;
     align-items: center;

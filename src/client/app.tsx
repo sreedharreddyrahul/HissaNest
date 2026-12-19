@@ -784,6 +784,12 @@ function App() {
       open={open}
       move={move}
       post={post}
+      refreshExpenses={() =>
+        run(async () => {
+          await load(stay, month);
+          notice("Expenses refreshed");
+        })
+      }
       change={(id) => {
         if (leave())
           void run(() =>

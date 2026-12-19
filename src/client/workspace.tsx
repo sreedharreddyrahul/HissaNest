@@ -9,6 +9,7 @@ import {
   House,
   LayoutDashboard,
   ReceiptText,
+  RefreshCw,
   CalendarDays,
   Users,
   ArrowRightLeft,
@@ -75,6 +76,7 @@ type Props = {
   month: string;
   tab: Tab;
   busy: boolean;
+  refreshExpenses: () => Promise<void>;
   go: (t: Tab) => void;
   open: (form: string) => void;
   change: (id: string) => void;
@@ -356,6 +358,7 @@ export function Workspace(p: Props) {
     ledger: { expenses, locked, transfers },
   } = p;
   const [adding, add] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
   let preferred = "";
   try {
@@ -652,6 +655,27 @@ export function Workspace(p: Props) {
                 </div>
                 <div className="buttons">
                   {(tab === "Dashboard" || tab === "Housemates") && invite}
+                  {tab === "Expenses" && !adding && (
+                    <button
+                      type="button"
+                      className="secondary refresh-expenses"
+                      aria-label="Refresh expenses"
+                      title="Refresh expenses"
+                      disabled={busy}
+                      aria-busy={refreshing}
+                      onClick={async () => {
+                        setRefreshing(true);
+                        try {
+                          await p.refreshExpenses();
+                        } finally {
+                          setRefreshing(false);
+                        }
+                      }}
+                    >
+                      <RefreshCw size={17} aria-hidden="true" />
+                      <span>Refresh</span>
+                    </button>
+                  )}
                   {(tab === "Dashboard" || tab === "Expenses") &&
                     !adding &&
                     addButton}
