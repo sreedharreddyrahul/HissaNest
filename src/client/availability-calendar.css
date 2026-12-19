@@ -1,0 +1,328 @@
+.workspace section#availability {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(264px, 31%);
+  padding: 0;
+}
+.date-editor,
+.date-summary {
+  padding: 24px;
+  min-width: 0;
+}
+.date-toolbar,
+.date-palette,
+.date-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.date-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.range-toggle,
+.date-undo {
+  color: var(--accent);
+  font-size: 13px;
+  gap: 6px;
+  min-height: 38px;
+}
+.range-toggle {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 9px 12px;
+}
+.range-toggle[aria-pressed="true"] {
+  background: #f2edff;
+  outline: 1px solid;
+}
+.date-palette {
+  margin: 20px 0 12px;
+}
+.date-palette button {
+  min-width: 0;
+  flex: 1;
+  border-radius: 11px;
+  padding: 12px;
+  gap: 7px;
+}
+.date-palette b {
+  margin-left: auto;
+  font-size: 15px;
+}
+.date-palette button[aria-pressed="true"] {
+  outline-offset: 1px;
+}
+.date-hint {
+  font-size: 13px;
+}
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  text-align: center;
+  margin-top: 18px;
+}
+.date-grid small {
+  font-weight: 550;
+  padding-bottom: 4px;
+}
+.date-grid button {
+  height: 54px;
+  border-radius: 10px;
+  position: relative;
+  gap: 5px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.date-grid .U {
+  background: #f5f5fa;
+  color: #534e68;
+}
+.date-grid button:disabled,
+.date-palette button:disabled {
+  opacity: 1;
+}
+.date-grid button[class="-"] {
+  color: #938da6;
+  text-decoration: line-through;
+}
+.date-grid button[aria-current="date"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.date-grid button[data-start],
+.date-grid button:enabled:hover {
+  background: var(--accent);
+  color: white;
+}
+#availability button:focus-visible {
+  outline: 3px solid #382497;
+  outline-offset: 2px;
+}
+.date-summary {
+  background: #faf9fe;
+  border-left: 1px solid var(--border);
+  border-radius: 0 18px 18px 0;
+}
+.date-progress h3 {
+  margin: 0;
+}
+.date-progress b {
+  color: var(--accent);
+}
+.date-progress progress {
+  width: 100%;
+  display: block;
+  appearance: none;
+  border: 0;
+  background: #e8e4f6;
+  height: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 15px 0 9px;
+}
+.date-progress progress::-webkit-progress-bar {
+  background: #e8e4f6;
+}
+.date-progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 8px;
+}
+.date-progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.date-shortcuts {
+  margin-top: 26px;
+  border-top: 1px solid var(--border);
+  padding-top: 22px;
+}
+.date-shortcuts button {
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  min-height: 46px;
+  font-size: 13px;
+}
+.date-shortcuts svg {
+  flex-shrink: 0;
+}
+.date-shortcuts svg:last-child {
+  margin-left: auto;
+  color: #817a96;
+}
+.date-shortcuts .fill-unknown {
+  color: var(--accent);
+}
+.date-footer {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--border);
+  padding: 16px 24px;
+  gap: 20px;
+}
+.date-footer span {
+  margin-right: auto;
+  color: #69657e;
+  font-size: 13px;
+}
+.date-footer .primary {
+  margin: 0;
+  width: auto;
+  padding: 13px 20px;
+}
+@media (max-width: 1100px) {
+  .date-editor,
+  .date-summary {
+    padding: 18px;
+  }
+  .date-palette button {
+    padding: 11px 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 1000px) {
+  .workspace section#availability {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .date-summary {
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 18px 18px;
+  }
+  .date-progress {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .date-progress progress {
+    flex: 1;
+    margin: 0;
+  }
+  .date-progress h3,
+  .date-progress small {
+    display: none;
+  }
+  .date-progress b:after {
+    content: " days marked";
+    font-weight: 500;
+  }
+  .date-shortcuts {
+    display: flex;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .date-shortcuts h3,
+  .date-shortcuts svg:last-child {
+    display: none;
+  }
+  .date-shortcuts button {
+    width: auto;
+    min-height: 38px;
+    gap: 5px;
+  }
+}
+@media (max-width: 600px) {
+  .date-editor,
+  .date-summary,
+  .date-footer {
+    padding: 14px;
+  }
+  .date-toolbar {
+    gap: 6px;
+  }
+  .range-toggle {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .date-palette {
+    gap: 7px;
+    margin: 15px 0 10px;
+  }
+  .date-palette button {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 9px 0;
+    font-size: 12px;
+  }
+  .date-palette b {
+    width: 100%;
+    font-size: 17px;
+  }
+  .date-palette svg {
+    width: 14px;
+  }
+  .date-grid {
+    gap: 4px;
+    margin-top: 12px;
+  }
+  .date-grid button {
+    height: 44px;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  .date-grid button svg {
+    width: 11px;
+    height: 11px;
+  }
+  .date-grid small {
+    font-size: 11px;
+  }
+  .date-shortcuts {
+    gap: 2px 12px;
+    justify-content: space-between;
+    margin: 6px 0 -5px;
+  }
+  .date-shortcuts button {
+    font-size: 12px;
+  }
+  .date-shortcuts button:not(.fill-unknown) svg {
+    display: none;
+  }
+  .date-shortcuts .fill-unknown {
+    width: 100%;
+  }
+  .date-footer {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding-top: 6px;
+  }
+  .date-footer .primary {
+    width: 100%;
+  }
+}
+@media (max-width: 900px) {
+  .date-footer[data-dirty="true"] {
+    position: sticky;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    background: white;
+    z-index: 1;
+    border-radius: 0 0 18px 18px;
+    box-shadow: 0 -6px 16px #28204408;
+  }
+  #availability button {
+    scroll-margin-bottom: 190px;
+  }
+}
+@media (max-width: 600px) {
+  .date-footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 10px;
+    padding-block: 10px;
+  }
+  .date-footer span {
+    font-size: 12px;
+  }
+  .date-footer .date-undo {
+    justify-self: start;
+    min-height: 32px;
+  }
+  .date-footer .primary {
+    grid-area: 1 / 2 / 3 / 3;
+    font-size: 13px;
+    padding: 13px;
+  }
+}

@@ -1,3 +1,4 @@
+import { AvailabilityCalendar } from "./availability-calendar.tsx";
 import { Workspace, type Tab } from "./workspace.js";
 import { invitationURL, invitationCode } from "./invitations.ts";
 import type { Result, Stay, Resident, View } from "../contracts/stay.ts";
@@ -94,7 +95,6 @@ function App() {
     [pending, wait] = useState(false),
     [error, warn] = useState(""),
     [code, invite] = useState(""),
-    [paint, brush] = useState("A"),
     [note, notice] = useState("");
   function nav(x: string) {
     if (x === "home" && incoming) clearInvitation();
@@ -662,115 +662,53 @@ function App() {
     return saved;
   };
   const calendar = (
-    <section id="availability">
-      <fieldset disabled={pending || view.locked || !days.replaceAll("-", "")}>
-        <div className="totals">
-          {["Home", "Away", "Unknown"].map((x, i) => (
-            <button
-              key={x}
-              className={"HA?"[i].replace("?", "U")}
-              aria-pressed={paint === "HA?"[i]}
-              onClick={() => brush("HA?"[i])}
-            >
-              {x} · {count(days, "HA?"[i])}
-            </button>
-          ))}
-        </div>
-        <p>
-          {view.locked
-            ? "This month is finalized."
-            : !days.replaceAll("-", "")
-              ? "You weren’t a resident during this month. Choose another month."
-              : "Choose Home, Away or Unknown, then tap dates. Save becomes available when you change a date."}
-        </p>
-        <div className="calendar">
-          {"Mon Tue Wed Thu Fri Sat Sun".split(" ").map((x) => (
-            <small key={x}>{x}</small>
-          ))}
-          {Array.from(
-            {
-              length: (new Date(month + "-01T00:00Z").getUTCDay() + 6) % 7,
-            },
-            (_, i) => (
-              <span key={i} />
-            ),
-          )}
-          {[...days].map((x, i) => (
-            <button
-              key={i}
-              className={x === "?" ? "U" : x}
-              aria-label={`${i + 1} ${x === "?" ? "unknown" : x === "H" ? "home" : x === "A" ? "away" : "outside stay"}`}
-              disabled={x === "-"}
-              onClick={() => {
-                notice("");
-                edit(days.slice(0, i) + paint + days.slice(i + 1));
-              }}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
-        <div className="actions">
-          {["Home all month", "Away all month", "Clear"].map((x, i) => (
-            <button
-              key={x}
-              onClick={() => {
-                notice("");
-                edit(days.replace(/[^-]/g, "HA?"[i]));
-                brush("AHH"[i]);
-              }}
-            >
-              {x}
-            </button>
-          ))}
-        </div>
-        <button
-          className="primary"
-          disabled={!dirty}
-          onClick={() =>
-            run(async () => {
-              const selection = {
-                stay: stay.id,
-                month: month + "-01",
-              };
-              const result = await saveAvailability(
+    <AvailabilityCalendar
+      key={stay.id + month + original}
+      month={month}
+      days={days}
+      original={original}
+      pending={pending}
+      locked={view.locked}
+      change={(next) => {
+        notice("");
+        edit(next);
+      }}
+      save={() =>
+        run(async () => {
+          const selection = {
+            stay: stay.id,
+            month: month + "-01",
+          };
+          const result = await saveAvailability(
+            days,
+            view.revision,
+            () =>
+              api({
+                action: "save",
+                ...selection,
+                revision: view.revision,
                 days,
-                view.revision,
-                () =>
-                  api({
-                    action: "save",
-                    ...selection,
-                    revision: view.revision,
-                    days,
-                  }),
-                async () => {
-                  const fresh: View = await api({
-                    action: "read",
-                    ...selection,
-                  });
-                  const mine = fresh.members.find((m) => m.id === stay.me);
-                  if (!mine) throw Error("Stay membership changed");
-                  return {
-                    revision: fresh.revision,
-                    locked: fresh.locked,
-                    days: daysFor(mine, month),
-                  };
-                },
-              );
-              setView({ ...view, revision: result.revision });
-              baseline(days);
-              notice("Availability saved");
-            })
-          }
-        >
-          {view.locked
-            ? "Month finalized"
-            : pending
-              ? "Please wait…"
-              : "Save availability"}
-        </button>
-      </fieldset>
-    </section>
+              }),
+            async () => {
+              const fresh: View = await api({
+                action: "read",
+                ...selection,
+              });
+              const mine = fresh.members.find((m) => m.id === stay.me);
+              if (!mine) throw Error("Stay membership changed");
+              return {
+                revision: fresh.revision,
+                locked: fresh.locked,
+                days: daysFor(mine, month),
+              };
+            },
+          );
+          setView({ ...view, revision: result.revision });
+          baseline(days);
+          notice("Availability saved");
+        })
+      }
+    />
   );
 
   const housemates = (
