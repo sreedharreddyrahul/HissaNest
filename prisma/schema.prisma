@@ -122,7 +122,22 @@ model StayMonth {
   @@schema("hissanest")
 }
 
+model Merchant {
+  id String @id
+  name String @unique
+  aliases String[] @default([])
+  iconKey String
+  suggestedKind ExpenseKind
+  active Boolean @default(true)
+  sortOrder Int
+  expenses Expense[]
+  @@schema("hissanest")
+}
+
 model Expense {
+  merchantId String?
+  merchantName String?
+  merchant Merchant? @relation(fields: [merchantId], references: [id])
   stayId      String         @db.Uuid
   month       DateTime       @db.Date
   ledger      StayMonth      @relation(fields: [stayId, month], references: [stayId, month])

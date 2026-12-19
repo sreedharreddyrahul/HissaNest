@@ -5,10 +5,32 @@ const base = {
   month: z.iso.date().regex(/^20\d\d-\d\d-01$/),
   revision: z.int().nonnegative(),
 };
+const slug = z
+  .string()
+  .regex(/^[a-z0-9-]+$/)
+  .max(64);
+const merchantName = z.string().trim().min(1).max(60);
+const selection = z
+  .union([z.strictObject({ id: slug }), z.strictObject({ name: merchantName })])
+  .nullable();
+export const merchantResult = z
+  .strictObject({
+    id: slug.nullable(),
+    name: merchantName,
+    iconKey: slug.nullable(),
+  })
+  .nullable();
 const mutations = [
   z.object({
     ...base,
+    action: z.literal("setExpenseMerchant"),
+    expense: z.uuid(),
+    merchant: selection,
+  }),
+  z.object({
+    ...base,
     action: z.literal("expense"),
+    merchant: selection.optional(),
     title: z.string().trim().min(1).max(80),
     kind: z.enum(categoriesAsKeys()),
     date: z.iso.date(),
@@ -33,6 +55,7 @@ const name = z.string().trim().min(1).max(60),
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
 export const stayRequest = z.discriminatedUnion("action", [
   ...mutations,
+  z.object({ action: z.literal("listMerchants") }),
   z.object({ action: z.literal("authOptions") }),
   z.object({ action: z.literal("preview"), code: inviteCode }),
   z.object({ action: z.literal("restoreStart") }),
@@ -108,6 +131,7 @@ const empty = z.strictObject({});
 const identifier = z.strictObject({ id: stay });
 const invitation = z.strictObject({ code: inviteCode });
 const expense = z.strictObject({
+  merchant: merchantResult.optional(),
   id: stay,
   title: z.string(),
   kind: z.enum(categoriesAsKeys()),
@@ -125,6 +149,19 @@ const transfer = z.strictObject({
 
 export const failure = z.strictObject({ error: z.int().min(400).max(599) });
 export const responses = {
+  listMerchants: z.strictObject({
+    version: z.literal(1),
+    merchants: z.array(
+      z.strictObject({
+        id: slug,
+        name: merchantName,
+        aliases: z.array(z.string()),
+        iconKey: slug,
+        suggestedKind: z.enum(categoriesAsKeys()),
+      }),
+    ),
+  }),
+  setExpenseMerchant: empty,
   // SimpleWebAuthn owns the remaining credential options.
   authOptions: z.strictObject({ google: z.boolean(), legacy: z.boolean() }),
   preview: z.strictObject({

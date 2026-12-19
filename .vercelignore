@@ -14,3 +14,5 @@ adr
 prisma
 node_modules
 mcp
+!public/merchants/*.jpg
+output

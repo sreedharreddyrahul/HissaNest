@@ -8,7 +8,7 @@ See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is propo
 - IDs are UUIDs. All member references are Stay member IDs. Resolve the caller from the grant. Never accept a payer, account ID, admin flag or arbitrary callback. A Stay must be both selected and currently accessible. Admin privileges are independent of the OWNER expense role.
 - `M` expands to `stayId, month` with month a valid first day such as `2026-12-01`. Calendar dates use YYYY-MM-DD in Asia/Kolkata, years 2000–2099. Timestamps use UTC RFC 3339. `V` expands to M plus `revision`, the nonnegative integer from a fresh month read. Every M read includes `stayId, month, revision, locked` alongside the listed fields.
 - `P` means optional `limit` (1–100, default 25) and optional opaque `cursor`. Paged results include `nextCursor` or null. Bind cursors to grant, filters, ordering and snapshot. Return STALE_CURSOR on changed results. Order expenses by date descending, approval time descending, then ID. Order other pages by ID.
-- Monetary fields are safe integer INR paise. `Expense` is {expenseId, title, kind, date, amountPaise, payerId, shares}, where shares maps member ID to paise. `Transfer` is {fromMemberId, toMemberId, amountPaise, paid}. Never include emails, private notes, credentials or another resident’s day-level availability.
+- Monetary fields are safe integer INR paise. `Expense` is {expenseId, title, kind, date, amountPaise, payerId, shares, merchant}, where shares maps member ID to paise. Merchant is null or {id, name, iconKey}. Custom names have null id and iconKey. `Transfer` is {fromMemberId, toMemberId, amountPaise, paid}. Never include emails, private notes, credentials or another resident’s day-level availability.
 
 ## Reads and previews
 
@@ -21,7 +21,7 @@ All 11 tools have `readOnlyHint: true`. A plus sign requires both scopes. A ques
 | get_month_summary | M | ledger:read | expenseCount, totalPaise, totalsByKind, myNetPaise, myOutstandingPaise (null until finalized, then unpaid outgoing total) |
 | get_my_availability | M | availability:read | days[] with date and status HOME, AWAY, UNKNOWN or OUTSIDE for each calendar day |
 | get_availability_summary | M, P | availability:read | members[] with memberId, homeCount, awayCount, unknownCount within membership |
-| list_expenses | M, P, kind?, payerMemberId? | ledger:read | expenses[] of approved Expense matching both supplied filters |
+| list_expenses | M, P, kind?, payerMemberId?, merchantId? | ledger:read | expenses[] of approved Expense matching all supplied filters |
 | get_expense | M, expenseId | ledger:read | expense with all shares, canRemove for this caller |
 | preview_expense_split | M, bill fields | stays:read + ledger:read | payerId, amountPaise, shares, rule (OWNERS_EQUAL or MANUAL), canAdd based on month lock and eligibility |
 | get_balances | M | ledger:read | balances[] with memberId, paidPaise, sharePaise, netPaise before settlements. Positive receives, negative owes |

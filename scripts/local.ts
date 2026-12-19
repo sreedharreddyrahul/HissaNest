@@ -35,6 +35,18 @@ async function database(): Promise<Transaction> {
         readFileSync("prisma/migrations/001_hissanest/migration.sql", "utf8"),
       );
     });
+  if (
+    !(
+      await db.query(
+        "select 1 from information_schema.tables where table_schema='hissanest' and table_name='Merchant'",
+      )
+    ).rows.length
+  )
+    await db.transaction((t) =>
+      t.exec(
+        readFileSync("prisma/migrations/003_merchants/migration.sql", "utf8"),
+      ),
+    );
   await db.exec("SET search_path TO hissanest");
   return (work) =>
     db.transaction((t) =>
@@ -68,24 +80,26 @@ createServer(async (req, res) => {
     }
     const file = req.url === "/" ? "index.html" : req.url?.slice(1) || "";
     if (
-      !/^(index\.html|icon\.svg|google\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
+      !/^(index\.html|expense-hills\.svg|merchants\/[a-z0-9-]+\.jpg|icon\.svg|google\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
         file,
       )
     )
       return res.writeHead(404).end();
     res.setHeader(
       "Content-Type",
-      file.endsWith("png")
-        ? "image/png"
-        : file.endsWith("svg")
-          ? "image/svg+xml"
-          : file.endsWith("html")
-            ? "text/html"
-            : file.endsWith("js")
-              ? "text/javascript"
-              : file.endsWith("css")
-                ? "text/css"
-                : "font/woff2",
+      file.endsWith("jpg")
+        ? "image/jpeg"
+        : file.endsWith("png")
+          ? "image/png"
+          : file.endsWith("svg")
+            ? "image/svg+xml"
+            : file.endsWith("html")
+              ? "text/html"
+              : file.endsWith("js")
+                ? "text/javascript"
+                : file.endsWith("css")
+                  ? "text/css"
+                  : "font/woff2",
     );
     res.end(readFileSync("public/" + file));
   } catch {

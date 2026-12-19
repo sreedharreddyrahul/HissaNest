@@ -7,10 +7,11 @@
 | 2 | [Google-only sign-in](adr_2_google_only.md) | Accepted |
 | 3 | [GitHub Actions and production delivery](adr_3_delivery.md) | Accepted |
 | 4 | [HissaNest MCP servers on Vercel](adr_4_mcp.md) | Proposed |
+| 5 | [Merchant tags and monthly expense views](adr_5_merchants.md) | Proposed |
 
 ## Adding a feature decision
 
-1. Copy [the template](template.md) to `adr_<next number>_<short_name>.md`. The next record is 5. Never reuse an ID.
+1. Copy [the template](template.md) to `adr_<next number>_<short_name>.md`. The next record is 6. Never reuse an ID.
 2. Add a row above with status **Proposed**. Link the record from the change that implements it.
 3. On agreement, record the date and mark it **Accepted** here and in the file. Keep rejected proposals with their rationale.
 4. When an accepted decision changes, write a new record. Mark the old one **Superseded** and link both directions. Preserve its original reasoning.

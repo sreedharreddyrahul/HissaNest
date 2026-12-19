@@ -10,7 +10,7 @@ import {
   lastDay,
   type Expense,
 } from "../domain/ledger.ts";
-import { responses } from "../contracts/stay.ts";
+import { responses, merchantResult } from "../contracts/stay.ts";
 import { stayAction } from "./service.ts";
 import type { Query } from "./db.ts";
 const id = z.uuid(),
@@ -26,6 +26,7 @@ const next = { nextCursor: z.string().nullable() };
 const object = z.strictObject;
 const shares = z.record(id, money);
 const expense = object({
+  merchant: merchantResult.optional(),
   expenseId: id,
   title: z.string(),
   date,
@@ -155,6 +156,7 @@ const tools = [
       ...paging,
       kind: kind.optional(),
       payerMemberId: id.optional(),
+      merchantId: z.string().max(64).optional(),
     },
     { ...next, expenses: z.array(expense) },
   ),
@@ -356,6 +358,7 @@ export async function execute(
         expenses.filter(
           (e) =>
             (!a.kind || e.kind === a.kind) &&
+            (a.merchantId === undefined || e.merchant?.id === a.merchantId) &&
             (!a.payerMemberId || e.payer === a.payerMemberId),
         ),
       );

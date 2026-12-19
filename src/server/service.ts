@@ -363,6 +363,8 @@ export async function stayAction(
         | "join"
         | "create"
         | "save"
+        | "listMerchants"
+        | "setExpenseMerchant"
         | "expense"
         | "settle"
         | "finalize"
@@ -370,6 +372,13 @@ export async function stayAction(
     }
   >,
 ) {
+  if (b.action === "listMerchants")
+    return {
+      version: 1,
+      merchants: await q(
+        'SELECT id,name,aliases,"iconKey","suggestedKind" FROM "Merchant" WHERE active ORDER BY "sortOrder",id',
+      ),
+    };
   if (b.action === "list")
     return await q(
       'SELECT s.id,s.name,s.locality,m."isAdmin",m.id AS me FROM "Stay" s JOIN "StayMember" m ON m."stayId"=s.id WHERE m."accountId"=$1 ORDER BY s.name',

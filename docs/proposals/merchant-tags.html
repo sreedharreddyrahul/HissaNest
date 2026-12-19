@@ -1,0 +1,1946 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="../../public/icon.svg" />
+    <title>HissaNest · Expenses</title>
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url("../../public/inter-latin-wght-normal-6JQDYOT4.woff2");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f7fb;
+        color: #201c36;
+        font:
+          14px/1.45 Inter,
+          system-ui,
+          sans-serif;
+        --accent: #623ce4;
+        --muted: #716e83;
+        --edge: #e5e4ed;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--edge);
+      }
+      main,
+      nav {
+        width: min(1050px, 92%);
+        margin: auto;
+      }
+      nav,
+      .line,
+      .row,
+      .brand,
+      .pill,
+      button,
+      #chosen,
+      .splitline {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      nav,
+      .line,
+      .row,
+      .splitline {
+        justify-content: space-between;
+      }
+      nav {
+        height: 70px;
+      }
+      .brand {
+        font-weight: 800;
+        font-size: 21px;
+        letter-spacing: -1px;
+        gap: 7px;
+      }
+      .brand img {
+        width: 34px;
+      }
+      .pill {
+        padding: 6px 12px;
+        color: #6141be;
+        background: #f3efff;
+        border-radius: 40px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 30px;
+        letter-spacing: -1.35px;
+      }
+      h2 {
+        font-size: 19px;
+        letter-spacing: -0.6px;
+      }
+      .top {
+        margin: 30px 0 20px;
+      }
+      .top span {
+        font-weight: 550;
+        color: #575169;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 1fr 1.12fr;
+        gap: 22px;
+        align-items: start;
+      }
+      section,
+      dialog {
+        border: 1px solid var(--edge);
+        border-radius: 22px;
+        padding: 26px;
+        background: white;
+        box-shadow: 0 5px 16px #302a5705;
+        min-width: 0;
+      }
+      small,
+      footer,
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 450;
+      }
+      label,
+      .label {
+        display: block;
+        font-size: 13px;
+        font-weight: 620;
+        margin: 18px 0 7px;
+      }
+      input,
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid #dcdbe7;
+        border-radius: 11px;
+        background: white;
+        min-height: 44px;
+        padding: 10px 12px;
+        min-width: 0;
+      }
+      button {
+        font-weight: 570;
+        cursor: pointer;
+        justify-content: center;
+        overflow-wrap: anywhere;
+      }
+      button:hover,
+      .pick:hover {
+        background: #f6f4ff;
+        border-color: #c5b5fc;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      input,
+      select,
+      .full {
+        width: 100%;
+      }
+      :focus-visible {
+        outline: 3px solid #af98ff;
+        outline-offset: 1px;
+      }
+      #chosen button:first-child {
+        flex: 1;
+        justify-content: flex-start;
+        text-align: left;
+        color: #646074;
+      }
+      #chosen img {
+        width: 28px;
+        height: 28px;
+      }
+      .options {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 7px;
+        margin-top: 10px;
+      }
+      .options:empty {
+        display: none;
+      }
+      .options button {
+        font-size: 11.5px;
+        flex-direction: column;
+        padding: 10px 2px 8px;
+        gap: 6px;
+        border-color: #ebe9f3;
+      }
+      .logo {
+        width: 42px;
+        height: 42px;
+        border-radius: 25%;
+        flex: none;
+        object-fit: cover;
+        box-shadow: 0 0 0 1px #2820380c;
+      }
+      .options .logo {
+        width: 34px;
+        height: 34px;
+      }
+      .fallback {
+        display: grid;
+        place-items: center;
+        background: #f2effb;
+        color: #745ba8;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .amount {
+        position: relative;
+      }
+      .amount span {
+        position: absolute;
+        top: 11px;
+        left: 13px;
+        font-weight: 600;
+        color: #716e83;
+      }
+      #amount {
+        padding-left: 30px;
+        font-weight: 650;
+      }
+      .splitline {
+        margin-top: 21px;
+        border-top: 1px solid var(--edge);
+        padding-top: 18px;
+        font-size: 13px;
+      }
+      #people {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+      }
+      #people button {
+        padding: 8px 2px;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      #people button[aria-pressed="true"] {
+        background: #f6f3ff;
+        border-color: #cfbffd;
+        color: #5633bf;
+      }
+      #people button[aria-pressed="true"] small {
+        color: #6046a7;
+      }
+      .primary,
+      .primary:hover {
+        background: var(--accent);
+        color: white;
+        margin-top: 20px;
+        min-height: 48px;
+        border: 0;
+      }
+      .primary:hover {
+        background: #4e29ce;
+      }
+      .subtle {
+        color: var(--accent);
+        border: none;
+        padding: 6px;
+      }
+      #notice:not(:empty) {
+        margin-top: 10px;
+        color: #176646;
+      }
+      #filter {
+        font-size: 13px;
+        max-width: 55%;
+        min-height: 38px;
+        padding: 7px 10px;
+      }
+      #total {
+        margin: 19px 0 10px;
+        padding: 20px;
+        border-radius: 16px;
+        background: linear-gradient(118deg, #342660, #603bc8);
+        color: white;
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+      }
+      #total:after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        right: -38px;
+        bottom: -116px;
+        width: 210px;
+        height: 210px;
+        border-radius: 50%;
+        border: 22px solid #ffffff12;
+        box-shadow:
+          0 0 0 24px #ffffff0d,
+          0 0 0 48px #ffffff0a;
+      }
+      #total strong {
+        display: block;
+        font-size: 32px;
+        letter-spacing: -1.3px;
+        margin-top: 3px;
+      }
+      #total small {
+        color: #e4defc;
+        font-size: 13px;
+      }
+      #total button {
+        background: #ffffff24;
+        color: white;
+        padding: 8px;
+      }
+      .row {
+        padding: 16px 0;
+        gap: 13px;
+      }
+      .row span,
+      .pick span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: left;
+        font-weight: 600;
+      }
+      .row small,
+      .pick small {
+        display: block;
+        margin-top: 3px;
+      }
+      .row b {
+        font-size: 15px;
+        letter-spacing: -0.35px;
+      }
+      .row button {
+        padding: 0;
+        min-height: 0;
+        border: none;
+      }
+      details + details {
+        border-top: 1px solid #eeedf4;
+      }
+      summary {
+        cursor: pointer;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border: solid #868197;
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(45deg);
+        margin-right: 3px;
+      }
+      details[open] summary:after {
+        transform: rotate(225deg);
+      }
+      .breakdown {
+        background: #f7f7fb;
+        border-radius: 12px;
+        padding: 12px;
+        margin: 0 0 14px;
+        font-size: 13px;
+      }
+      .breakdown .line {
+        margin-top: 6px;
+      }
+      dialog {
+        width: min(445px, 94%);
+        max-height: 90dvh;
+        color: inherit;
+        padding: 21px;
+      }
+      dialog::backdrop {
+        background: #18112c66;
+        backdrop-filter: blur(3px);
+      }
+      #search {
+        margin: 12px 0;
+      }
+      #choices {
+        max-height: 52dvh;
+        overflow: auto;
+      }
+      .pick {
+        width: 100%;
+        justify-content: flex-start;
+        border: 1px solid transparent;
+        padding: 9px;
+      }
+      .pick .logo {
+        width: 38px;
+        height: 38px;
+      }
+      footer {
+        margin: 18px 0 32px;
+      }
+      svg {
+        flex: none;
+      }
+      @media (max-width: 850px) {
+        article {
+          grid-template-columns: 1fr;
+        }
+        main,
+        nav {
+          max-width: 550px;
+        }
+        section {
+          padding: 19px;
+        }
+        nav {
+          height: 60px;
+        }
+        .top {
+          margin: 20px 0 14px;
+        }
+        h1 {
+          font-size: 25px;
+        }
+        .top span {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 560px) {
+        dialog {
+          margin: auto auto 0;
+          width: 100%;
+          max-width: 100%;
+          border-radius: 22px 22px 0 0;
+          padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+        }
+        input,
+        select {
+          font-size: 16px;
+        }
+        .row {
+          gap: 9px;
+        }
+        .row .logo {
+          width: 36px;
+          height: 36px;
+        }
+        .row b {
+          font-size: 14px;
+        }
+        .options button {
+          font-size: 10.5px;
+        }
+        h2 {
+          font-size: 17px;
+        }
+        .options {
+          gap: 5px;
+        }
+        .brand {
+          font-size: 19px;
+        }
+        #people small {
+          font-size: 11px;
+        }
+        .line {
+          flex-wrap: wrap;
+        }
+      }
+      body {
+        background: #f6f7fb;
+        --accent: #6346e6;
+        --muted: #74758b;
+        color: #1d2036;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      nav {
+        width: min(1120px, 91%);
+        max-width: none;
+      }
+      nav {
+        height: 72px;
+      }
+      .brand {
+        letter-spacing: -0.9px;
+        font-size: 20px;
+      }
+      .stay,
+      .avatars,
+      .toolbar,
+      .find,
+      .tabs,
+      #pills,
+      .chart,
+      .metrics,
+      #applied,
+      .category {
+        display: flex;
+        align-items: center;
+      }
+      .stay {
+        font-size: 14px;
+        font-weight: 600;
+        gap: 18px;
+      }
+      .avatars i {
+        font-style: normal;
+        background: #e2dcff;
+        color: #583cbe;
+        border: 2px solid white;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        margin-left: -6px;
+      }
+      .avatars i:nth-child(2) {
+        color: #995025;
+        background: #ffe1c6;
+      }
+      .avatars i:last-child {
+        color: #107459;
+        background: #c5f1e4;
+      }
+      .top {
+        margin: 35px 0 25px;
+      }
+      .top .eyebrow {
+        font-size: 11px;
+        color: #716599;
+        font-weight: 700;
+        letter-spacing: 1.6px;
+      }
+      h1 {
+        font-size: 34px;
+        letter-spacing: -1.6px;
+        line-height: 1.25;
+        margin-top: 4px;
+      }
+      .top .primary {
+        margin: 0;
+        min-height: 45px;
+        padding: 10px 18px;
+        box-shadow: 0 4px 10px #6245df1f;
+      }
+      article {
+        grid-template-columns: minmax(0, 1.72fr) minmax(360px, 1fr);
+        gap: 24px;
+      }
+      section,
+      dialog,
+      #hero {
+        border-radius: 20px;
+      }
+      .feed {
+        padding: 23px 25px 16px;
+      }
+      .toolbar {
+        gap: 12px;
+      }
+      .find {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        background: #f6f7fb;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        padding-left: 13px;
+        color: #737990;
+        gap: 0;
+      }
+      .find:focus-within {
+        border-color: #826adf;
+      }
+      .find input {
+        font-weight: 450;
+        background: none;
+        color: #232038;
+        outline: none;
+        border: 0;
+        font-size: 14px;
+      }
+      #filter {
+        min-height: 46px;
+        gap: 8px;
+        padding: 9px 14px;
+        font-weight: 550;
+      }
+      #filter.active,
+      .category.active {
+        color: var(--accent);
+        background: #f1eeff;
+      }
+      .tabs {
+        justify-content: space-between;
+        margin: 11px 0 3px;
+        border-bottom: 1px solid var(--edge);
+      }
+      #pills {
+        gap: 22px;
+      }
+      #pills button {
+        padding: 0;
+        min-height: 47px;
+        font-size: 13px;
+        border: none;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        color: #76758b;
+        background: none;
+      }
+      #pills button[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      #applied {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 5px;
+      }
+      #applied:not(:empty) {
+        margin-top: 14px;
+      }
+      #applied button {
+        padding: 6px 10px;
+        min-height: 32px;
+        background: #f2efff;
+        color: #5e43c9;
+        border-radius: 20px;
+        border: none;
+        font-size: 12px;
+      }
+      .day {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #797c91;
+        font-size: 12px;
+        font-weight: 550;
+        padding: 21px 0 5px;
+        letter-spacing: 0.1px;
+      }
+      .day b {
+        font-weight: 600;
+      }
+      .row {
+        min-height: 78px;
+        padding: 14px 0;
+        gap: 14px;
+      }
+      .row span {
+        font-size: 15px;
+        letter-spacing: -0.25px;
+      }
+      .row .meta {
+        font-size: 12px;
+        letter-spacing: 0;
+      }
+      .row .amounts {
+        text-align: right;
+        flex: 0 0 auto;
+        font-weight: 650;
+        font-size: 15px;
+      }
+      .row .amounts small {
+        font-weight: 500;
+        letter-spacing: 0;
+      }
+      .row .logo {
+        width: 43px;
+        height: 43px;
+        border-radius: 14px;
+      }
+      .row:hover span {
+        color: #6346e6;
+      }
+      .row:after {
+        margin-left: 2px;
+      }
+      .row small {
+        color: #777c90;
+      }
+      .row small.credit,
+      .credit {
+        color: #00886b;
+      }
+      .debit {
+        color: #b75132;
+      }
+      #hero {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        color: white;
+        background: linear-gradient(110deg, #302865, #5d4caf);
+      }
+      .sky {
+        width: 100%;
+        position: absolute;
+        left: 0;
+        bottom: 77px;
+        z-index: -1;
+      }
+      .copy {
+        padding: 25px 26px;
+        height: 172px;
+      }
+      .copy strong {
+        display: block;
+        font-size: 36px;
+        letter-spacing: -1.6px;
+        margin: 3px 0 9px;
+      }
+      #netLabel {
+        color: #e2dffc;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      #balance {
+        background: transparent;
+        border: none;
+        border-radius: 6px;
+        color: white;
+        font-size: 12px;
+        min-height: 32px;
+        gap: 4px;
+        padding: 0;
+      }
+      #balance:hover {
+        text-decoration: underline;
+      }
+      .metrics {
+        height: 78px;
+        background: #1d1a3b;
+        padding: 0 26px;
+        color: #bdbbd7;
+        font-size: 12px;
+      }
+      .metrics div {
+        flex: 1;
+      }
+      .metrics div + div {
+        border-left: 1px solid #ffffff29;
+        padding-left: 23px;
+      }
+      .metrics b {
+        display: block;
+        color: white;
+        font-size: 18px;
+        letter-spacing: -0.5px;
+        margin-top: 3px;
+      }
+      aside {
+        display: grid;
+        gap: 20px;
+        min-width: 0;
+      }
+      #spend {
+        padding: 22px;
+      }
+      #spend h2 {
+        font-size: 17px;
+      }
+      .chart {
+        flex-direction: column;
+      }
+      #ring {
+        display: grid;
+        place-items: center;
+        width: 156px;
+        height: 156px;
+        border-radius: 50%;
+        margin: 26px auto 19px;
+      }
+      #ring > div {
+        display: grid;
+        text-align: center;
+        align-content: center;
+        border-radius: 50%;
+        width: 131px;
+        height: 131px;
+        background: white;
+      }
+      #sum {
+        font-size: 21px;
+        letter-spacing: -0.9px;
+      }
+      #legend {
+        width: 100%;
+      }
+      .category {
+        width: 100%;
+        border: 0;
+        padding: 8px 6px;
+        font-size: 13px;
+        gap: 10px;
+        min-height: 41px;
+        font-weight: 500;
+      }
+      .category i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+      }
+      .category b {
+        margin-left: auto;
+        font-weight: 620;
+      }
+      .category small {
+        width: 34px;
+        text-align: right;
+      }
+      #nets .line {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--edge);
+      }
+      #nets p {
+        margin-top: 16px;
+      }
+      #editor {
+        width: min(475px, 95%);
+        padding: 24px;
+      }
+      dialog::backdrop {
+        background: #11102c66;
+        backdrop-filter: blur(5px);
+      }
+      #notice {
+        display: none;
+      }
+      #notice:not(:empty) {
+        display: block;
+        background: #24223f;
+        color: white;
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 14px 21px;
+        border-radius: 14px;
+        width: max-content;
+        max-width: 91vw;
+        box-shadow: 0 6px 26px #29265922;
+      }
+      .empty {
+        text-align: center;
+        padding: 55px 10px;
+        color: #77768a;
+      }
+      @media (max-width: 960px) {
+        main,
+        nav {
+          width: min(93%, 690px);
+        }
+        article {
+          grid-template-columns: 100%;
+        }
+        aside {
+          grid-row: 1;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+        }
+        .chart {
+          display: block;
+        }
+        #ring {
+          display: none;
+        }
+        #spend {
+          padding: 17px 14px;
+        }
+        #legend {
+          margin-top: 10px;
+        }
+        #spend .line small {
+          display: none;
+        }
+        .sky {
+          bottom: 74px;
+        }
+        .top {
+          margin: 24px 0 20px;
+        }
+      }
+      @media (max-width: 670px) {
+        header {
+          background: transparent;
+          border: none;
+        }
+        nav {
+          height: 55px;
+        }
+        .brand {
+          font-size: 17px;
+        }
+        .brand img {
+          width: 27px;
+        }
+        .stay {
+          gap: 10px;
+          font-size: 12px;
+        }
+        .avatars i {
+          width: 27px;
+          height: 27px;
+          font-size: 10px;
+        }
+        .top {
+          margin: 12px 0 16px;
+        }
+        .top .eyebrow {
+          font-size: 10px;
+        }
+        h1 {
+          font-size: clamp(19px, 5.6vw, 26px);
+          letter-spacing: -1px;
+        }
+        .top .primary {
+          min-height: 42px;
+          padding: 8px 11px;
+          font-size: 12px;
+          gap: 3px;
+        }
+        article {
+          gap: 14px;
+        }
+        aside {
+          display: block;
+        }
+        #spend {
+          display: none;
+        }
+        .copy {
+          height: 133px;
+          padding: 16px 20px;
+        }
+        .copy strong {
+          font-size: 30px;
+          margin: 1px 0;
+        }
+        #netLabel {
+          font-size: 12px;
+        }
+        .metrics {
+          height: 62px;
+          padding: 0 20px;
+        }
+        .metrics b {
+          font-size: 16px;
+        }
+        .sky {
+          bottom: 60px;
+          width: min(100%, 356px);
+          left: auto;
+          right: 0;
+        }
+        .feed {
+          padding: 14px;
+        }
+        .toolbar {
+          gap: 7px;
+        }
+        #filter span {
+          display: none;
+        }
+        #filter {
+          padding: 9px 12px;
+        }
+        .find input {
+          font-size: 13px;
+          padding-left: 7px;
+        }
+        #pills {
+          gap: 17px;
+        }
+        #pills button {
+          font-size: 12px;
+        }
+        .tabs {
+          margin-top: 4px;
+        }
+        #count {
+          display: none;
+        }
+        .row {
+          gap: 9px;
+          min-height: 70px;
+        }
+        .row .logo {
+          width: 36px;
+          height: 36px;
+          border-radius: 11px;
+        }
+        .row span,
+        .row .amounts {
+          font-size: 13px;
+        }
+        .row .meta,
+        .row .amounts small {
+          font-size: 11px;
+        }
+        .row:after {
+          display: none;
+        }
+        .day {
+          font-size: 11px;
+          padding-top: 15px;
+        }
+        #editor {
+          padding: 16px;
+          width: 100%;
+        }
+        .top {
+          flex-wrap: nowrap;
+        }
+      }
+
+      .copy {
+        background: linear-gradient(90deg, #292352a6, transparent 64%);
+      }
+      #groupToggle {
+        display: none;
+      }
+      @media (max-width: 960px) {
+        #hero {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .sky {
+          width: min(100%, 345px);
+          right: 0;
+          left: auto;
+        }
+        #spend .line small {
+          display: block;
+        }
+      }
+      @media (max-width: 670px) {
+        .sky {
+          width: min(100%, 306px);
+          bottom: 60px;
+        }
+        #spend {
+          display: block;
+          padding: 0;
+          overflow: hidden;
+          margin-top: 10px;
+          border-radius: 14px;
+        }
+        #spend .line {
+          display: none;
+        }
+        #groupToggle {
+          display: flex;
+          width: 100%;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 12px 17px;
+          border: 0;
+          font-size: 13px;
+        }
+        #groupToggle span {
+          margin-left: auto;
+        }
+        #groupToggle:after {
+          content: "";
+          width: 6px;
+          height: 6px;
+          border: solid currentColor;
+          border-width: 0 1.5px 1.5px 0;
+          transform: rotate(45deg);
+          margin-top: -3px;
+        }
+        #groupToggle[aria-expanded="true"]:after {
+          transform: rotate(225deg);
+          margin-top: 3px;
+        }
+        #groupToggle[aria-expanded="false"] ~ .chart {
+          display: none;
+        }
+        #legend {
+          padding: 0 11px 9px;
+          margin: 0;
+        }
+        #query::placeholder {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <img src="../../public/icon.svg" alt="" />HissaNest
+        </div>
+        <div class="stay">
+          Maple House
+          <div class="avatars"><i>Y</i><i>A</i><i>R</i></div>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <div class="top line">
+        <div>
+          <span class="eyebrow">DECEMBER 2026</span>
+          <h1>Shared expenses</h1>
+        </div>
+        <button class="primary" id="add">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="lucide lucide-plus"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14"></path>
+            <path d="M12 5v14"></path>
+          </svg>
+          Add expense
+        </button>
+      </div>
+      <article>
+        <section class="feed">
+          <div class="toolbar">
+            <label class="find"
+              ><svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="lucide lucide-search"
+                aria-hidden="true"
+              >
+                <path d="m21 21-4.34-4.34"></path>
+                <circle cx="11" cy="11" r="8"></circle></svg
+              ><input
+                type="search"
+                id="query"
+                placeholder="Search expenses or merchants"
+                aria-label="Search expenses" /></label
+            ><button id="filter" aria-label="Filter by merchant">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="lucide lucide-sliders-horizontal"
+                aria-hidden="true"
+              >
+                <path d="M10 5H3"></path>
+                <path d="M12 19H3"></path>
+                <path d="M14 3v4"></path>
+                <path d="M16 17v4"></path>
+                <path d="M21 12h-9"></path>
+                <path d="M21 19h-5"></path>
+                <path d="M21 5h-7"></path>
+                <path d="M8 10v4"></path>
+                <path d="M8 12H3"></path>
+              </svg>
+              <span>Merchant</span>
+            </button>
+          </div>
+          <div class="tabs">
+            <div id="pills">
+              <button data-view="All expenses" aria-pressed="true">
+                All expenses</button
+              ><button data-view="Paid by me">Paid by me</button
+              ><button data-view="My share">My share</button>
+            </div>
+            <small id="count"></small>
+          </div>
+          <div id="applied"></div>
+          <div id="rows"></div>
+        </section>
+        <aside>
+          <div id="hero">
+            <svg class="sky" viewBox="0 0 400 185" aria-hidden="true">
+              <defs>
+                <linearGradient id="hill" x2=".1" y2="1">
+                  <stop stop-color="#9e8bec" />
+                  <stop offset="1" stop-color="#5248a1" />
+                </linearGradient>
+                <g id="pine">
+                  <path d="M0 0l-6 16h3l-6 14h7v5h4v-5h7L3 16h3Z" />
+                </g>
+              </defs>
+              <circle cx="328" cy="44" r="32" fill="#eee3ff" opacity=".07" />
+              <circle cx="328" cy="44" r="23" fill="#eee3ff" opacity=".12" />
+              <circle cx="328" cy="44" r="15" fill="#fff5cd" />
+              <g fill="#ede3ff">
+                <path
+                  d="M272 43l1 4 4 1-4 1-1 4-1-4-4-1 4-1zm99-22 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"
+                />
+                <circle cx="293" cy="21" r="1.3" />
+                <circle cx="241" cy="69" r="1" />
+                <circle cx="357" cy="79" r="1.4" />
+                <circle cx="208" cy="91" r="1.3" />
+              </g>
+              <path
+                d="M0 147Q65 110 134 131T285 109Q340 79 400 85V185H0"
+                fill="#7666c4"
+              />
+              <path
+                d="M0 130Q96 152 176 123T340 117L410 97V185H0"
+                fill="url(#hill)"
+              />
+              <g fill="#4a3d95">
+                <use href="#pine" x="213" y="105" />
+                <use href="#pine" x="229" y="97" />
+                <use href="#pine" x="369" y="79" />
+                <use href="#pine" x="382" y="90" />
+              </g>
+              <path d="M0 154Q100 132 184 140T408 112V185H0" fill="#393477" />
+              <path d="M247 141v-35l27-27 26 27v35" fill="#ccc0ff" />
+              <path d="M300 106h43v35h-43" fill="#7861c2" />
+              <path d="M274 79h43l29 29h-47" fill="#322663" />
+              <path
+                d="M241 112l33-33 29 29"
+                stroke="#271d53"
+                fill="none"
+                stroke-width="6"
+              />
+              <path d="M313 86V72h9v23" fill="#322663" />
+              <g fill="#ffda96" stroke="#49337a" stroke-width="3">
+                <rect x="266" y="114" width="14" height="28" />
+                <rect x="309" y="114" width="10" height="13" />
+                <rect x="326" y="114" width="10" height="13" />
+                <circle cx="273" cy="100" r="5" />
+              </g>
+              <g fill="#2c275e">
+                <use href="#pine" x="347" y="106" />
+                <use href="#pine" x="360" y="100" />
+                <use href="#pine" x="175" y="120" />
+              </g>
+              <path
+                d="M0 148Q48 130 130 155T282 146T400 124V185H0"
+                fill="#252148"
+              />
+              <path d="M0 166Q100 149 193 169T402 146V190H0" fill="#1d1a3b" />
+            </svg>
+            <div class="copy">
+              <div id="netLabel"></div>
+              <strong id="net"></strong
+              ><button id="balance">
+                View balances
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="lucide lucide-arrow-up-right"
+                  aria-hidden="true"
+                >
+                  <path d="M7 7h10v10"></path>
+                  <path d="M7 17 17 7"></path>
+                </svg>
+              </button>
+            </div>
+            <div class="metrics">
+              <div>You paid<b id="paid"></b></div>
+              <div>Your share<b id="share"></b></div>
+            </div>
+          </div>
+          <section id="spend">
+            <button
+              id="groupToggle"
+              aria-expanded="false"
+              aria-controls="legend"
+            >
+              Group spending<span id="compactSum"></span>
+            </button>
+            <div class="line">
+              <h2>Group spending</h2>
+              <small>Dec 2026</small>
+            </div>
+            <div class="chart">
+              <div id="ring">
+                <div><small>Total spent</small><b id="sum"></b></div>
+              </div>
+              <div id="legend"></div>
+            </div>
+          </section>
+        </aside>
+      </article>
+      <footer>Interactive preview · Sample data resets on refresh</footer>
+    </main>
+    <dialog id="balances" aria-labelledby="bh">
+      <div class="line">
+        <h2 id="bh">December balances</h2>
+        <button
+          class="subtle"
+          onclick="this.closest('dialog').close()"
+          aria-label="Close balances"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="lucide lucide-x"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="nets"></div>
+    </dialog>
+    <dialog id="editor" aria-labelledby="eh">
+      <div class="line">
+        <h2 id="eh">Add expense</h2>
+        <button
+          class="subtle"
+          onclick="this.closest('dialog').close()"
+          aria-label="Close expense form"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="lucide lucide-x"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <form id="entry">
+        <label for="title">Description</label
+        ><input
+          id="title"
+          required
+          maxlength="80"
+          placeholder="What did you buy?"
+        />
+        <div class="label">Merchant <small> · Optional</small></div>
+        <div id="chosen"></div>
+        <div class="options" id="quick"></div>
+        <div class="cols">
+          <div>
+            <label for="amount">Amount</label>
+            <div class="amount">
+              <span>₹</span
+              ><input
+                type="number"
+                min=".01"
+                max="1000000"
+                required
+                step=".01"
+                placeholder="0.00"
+                id="amount"
+              />
+            </div>
+          </div>
+          <div>
+            <label for="category">Category</label
+            ><select id="category">
+              <option>Groceries</option>
+              <option>Food</option>
+              <option>Travel</option>
+              <option>Other</option>
+            </select>
+          </div>
+        </div>
+        <label for="date">Expense date</label
+        ><input
+          type="date"
+          id="date"
+          value="2026-12-19"
+          min="2026-12-01"
+          max="2026-12-19"
+          required
+        />
+        <div class="splitline">
+          <b>Split equally</b><small>Paid by you</small>
+        </div>
+        <div id="people"></div>
+        <button class="primary full" id="save">Save expense</button>
+      </form>
+    </dialog>
+    <div id="notice" role="status"></div>
+    <dialog id="picker" aria-labelledby="heading">
+      <div class="line">
+        <h2 id="heading">Choose a merchant</h2>
+        <button class="subtle" id="close">Cancel</button>
+      </div>
+      <input
+        type="search"
+        id="search"
+        maxlength="60"
+        placeholder="Search merchants"
+        aria-label="Search merchants"
+      />
+      <div id="choices"></div>
+    </dialog>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const merchants = new Map([
+        ["Zomato", ["zomato", "Food"]],
+        ["Swiggy", ["swiggy", "Food"]],
+        ["Swiggy Instamart", ["instamart", "Groceries"]],
+        ["Blinkit", ["blinkit", "Groceries"]],
+        ["Zepto", ["zepto", "Groceries"]],
+        ["BigBasket", ["bigbasket", "Groceries"]],
+        ["Flipkart Minutes", ["flipkart", "Groceries"]],
+        ["Amazon", ["amazon", "Shopping"]],
+        ["DMart", ["dmart", "Groceries"]],
+        ["Uber", ["uber", "Travel"]],
+        ["Ola", ["ola", "Travel"]],
+      ]);
+      const people = ["You", "Asha", "Ravi"];
+      const rows = [
+        ["Fruit and milk", "Blinkit", 43200, "Groceries", people, 19, "You"],
+        ["Dinner at home", "Zomato", 126000, "Food", people, 19, "Asha"],
+        [
+          "Kitchen supplies",
+          "Swiggy Instamart",
+          58600,
+          "Groceries",
+          ["You", "Ravi"],
+          18,
+          "You",
+        ],
+        ["Office lunch", "Swiggy", 78000, "Food", people, 18, "You"],
+        [
+          "Cab to the station",
+          "Uber",
+          54000,
+          "Travel",
+          ["Asha", "Ravi"],
+          18,
+          "Ravi",
+        ],
+        ["Weekly groceries", "Zepto", 108000, "Groceries", people, 16, "Asha"],
+        ["Coffee and snacks", "Zomato", 64800, "Food", people, 16, "You"],
+        ["Cleaning supplies", "Amazon", 45000, "Other", people, 14, "Ravi"],
+        ["Dinner", "Swiggy", 93000, "Food", people, 13, "You"],
+        ["Corner shop", "", 12000, "Other", people, 12, "You"],
+      ];
+      const money = (n) =>
+        (n / 100).toLocaleString("en-IN", {
+          style: "currency",
+          currency: "INR",
+          minimumFractionDigits: n % 100 ? 2 : 0,
+        });
+      let chosen = "",
+        filter = null,
+        filtering = false;
+      function el(tag, text, cls) {
+        const x = document.createElement(tag);
+        x.textContent = text || "";
+        if (cls) x.className = cls;
+        return x;
+      }
+      function button(text, fn, cls) {
+        const x = el("button", text, cls);
+        x.type = "button";
+        x.onclick = fn;
+        return x;
+      }
+      function glyph(path) {
+        const svg = document.createElementNS(
+          "http://www.w3.org/2000/svg",
+          "svg",
+        );
+        svg.setAttribute("width", "18");
+        svg.setAttribute("height", "18");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const line = document.createElementNS(svg.namespaceURI, "path");
+        for (const [key, value] of Object.entries({
+          d: path,
+          stroke: "currentColor",
+          fill: "none",
+          "stroke-width": "1.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        }))
+          line.setAttribute(key, value);
+        svg.append(line);
+        return svg;
+      }
+      function icon(name) {
+        const fallback = el("div", "", "logo fallback");
+        fallback.append(
+          glyph(
+            "M4 11v10h16V11M2 10l3-7h14l3 7M2 10q3 5 7 0 3 5 6 0 4 5 7 0M9 21v-6h6v6",
+          ),
+        );
+        if (!merchants.has(name)) return fallback;
+        const img = el("img", "", "logo");
+        img.alt = "";
+        img.onerror = () => img.replaceWith(fallback);
+        img.src = "merchants/" + merchants.get(name)[0] + ".jpg";
+        return img;
+      }
+
+      const selected = new Set(people);
+      function shares(amount, names) {
+        return names.map((name, i) => [
+          name,
+          Math.floor(amount / names.length) +
+            (i < amount % names.length ? 1 : 0),
+        ]);
+      }
+      function split() {
+        const amount = Math.round(Number($("amount").value) * 100);
+        const parts = new Map(
+          shares(
+            amount,
+            people.filter((x) => selected.has(x)),
+          ),
+        );
+        $("save").disabled = !selected.size || amount < selected.size;
+        $("people").replaceChildren(
+          ...people.map((name) => {
+            const b = button((selected.has(name) ? "✓ " : "") + name, () => {
+              if (selected.has(name)) selected.delete(name);
+              else selected.add(name);
+              split();
+              $("people").children[people.indexOf(name)].focus();
+            });
+            b.setAttribute("aria-pressed", String(selected.has(name)));
+            b.append(
+              el(
+                "small",
+                parts.has(name) ? money(parts.get(name)) : "Excluded",
+              ),
+            );
+            return b;
+          }),
+        );
+      }
+      $("amount").oninput = split;
+      split();
+      function pick(name) {
+        if (filtering) filter = name;
+        else chosen = name;
+        $("picker").close();
+        render();
+        $(filtering ? "filter" : "chosen")
+          .querySelector("button")
+          ?.focus();
+      }
+      function show(mode) {
+        filtering = mode;
+        $("search").value = "";
+        $("heading").textContent = mode
+          ? "Filter by merchant"
+          : "Choose a merchant";
+        options();
+        $("picker").showModal();
+        $("search").focus();
+      }
+      function options() {
+        const q = $("search").value.trim().toLowerCase(),
+          list = $("choices");
+        list.replaceChildren();
+        const used = [...new Set(rows.map((r) => r[1]).filter(Boolean))];
+        const names = filtering
+          ? [null, ...used, ""]
+          : [...new Set([...used, ...merchants.keys()])];
+        for (const name of names) {
+          const label = name === null ? "All merchants" : name || "Untagged";
+          if (
+            !(label + (name === "Swiggy Instamart" ? " swiggy mart" : ""))
+              .toLowerCase()
+              .includes(q)
+          )
+            continue;
+          const b = button("", () => pick(name), "pick"),
+            span = el("span", label);
+          if (name) b.append(icon(name));
+          if (!filtering)
+            span.append(
+              el("small", merchants.get(name)?.[1] || "Custom merchant"),
+            );
+          b.append(span);
+          if (filtering)
+            b.append(
+              el(
+                "b",
+                money(
+                  rows
+                    .filter((r) => name === null || r[1] === name)
+                    .reduce((s, r) => s + r[2], 0),
+                ),
+              ),
+            );
+          list.append(b);
+        }
+        if (!filtering && q && !names.some((n) => n.toLowerCase() === q)) {
+          const value = $("search").value.trim();
+          list.append(
+            button("Use “" + value + "”", () => pick(value), "subtle full"),
+          );
+        }
+        if (!list.children.length)
+          list.append(el("p", "No matching merchants this month."));
+      }
+      function renderForm() {
+        const field = $("chosen"),
+          quick = $("quick");
+        quick.replaceChildren();
+        const change = button(chosen || "Search or add a merchant", () =>
+          show(false),
+        );
+        field.replaceChildren(change);
+        if (!chosen)
+          change.prepend(
+            glyph("M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"),
+          );
+        if (chosen) {
+          change.prepend(icon(chosen));
+          field.append(
+            button(
+              "Clear",
+              () => {
+                chosen = "";
+                render();
+              },
+              "subtle",
+            ),
+          );
+        } else
+          for (const name of [
+            ...new Set(rows.map((r) => r[1]).filter(Boolean)),
+          ].slice(0, 4)) {
+            const b = button(
+              name === "Swiggy Instamart" ? "Instamart" : name,
+              () => {
+                chosen = name;
+                render();
+              },
+            );
+            b.prepend(icon(name));
+            quick.append(b);
+          }
+      }
+      $("search").oninput = options;
+      $("search").onkeydown = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          $("picker").close();
+          return;
+        }
+        if (e.key === "Enter") e.preventDefault();
+        if (
+          e.key === "Enter" &&
+          $("choices").querySelectorAll("button").length === 1
+        )
+          $("choices").querySelector("button").click();
+      };
+      $("filter").onclick = () => show(true);
+      $("close").onclick = () => $("picker").close();
+      const sum = (list) => list.reduce((total, r) => total + r[2], 0);
+      const shareOf = (r, p) => new Map(shares(r[2], r[4])).get(p) ?? 0;
+      const paidBy = (p) => sum(rows.filter((r) => r[6] === p));
+      const owes = (p) => rows.reduce((s, r) => s + shareOf(r, p), 0);
+      function summary() {
+        const net = paidBy("You") - owes("You");
+        $("net").textContent = money(Math.abs(net));
+        $("netLabel").textContent =
+          net > 0 ? "You’re owed" : net < 0 ? "You owe" : "You’re settled up";
+        $("paid").textContent = money(paidBy("You"));
+        $("share").textContent = money(owes("You"));
+        $("nets").replaceChildren();
+        for (const p of people) {
+          const n = paidBy(p) - owes(p),
+            line = el("div", p, "line");
+          line.append(
+            el(
+              "b",
+              n === 0
+                ? "Settled"
+                : (n > 0 ? "Gets back " : "Owes ") + money(Math.abs(n)),
+              n >= 0 ? "credit" : "debit",
+            ),
+          );
+          $("nets").append(line);
+        }
+        $("nets").append(
+          el(
+            "p",
+            "Based on all December expenses. Balances may change until the month is finalized.",
+            "hint",
+          ),
+        );
+        const total = sum(rows);
+        $("compactSum").textContent = money(total);
+        $("sum").textContent = money(total);
+        $("legend").replaceChildren();
+        let start = 0;
+        const stops = [];
+        for (const [kind, color] of [
+          ["Food", "#7454ef"],
+          ["Groceries", "#28b7a0"],
+          ["Travel", "#ffae59"],
+          ["Other", "#acb9d3"],
+        ]) {
+          const value = sum(rows.filter((r) => r[3] === kind));
+          const pct = (value / total) * 100;
+          stops.push(color + " " + start + "% " + (start + pct) + "%");
+          start += pct;
+          const b = button(
+            kind,
+            () => {
+              category = category === kind ? null : kind;
+              render();
+            },
+            "category" + (category === kind ? " active" : ""),
+          );
+          const dot = el("i");
+          dot.style.background = color;
+          b.prepend(dot);
+          b.setAttribute("aria-pressed", category === kind);
+          b.append(el("b", money(value)), el("small", Math.round(pct) + "%"));
+          $("legend").append(b);
+        }
+        $("ring").style.background = "conic-gradient(" + stops.join(",") + ")";
+      }
+      let view = "All expenses",
+        category = null,
+        noticeTimer;
+      function resetFilters() {
+        filter = null;
+        category = null;
+        view = "All expenses";
+        $("query").value = "";
+      }
+      function render() {
+        renderForm();
+        summary();
+        $("filter").classList.toggle("active", filter !== null);
+        for (const btn of $("pills").children)
+          btn.setAttribute("aria-pressed", btn.dataset.view === view);
+        const q = $("query").value.trim().toLowerCase().replace(/[₹,]/g, "");
+        const visible = rows.filter(
+          (r) =>
+            (filter === null || r[1] === filter) &&
+            (!category || r[3] === category) &&
+            (view === "All expenses" ||
+              (view === "Paid by me"
+                ? r[6] === "You"
+                : r[4].includes("You"))) &&
+            [r[0], r[1], r[2] / 100, r[3], r[6]]
+              .join(" ")
+              .toLowerCase()
+              .includes(q),
+        );
+        const subtotal = (list) =>
+          view === "My share"
+            ? list.reduce((s, r) => s + shareOf(r, "You"), 0)
+            : sum(list);
+        $("count").textContent =
+          visible.length +
+          " " +
+          (visible.length === 1 ? "expense" : "expenses");
+        $("applied").replaceChildren();
+        if (filter !== null)
+          $("applied").append(
+            button((filter || "Untagged") + " ×", () => {
+              filter = null;
+              render();
+            }),
+          );
+        if (category)
+          $("applied").append(
+            button(category + " ×", () => {
+              category = null;
+              render();
+            }),
+          );
+        if (q || filter !== null || category || view !== "All expenses")
+          $("applied").append(
+            el(
+              "b",
+              (view === "My share" ? "Your share · " : "Total · ") +
+                money(subtotal(visible)),
+            ),
+          );
+        const list = $("rows");
+        list.replaceChildren();
+        if (!visible.length) {
+          const empty = el("div", "No matching expenses", "empty");
+          empty.append(
+            button(
+              "Clear filters",
+              () => {
+                resetFilters();
+                render();
+              },
+              "subtle full",
+            ),
+          );
+          list.append(empty);
+        }
+        for (const day of new Set(visible.map((r) => r[5]))) {
+          const group = visible.filter((r) => r[5] === day);
+          const date = new Date(2026, 11, day).toLocaleDateString("en-IN", {
+            weekday: "long",
+            day: "numeric",
+            month: "short",
+          });
+          const h = el("div", date, "day");
+          h.append(el("b", money(subtotal(group))));
+          list.append(h);
+          for (const r of group) {
+            const [title, name, amount, kind, names, , payer] = r;
+            const d = el("details"),
+              row = el("summary", "", "row"),
+              description = el("span", name || title);
+            description.append(
+              el(
+                "small",
+                (name ? title : kind) + " · " + payer + " paid",
+                "meta",
+              ),
+            );
+            const mine = shareOf(r, "You"),
+              own = payer === "You",
+              shown = view === "My share";
+            const values = el("span", money(shown ? mine : amount), "amounts");
+            const caption = shown
+              ? "of " + money(amount)
+              : own && amount > mine
+                ? "You lent " + money(amount - mine)
+                : mine
+                  ? "Your share " + money(mine)
+                  : "Not included";
+            values.append(
+              el(
+                "small",
+                caption,
+                !shown && own && amount > mine ? "credit" : "",
+              ),
+            );
+            row.append(icon(name), description, values);
+            const parts = el("div", "", "breakdown");
+            parts.append(
+              el(
+                "small",
+                kind +
+                  " · " +
+                  payer +
+                  " paid " +
+                  money(amount) +
+                  " · Equal split",
+              ),
+            );
+            for (const [p, n] of shares(amount, names)) {
+              const item = el("div", p, "line");
+              item.append(el("b", money(n)));
+              parts.append(item);
+            }
+            d.append(row, parts);
+            list.append(d);
+          }
+        }
+      }
+      $("query").oninput = render;
+      for (const btn of $("pills").children)
+        btn.onclick = () => {
+          view = btn.dataset.view;
+          render();
+        };
+      $("groupToggle").onclick = () => {
+        const b = $("groupToggle");
+        b.setAttribute(
+          "aria-expanded",
+          String(b.getAttribute("aria-expanded") !== "true"),
+        );
+      };
+      $("balance").onclick = () => $("balances").showModal();
+      $("add").onclick = () => {
+        $("editor").showModal();
+        $("amount").focus();
+      };
+      $("entry").onsubmit = (e) => {
+        e.preventDefault();
+        if (!$("title").value.trim() || $("save").disabled) return;
+        rows.unshift([
+          $("title").value.trim(),
+          chosen,
+          Math.round(Number($("amount").value) * 100),
+          $("category").value,
+          people.filter((x) => selected.has(x)),
+          Number($("date").value.slice(-2)),
+          "You",
+        ]);
+        rows.sort((a, b) => b[5] - a[5]);
+        $("editor").close();
+        $("entry").reset();
+        chosen = "";
+        people.forEach((p) => selected.add(p));
+        split();
+        resetFilters();
+        render();
+        $("notice").textContent = "Expense added to December";
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => ($("notice").textContent = ""), 2500);
+      };
+      render();
+    </script>
+  </body>
+</html>

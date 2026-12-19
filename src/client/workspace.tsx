@@ -1,3 +1,11 @@
+import { Expenses } from "./expenses.tsx";
+import {
+  MerchantPicker,
+  MerchantIcon,
+  Sheet,
+  selection,
+  type Tag,
+} from "./merchants.tsx";
 import type { Resident, Stay } from "../contracts/stay.ts";
 import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
@@ -91,10 +99,16 @@ function Entry({
   month,
   busy,
   post,
+  ledger,
+  feedback,
   cancel,
-}: Pick<Props, "members" | "stay" | "month" | "busy" | "post"> & {
+}: Pick<
+  Props,
+  "members" | "stay" | "month" | "busy" | "post" | "ledger" | "feedback"
+> & {
   cancel: () => void;
 }) {
+  const [tag, chooseTag] = useState<Tag>(null);
   const [kind, category] = useState<Kind>("FOOD"),
     [value, set] = useState(""),
     [selected, pick] = useState<string[]>([stay.me]);
@@ -111,126 +125,137 @@ function Entry({
   const shares = equal(amount, ids);
   const allowed = eligible.some((m) => m.id === stay.me);
   return (
-    <section className="entry">
-      <div className="bar">
-        <h2>Add expense</h2>
-        <button onClick={cancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const title = String(
-            new FormData(e.currentTarget).get("title") ?? "",
-          );
-          if (
-            await post(
-              {
-                action: "expense",
-                title,
-                kind,
-                date,
-                participants: ids,
-                amount,
-              },
-              "Expense saved",
+    <Sheet label="Add expense" close={cancel} busy={busy}>
+      <div className="entry">
+        <div className="bar">
+          <h2>Add expense</h2>
+          <button onClick={cancel} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+        {feedback}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const title = String(
+              new FormData(e.currentTarget).get("title") ?? "",
+            );
+            if (
+              await post(
+                {
+                  action: "expense",
+                  merchant: selection(tag),
+                  title,
+                  kind,
+                  date,
+                  participants: ids,
+                  amount,
+                },
+                "Expense saved",
+              )
             )
-          )
-            cancel();
-        }}
-      >
-        <label>
-          Description
-          <input
-            required
-            name="title"
-            maxLength={80}
-            pattern=".*\S.*"
-            placeholder="e.g. Weekend groceries"
-          />
-        </label>
-        <div className="fields">
-          <label>
-            Amount (₹)
-            <input
-              required
-              type="number"
-              min="0.01"
-              step="0.01"
-              max="1000000"
-              placeholder="0.00"
-              value={value}
-              onChange={(e) => set(e.target.value)}
-            />
-          </label>
-          <label>
-            Expense date
-            <input
-              required
-              type="date"
-              min={month + "-01"}
-              max={max}
-              value={date}
-              onChange={(e) => choose(e.target.value)}
-            />
-          </label>
-        </div>
-        <label>
-          Category
-          <select
-            value={kind}
-            onChange={(e) => category(e.target.value as Kind)}
-          >
-            {Object.entries(categories).map(([k, label]) => (
-              <option value={k} key={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div>
-          <h3>Paid by you · Split equally</h3>
-          <p>
-            {fixed(kind)
-              ? "All owners on the bill date share this cost, including those away."
-              : "Choose everyone who shared this purchase. Check the amounts before saving."}
-          </p>
-        </div>
-        {eligible.map((m) => (
-          <label key={m.id} className="participant">
-            <input
-              type="checkbox"
-              disabled={fixed(kind)}
-              checked={ids.includes(m.id)}
-              onChange={(e) =>
-                pick(
-                  e.target.checked
-                    ? [...selected, m.id]
-                    : selected.filter((x) => x !== m.id),
-                )
-              }
-            />
-            {m.name}
-            {m.id === stay.me ? " (you)" : ""}
-            <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
-          </label>
-        ))}
-        {!allowed ? (
-          <small>Choose a date when you were a resident.</small>
-        ) : !ids.length ? (
-          <small>No eligible participants selected.</small>
-        ) : amount > 0 && amount < ids.length ? (
-          <small>Each share must be at least one paisa.</small>
-        ) : null}
-        <button
-          className="primary"
-          disabled={busy || !allowed || !ids.length || amount < ids.length}
+              cancel();
+          }}
         >
-          Save expense
-        </button>
-      </form>
-    </section>
+          <label>
+            Description
+            <input
+              required
+              name="title"
+              maxLength={80}
+              pattern=".*\S.*"
+              placeholder="e.g. Weekend groceries"
+            />
+          </label>
+          <MerchantPicker
+            expenses={ledger.expenses}
+            tag={tag}
+            choose={chooseTag}
+          />
+          <div className="fields">
+            <label>
+              Amount (₹)
+              <input
+                required
+                type="number"
+                min="0.01"
+                step="0.01"
+                max="1000000"
+                placeholder="0.00"
+                value={value}
+                onChange={(e) => set(e.target.value)}
+              />
+            </label>
+            <label>
+              Expense date
+              <input
+                required
+                type="date"
+                min={month + "-01"}
+                max={max}
+                value={date}
+                onChange={(e) => choose(e.target.value)}
+              />
+            </label>
+          </div>
+          <label>
+            Category
+            <select
+              value={kind}
+              onChange={(e) => category(e.target.value as Kind)}
+            >
+              {Object.entries(categories).map(([k, label]) => (
+                <option value={k} key={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div>
+            <h3>Paid by you · Split equally</h3>
+            <p>
+              {fixed(kind)
+                ? "All owners on the bill date share this cost, including those away."
+                : "Choose everyone who shared this purchase. Check the amounts before saving."}
+            </p>
+          </div>
+          <div className="split-members">
+            {eligible.map((m) => (
+              <label key={m.id} className="participant">
+                <input
+                  type="checkbox"
+                  disabled={fixed(kind)}
+                  checked={ids.includes(m.id)}
+                  onChange={(e) =>
+                    pick(
+                      e.target.checked
+                        ? [...selected, m.id]
+                        : selected.filter((x) => x !== m.id),
+                    )
+                  }
+                />
+                {m.name}
+                {m.id === stay.me ? " (you)" : ""}
+                <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
+              </label>
+            ))}
+          </div>
+          {!allowed ? (
+            <small>Choose a date when you were a resident.</small>
+          ) : !ids.length ? (
+            <small>No eligible participants selected.</small>
+          ) : amount > 0 && amount < ids.length ? (
+            <small>Each share must be at least one paisa.</small>
+          ) : null}
+          <button
+            className="primary"
+            disabled={busy || !allowed || !ids.length || amount < ids.length}
+          >
+            Save expense
+          </button>
+        </form>
+      </div>
+    </Sheet>
   );
 }
 export function Workspace(p: Props) {
@@ -314,17 +339,13 @@ export function Workspace(p: Props) {
       <Logo />
     </button>
   );
-  const list = (recent: boolean) => (
+  const recentExpenses = (
     <section className="expense-list">
       <div className="bar">
-        <h2>{recent ? "Recent expenses" : "Monthly expenses"}</h2>
-        {recent ? (
-          <button className="link" onClick={() => go("Expenses")}>
-            View all <ArrowRight size={15} />
-          </button>
-        ) : (
-          <b>{money(sum)}</b>
-        )}
+        <h2>Recent expenses</h2>
+        <button className="link" onClick={() => go("Expenses")}>
+          View all <ArrowRight size={15} />
+        </button>
       </div>
       {!expenses.length ? (
         <div className="empty">
@@ -349,7 +370,7 @@ export function Workspace(p: Props) {
           )}
         </div>
       ) : (
-        expenses.slice(0, recent ? 4 : undefined).map((e) => {
+        expenses.slice(0, 4).map((e) => {
           const Icon =
             e.kind === "FOOD"
               ? Utensils
@@ -363,12 +384,17 @@ export function Workspace(p: Props) {
           return (
             <details key={e.id}>
               <summary>
-                <span className="tile">
-                  <Icon size={19} />
-                </span>
+                {e.merchant ? (
+                  <MerchantIcon tag={e.merchant} />
+                ) : (
+                  <span className="tile">
+                    <Icon size={19} />
+                  </span>
+                )}
                 <div>
                   <b>{e.title}</b>
                   <small>
+                    {e.merchant ? e.merchant.name + " · " : ""}
                     {e.date.slice(-2)} {label.split(" ")[0].slice(0, 3)} ·{" "}
                     {name(e.payer)} paid
                   </small>
@@ -521,12 +547,18 @@ export function Workspace(p: Props) {
           </div>
         </div>
         <main className="frame" aria-busy={busy}>
-          {p.feedback}
+          {!adding && p.feedback}
           {p.overlay || (
             <>
-              <div className="page-title">
+              <div
+                className={
+                  tab === "Expenses"
+                    ? "page-title expense-heading"
+                    : "page-title"
+                }
+              >
                 <div>
-                  <h1>{tab}</h1>
+                  <h1>{tab === "Expenses" ? "Shared expenses" : tab}</h1>
                   <p>
                     {tab === "Dashboard"
                       ? "Your household overview"
@@ -546,7 +578,7 @@ export function Workspace(p: Props) {
                   {summary}
                   <div className="overview">
                     <div>
-                      {list(true)}
+                      {recentExpenses}
                       <section className="strip">
                         <span className="tile">
                           <ArrowRightLeft size={20} />
@@ -638,12 +670,24 @@ export function Workspace(p: Props) {
               )}
               {tab === "Availability" && p.calendar}
               {tab === "Housemates" && p.housemates}
-              {tab === "Expenses" &&
-                (adding ? (
-                  <Entry {...p} cancel={() => add(false)} />
-                ) : (
-                  list(false)
-                ))}
+              {tab === "Expenses" && (
+                <>
+                  <Expenses
+                    key={stay.id + month + String(adding)}
+                    expenses={expenses}
+                    me={stay.me}
+                    name={name}
+                    busy={busy}
+                    locked={locked}
+                    due={due}
+                    paid={paid}
+                    share={share}
+                    balances={() => go("Settlements")}
+                    post={post}
+                  />
+                  {adding && <Entry {...p} cancel={() => add(false)} />}
+                </>
+              )}
               {tab === "Settlements" && (
                 <section className="settlements">
                   <h2>

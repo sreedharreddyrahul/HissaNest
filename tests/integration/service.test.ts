@@ -18,6 +18,9 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
         readFileSync("prisma/migrations/001_hissanest/migration.sql", "utf8"),
       );
     });
+    await db.exec(
+      readFileSync("prisma/migrations/003_merchants/migration.sql", "utf8"),
+    );
     await db.exec("SET search_path TO hissanest");
     const tx: Transaction = (work) =>
       db.transaction((t) =>
@@ -144,6 +147,53 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
       participants: people,
       revision: 0,
     };
+    await call("", "listMerchants", {}, 401);
+    const lookup = await call("admin", "listMerchants");
+    assert.equal(lookup.merchants.length, 11);
+    const tagged = {
+      ...bill,
+      month: "2025-05-01",
+      date: "2025-05-12",
+      kind: "FOOD",
+      merchant: { id: "swiggy" },
+    };
+    await call(
+      "admin",
+      "expense",
+      { ...tagged, merchant: { id: "unknown" } },
+      400,
+    );
+    await call(
+      "admin",
+      "expense",
+      { ...tagged, merchant: { id: "swiggy", name: "Other" } },
+      400,
+    );
+    await call("admin", "expense", tagged);
+    const period = { stay, month: tagged.month };
+    const first = (await call("guest", "read", period)).expenses[0];
+    assert.equal(first.merchant.name, "Swiggy");
+    const update = {
+      ...period,
+      expense: first.id,
+      revision: 1,
+      merchant: { name: "  Local shop  " },
+    };
+    await call("guest", "setExpenseMerchant", update, 403);
+    await call("admin", "setExpenseMerchant", update);
+    await call("admin", "setExpenseMerchant", update, 409);
+    const next = (await call("admin", "read", period)).expenses[0];
+    assert.deepEqual(next.shares, first.shares);
+    assert.equal(next.merchant.name, "Local shop");
+    await call("admin", "setExpenseMerchant", {
+      ...update,
+      merchant: null,
+      revision: 2,
+    });
+    assert.equal(
+      (await call("admin", "read", period)).expenses[0].merchant,
+      null,
+    );
     await call("other", "expense", bill, 403);
     await call("admin", "expense", { ...bill, participants: [people[0]] }, 409);
     await call("admin", "expense", bill);
@@ -159,6 +209,17 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     await call("admin", "finalize", { ...past, revision: 3 });
     const closed = await call("guest", "read", past);
     assert.equal(closed.locked, true);
+    await call(
+      "admin",
+      "setExpenseMerchant",
+      {
+        ...past,
+        revision: 4,
+        expense: closed.expenses[0].id,
+        merchant: { id: "blinkit" },
+      },
+      409,
+    );
     assert.equal(closed.transfers[0].amount, entry.shares[people[1]]);
     assert.equal(closed.transfers[0].paid, false);
     await call("admin", "expense", { ...bill, revision: 4 }, 409);

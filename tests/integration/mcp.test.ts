@@ -10,7 +10,7 @@ import type { Transaction } from "../../src/server/db.ts";
 test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
   const db = new PGlite();
   try {
-    for (const name of ["001_hissanest", "002_mcp"])
+    for (const name of ["001_hissanest", "002_mcp", "003_merchants"])
       await db.transaction((t) =>
         t.exec(
           readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"),
@@ -171,6 +171,7 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
     await tx((q) =>
       stayAction(q, user.id, {
         action: "expense",
+        merchant: { id: "blinkit" },
         stay: stayId,
         month: month.month,
         title: "Food",
@@ -182,6 +183,12 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
       }),
     );
     const [entry] = (await call("list_expenses", month)).expenses;
+    assert.equal(entry.merchant.name, "Blinkit");
+    assert.equal(
+      (await call("list_expenses", { ...month, merchantId: "swiggy" })).expenses
+        .length,
+      0,
+    );
     assert.equal(
       (await call("get_expense", { ...month, expenseId: entry.expenseId }))
         .expense.amountPaise,

@@ -12,7 +12,13 @@ export type Kind = keyof typeof categories;
 export function fixed(kind: Kind) {
   return !["FOOD", "GROCERIES", "OTHER"].includes(kind);
 }
+export type Merchant = {
+  id: string | null;
+  name: string;
+  iconKey: string | null;
+};
 export type Expense = {
+  merchant?: Merchant | null;
   id: string;
   title: string;
   kind: Kind;

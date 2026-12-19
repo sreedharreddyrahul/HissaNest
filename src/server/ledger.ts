@@ -13,6 +13,8 @@ import {
 export async function readExpenses(q: Query, args: string[]) {
   const rows = await q(
     `SELECT e.id,e.title,e.kind,e."payerId" AS payer,e."startsOn"::text AS date,e."amountPaise"::int AS amount,
+ CASE WHEN e."merchantId" IS NOT NULL THEN (SELECT json_build_object('id',m.id,'name',m.name,'iconKey',m."iconKey") FROM "Merchant" m WHERE m.id=e."merchantId")
+ WHEN e."merchantName" IS NOT NULL THEN json_build_object('id',null,'name',e."merchantName",'iconKey',null) END AS merchant,
  json_object_agg(s."memberId",s."amountPaise") AS shares FROM "Expense" e JOIN "ExpenseShare" s ON s."stayId"=e."stayId" AND s.month=e.month AND s."expenseId"=e.id
  WHERE e."stayId"=$1 AND e.month=$2 AND e."approvedAt" IS NOT NULL GROUP BY e."stayId",e.month,e.id ORDER BY e."startsOn" DESC,e."approvedAt" DESC,e.id`,
     args,
@@ -49,6 +51,36 @@ export async function mutate(
     [...args, b.revision],
   );
   check(lock.length, 409);
+  let merchantId: string | null = null,
+    merchantName: string | null = null;
+  if ("merchant" in b && b.merchant) {
+    if ("id" in b.merchant) {
+      merchantId = b.merchant.id;
+      check(
+        (
+          await q('SELECT 1 FROM "Merchant" WHERE id=$1 AND active', [
+            merchantId,
+          ])
+        ).length,
+        400,
+      );
+    } else {
+      const [known] = await q(
+        'SELECT id FROM "Merchant" WHERE lower(name)=lower($1) AND active',
+        [b.merchant.name],
+      );
+      if (known) merchantId = known.id;
+      else merchantName = b.merchant.name;
+    }
+  }
+  if (b.action === "setExpenseMerchant") {
+    const updated = await q(
+      'UPDATE "Expense" SET "merchantId"=$5,"merchantName"=$6 WHERE "stayId"=$1 AND month=$2 AND id=$3 AND "payerId"=$4 AND "approvedAt" IS NOT NULL RETURNING id',
+      [...args, b.expense, me.id, merchantId, merchantName],
+    );
+    check(updated.length);
+    return {};
+  }
   if (b.action === "expense") {
     check(
       b.date.slice(0, 7) === b.month.slice(0, 7) && b.date <= indiaToday(),
@@ -77,7 +109,7 @@ export async function mutate(
       );
     const shares = equal(b.amount, ids);
     await q(
-      `WITH new_expense AS (INSERT INTO "Expense" ("stayId",month,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,now()) RETURNING id,"stayId",month)
+      `WITH new_expense AS (INSERT INTO "Expense" ("stayId",month,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt","merchantId","merchantName") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,now(),$10,$11) RETURNING id,"stayId",month)
  INSERT INTO "ExpenseShare" SELECT e."stayId",e.month,e.id,s.key::uuid,s.value::bigint FROM new_expense e CROSS JOIN jsonb_each_text($9::jsonb) s`,
       [
         ...args,
@@ -88,6 +120,8 @@ export async function mutate(
         b.amount,
         b.date,
         JSON.stringify(shares),
+        merchantId,
+        merchantName,
       ],
     );
   } else if (b.action === "removeExpense") {

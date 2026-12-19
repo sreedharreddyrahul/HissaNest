@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "build": "tsc && esbuild src/client/app.tsx --bundle --outdir=public --loader:.woff2=file --minify",
+    "build": "tsc && esbuild src/client/app.tsx --external:/expense-hills.svg --bundle --outdir=public --loader:.woff2=file --minify",
     "start": "npm run build && node --env-file=.env.local scripts/local.ts --prisma",
     "test": "npm run typecheck && node --test \"tests/**/*.test.ts\"",
     "demo": "npm run build:demo && cd demo && node server.ts",
