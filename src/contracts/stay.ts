@@ -143,6 +143,7 @@ const transfer = z.strictObject({
   to: stay,
   amount: z.int().positive(),
   paid: z.boolean(),
+  settledAt: z.iso.datetime().nullable(),
 });
 
 export const failure = z.strictObject({ error: z.int().min(400).max(599) });

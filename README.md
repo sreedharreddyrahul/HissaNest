@@ -5,7 +5,7 @@ Dashboard opens for existing Stay members. Desktop navigation uses the sidebar. 
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 
-Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Debtors can record payment once for all listed recipients. This is self-reported and sends no money. See [the roadmap](docs/STAY-PLAN.md).
+Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Each debtor can use Settle up to review their shares and credits, then confirm payment once for all listed recipients. Expand Settlement history in the selected month to see the date, recipients and transactions. This is self-reported and sends no money. See [the roadmap](docs/STAY-PLAN.md).
 
 ## Development
 

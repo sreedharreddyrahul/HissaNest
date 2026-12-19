@@ -23,7 +23,7 @@ export async function readExpenses(q: Query, args: string[]) {
 }
 export async function readTransfers(q: Query, args: string[]) {
   return (await q(
-    `SELECT i."debtorId" AS "from", i."creditorId" AS "to", i."amountPaise"::float8 AS amount, s."settledAt" IS NOT NULL AS paid FROM "PaymentInstruction" i JOIN "Statement" s ON i."stayId"=s."stayId" AND i.month=s.month AND s."memberId"=i."debtorId" WHERE i."stayId"=$1 AND i.month=$2 ORDER BY i."debtorId", i."creditorId"`,
+    `SELECT i."debtorId" AS "from", i."creditorId" AS "to", i."amountPaise"::float8 AS amount, s."settledAt" IS NOT NULL AS paid, to_char(s."settledAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "settledAt" FROM "PaymentInstruction" i JOIN "Statement" s ON i."stayId"=s."stayId" AND i.month=s.month AND s."memberId"=i."debtorId" WHERE i."stayId"=$1 AND i.month=$2 ORDER BY i."debtorId", i."creditorId"`,
     args,
   )) as Transfer[];
 }
@@ -36,7 +36,7 @@ export async function mutate(
   const args = [b.stay, b.month];
   if (b.action === "settle") {
     const paid = await q(
-      `UPDATE "Statement" s SET "settledAt"=coalesce("settledAt",now()) FROM "StayMonth" m WHERE m."stayId"=$1 AND m.month=$2 AND m.status='FINALIZED' AND s."stayId"=m."stayId" AND s.month=m.month AND s."memberId"=$3 AND s."netPaise"<0 RETURNING s."memberId"`,
+      `UPDATE "Statement" s SET "settledAt"=coalesce("settledAt",now() AT TIME ZONE 'UTC') FROM "StayMonth" m WHERE m."stayId"=$1 AND m.month=$2 AND m.status='FINALIZED' AND s."stayId"=m."stayId" AND s.month=m.month AND s."memberId"=$3 AND s."netPaise"<0 RETURNING s."memberId"`,
       [...args, me.id],
     );
     check(paid.length);

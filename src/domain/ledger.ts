@@ -46,6 +46,7 @@ export type Transfer = {
   to: string;
   amount: number;
   paid: boolean;
+  settledAt?: string | null;
 };
 export type Ledger = {
   expenses: Expense[];

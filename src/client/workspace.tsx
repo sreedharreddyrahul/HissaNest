@@ -1,3 +1,5 @@
+import { money } from "./money.ts";
+import { Settlements } from "./settlements.tsx";
 import { displayDate } from "../shared/dates.ts";
 import { DateField } from "./date-field.tsx";
 import { Expenses } from "./expenses.tsx";
@@ -59,12 +61,6 @@ const icons = [
   ArrowRightLeft,
   Settings,
 ];
-const money = (n: number) =>
-  "₹" +
-  (Math.abs(n) / 100).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 const total = (list: Expense[], read: (e: Expense) => number) =>
   list.reduce((s, e) => s + read(e), 0);
 type Props = {
@@ -798,34 +794,17 @@ export function Workspace(p: Props) {
               )}
               {tab === "Settlements" && (
                 <section className="settlements">
-                  <h2>
-                    {locked ? "Month-end payments" : "Estimated payments"}
-                  </h2>
-                  <p>
-                    {!expenses.length
-                      ? "Add expenses to calculate balances."
-                      : locked
-                        ? "Payments are reported by the person who owes money."
-                        : "Amounts can change until the admin finalizes the month."}
-                  </p>
-                  {expenses.length > 0 && !payments.length && (
-                    <p>Everyone’s share is covered.</p>
-                  )}
-                  {payments.map((t) => (
-                    <div key={t.from + t.to} className="payment">
-                      <b>
-                        {name(t.from)} → {name(t.to)}
-                      </b>
-                      <strong>{money(t.amount)}</strong>
-                      <small>
-                        {t.paid
-                          ? "Marked paid"
-                          : locked
-                            ? "Pending"
-                            : "Estimate"}
-                      </small>
-                    </div>
-                  ))}
+                  <Settlements
+                    key={stay.id + month}
+                    payments={payments}
+                    expenses={expenses}
+                    name={name}
+                    locked={locked}
+                    me={stay.me}
+                    busy={busy}
+                    period={label}
+                    settle={() => post({ action: "settle" }, "Settled up")}
+                  />
                   {!locked && expenses.length > 0 && (
                     <p className="info">
                       {unlinked
@@ -859,19 +838,6 @@ export function Workspace(p: Props) {
                         Finalize month
                       </button>
                     )}
-                  {locked && pending.some((t) => t.from === stay.me) && (
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() =>
-                        confirm(
-                          "Have you paid all listed recipients? This records your confirmation only. No money is transferred.",
-                        ) && void post({ action: "settle" }, "Marked paid")
-                      }
-                    >
-                      Mark settled · {money(due)}
-                    </button>
-                  )}
                 </section>
               )}
               {tab === "Settings" && (

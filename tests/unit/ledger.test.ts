@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { balances, equal, plan } from "../../src/domain/ledger.ts";
+import {
+  balances,
+  equal,
+  plan,
+  type Expense,
+} from "../../src/domain/ledger.ts";
 
 test("odd paise follow stable member IDs and settlement clears every balance", () => {
   const shares = equal(10001, ["b", "a", "c"]);
@@ -26,4 +31,31 @@ test("odd paise follow stable member IDs and settlement clears every balance", (
     net.set(to, net.get(to)! - amount);
   }
   assert.deepEqual(plan(net), []);
+});
+
+import {
+  settlementGroups,
+  splitBreakdown,
+} from "../../src/domain/settlements.ts";
+test("a debtor's history reconciles their shares and advances across recipients", () => {
+  const base = { kind: "FOOD" as const, date: "2026-12-01", title: "Dinner" };
+  const expenses: Expense[] = [
+    { ...base, id: "1", payer: "b", amount: 501, shares: { a: 501 } },
+    { ...base, id: "2", payer: "c", amount: 300, shares: { a: 300 } },
+    { ...base, id: "3", payer: "a", amount: 200, shares: { a: 100, b: 100 } },
+    { ...base, id: "4", payer: "b", amount: 100, shares: { c: 100 } },
+  ];
+  const [group] = settlementGroups(plan(balances(expenses)));
+  assert.equal(group.from, "a");
+  assert.equal(group.total, 701);
+  assert.equal(group.recipients.length, 2);
+  const rows = splitBreakdown(expenses, "a");
+  assert.deepEqual(
+    rows.map((r) => r.due),
+    [501, 300, -100],
+  );
+  assert.equal(
+    rows.reduce((sum, r) => sum + r.due, 0),
+    group.total,
+  );
 });

@@ -249,7 +249,14 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     await call("admin", "expense", { ...bill, revision: 4 }, 409);
     await call("admin", "settle", { ...past, revision: 4 }, 403);
     await call("guest", "settle", { ...past, revision: 4 });
-    assert.equal((await call("admin", "read", past)).transfers[0].paid, true);
+    const settled = await call("admin", "read", past);
+    assert.equal(closed.transfers[0].settledAt, null);
+    assert.equal(settled.transfers[0].paid, true);
+    assert.ok(Date.parse(settled.transfers[0].settledAt));
+    await call("guest", "settle", { ...past, revision: 4 });
+    const retry = await call("guest", "read", past);
+    assert.deepEqual(retry.transfers, settled.transfers);
+    assert.deepEqual(retry.expenses, closed.expenses);
     await tx((q) =>
       q(
         'UPDATE "MembershipPeriod" SET "startsOn"=$1 WHERE "stayId"=$2 AND "memberId"=$3',

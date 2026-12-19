@@ -1,0 +1,83 @@
+.settlement-history {
+  border-top: 1px solid var(--border);
+  margin-top: 24px;
+  padding-top: 22px;
+}
+.settlements .settlement-record {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.settlement-record summary,
+.settlement-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  padding: 15px;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+.settlement-record summary:hover,
+.settlement-record[open] summary {
+  background: #f7f6fc;
+}
+.settlement-record[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.settlement-record summary span:not(.split-avatar),
+.settlement-line span:not(.merchant-icon) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.settlement-record summary svg,
+.settlement-line b,
+.settlement-line .merchant-icon {
+  flex: none;
+}
+.settlement-lines {
+  padding: 0 16px;
+}
+.expense-sheet .settlement-lines {
+  padding: 0;
+}
+.settlements .settlement-lines h3 {
+  font-size: 13px;
+  color: #6850b5;
+  margin: 16px 0 2px;
+}
+.settlement-line {
+  padding: 11px 0;
+}
+.settlement-line + .settlement-line {
+  border-top: 1px solid var(--border);
+}
+.settlement-line small {
+  font-size: 12px;
+}
+.settlement-total {
+  justify-content: space-between;
+  padding: 16px 0;
+}
+.settlements .offset {
+  color: #007451;
+}
+@media (max-width: 520px) {
+  .settlements {
+    padding: 16px;
+  }
+  .settlement-record summary {
+    padding: 12px 9px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .settlement-lines {
+    padding: 0 10px;
+  }
+  .settlement-line {
+    font-size: 13px;
+    gap: 8px;
+  }
+}
