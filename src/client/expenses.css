@@ -73,6 +73,11 @@
 .feed-tabs button[aria-pressed="true"] {
   color: var(--accent);
   border-color: currentColor;
+  outline: none;
+}
+.feed-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .feed-tabs small {
   margin-left: auto;
