@@ -41,8 +41,18 @@ export const chatReply = z.strictObject({
 export type ChatRequest = z.infer<typeof chatRequest>;
 export type ChatReply = z.infer<typeof chatReply>;
 
+export type TraceRow = [string, string];
+export type ToolResult = {
+  type: "result";
+  step: number;
+  name: string;
+  ms: number;
+  input: TraceRow[];
+  output: TraceRow[];
+};
 export type ChatEvent =
   | { type: "delta"; text: string }
-  | { type: "tool"; name: string }
+  | { type: "tool"; name: string; step: number }
+  | ToolResult
   | { type: "done"; reply: ChatReply }
   | { type: "error"; status: number };

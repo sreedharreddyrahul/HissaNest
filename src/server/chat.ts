@@ -1,3 +1,4 @@
+import { activityRows } from "./chat-activity.ts";
 import { streamChat, readCompletion, type Emit } from "./chat-stream.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -185,12 +186,20 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
           return outcome(decision.status);
         });
       }
-      const { account, member, revision } = await tx(async (q) => {
+      const { account, member, revision, names } = await tx(async (q) => {
         const current = await actor(q);
         await take(q, current.account + ":minute", 8, 60);
         await take(q, current.account + ":day", 20, 86400);
         await take(q, "global", options.dailyLimit ?? 100, 86400);
-        return current;
+        const names = new Map<string, string>();
+        if (req.headers.get("accept") === "application/x-ndjson") {
+          for (const m of await q(
+            'SELECT id,"displayName" AS name FROM "StayMember" WHERE "stayId"=$1',
+            [b.stay],
+          ))
+            names.set(m.id, m.id === current.member ? "You" : m.name);
+        }
+        return { ...current, names };
       });
       const grant: Grant = {
         account,
@@ -299,7 +308,10 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
             if (write)
               Object.assign(params, { revision, idempotencyKey: b.turn });
             sources.push(name);
-            emit({ type: "tool", name });
+            const step = sources.length;
+            const start = performance.now();
+            emit({ type: "tool", name, step });
+            let proposalStatus: string | undefined;
             const result = await tx(async (q) => {
               const current = await actor(q);
               ensure(
@@ -337,6 +349,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
                 changeId,
                 "review",
               );
+              proposalStatus = preview.status;
               if (preview.status !== "PENDING") return outcome(preview.status);
               ensure("details" in preview, 502);
               return reply({
@@ -350,6 +363,23 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
                 },
               });
             });
+            if (stream) {
+              const ms = Math.round(performance.now() - start);
+              emit({
+                type: "result",
+                name,
+                step,
+                ms,
+                ...activityRows(
+                  name,
+                  params,
+                  result instanceof Response
+                    ? { status: proposalStatus }
+                    : result,
+                  names,
+                ),
+              });
+            }
             if (result instanceof Response) return result;
             const content = JSON.stringify(result, (field, value) =>
               field === "aliases" || field === "iconKey" || field === "stayId"

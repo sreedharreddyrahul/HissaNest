@@ -2,7 +2,9 @@ import type { ChatEvent } from "../contracts/chat.ts";
 
 export async function readChat(
   response: Response,
-  update: (event: Extract<ChatEvent, { type: "delta" | "tool" }>) => void,
+  update: (
+    event: Extract<ChatEvent, { type: "delta" | "tool" | "result" }>,
+  ) => void,
 ): Promise<Extract<ChatEvent, { type: "done" | "error" }>> {
   if (!response.ok) return { type: "error", status: response.status };
   if (!response.headers.get("content-type")?.includes("application/x-ndjson"))

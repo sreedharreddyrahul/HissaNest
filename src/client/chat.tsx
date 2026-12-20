@@ -1,5 +1,6 @@
+import { Activity, type Step } from "./chat-activity.tsx";
 import { readChat } from "./chat-stream.ts";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Sparkles,
@@ -23,25 +24,17 @@ type Props = {
   refresh: () => Promise<void>;
   disabled: boolean;
 };
-type Line = { role: "user" | "assistant"; content: string; sources?: string[] };
+type Line = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: string[];
+  steps?: Step[];
+};
 const questions = [
   [ReceiptText, "How much was my share?"],
   [Users, "Who owes whom this month?"],
   [CalendarDays, "Which days are still unconfirmed?"],
 ] as const;
-const labels: Record<string, string> = {
-  get_month_summary: "Month summary",
-  list_expenses: "Expenses",
-  get_expense: "Expense",
-  list_merchants: "Merchants",
-  list_stays: "Nest",
-  list_housemates: "Housemates",
-  get_balances: "Balances",
-  list_settlements: "Settlements",
-  get_my_availability: "Your calendar",
-  get_availability_summary: "Availability",
-  preview_expense_split: "Split preview",
-};
 const errors: Record<number, string> = {
   400: "Check your message and try again.",
   401: "Please sign in again.",
@@ -60,8 +53,21 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
     [input, setInput] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [draft, setDraft] = useState(""),
-    [tool, setTool] = useState("");
+  const [draft, setDraft] = useState<string[]>([]);
+  const follow = useRef(true);
+  function activity(update: (steps: Step[]) => Step[]) {
+    setLines((prev) => {
+      const index = prev.findLastIndex((line) => line.role === "user");
+      return prev.map((line, i) =>
+        i === index ? { ...line, steps: update(line.steps ?? []) } : line,
+      );
+    });
+  }
+  function interrupt(error: "Failed" | "Stopped") {
+    activity((steps) =>
+      steps.map((s) => (s.result || s.error ? s : { ...s, error })),
+    );
+  }
   const [retry, setRetry] = useState<Extract<ChatRequest, { action: "ask" }>>();
   const [review, setReview] = useState<ChatReply["review"]>();
   const dialog = useRef<HTMLDialogElement>(null),
@@ -83,9 +89,12 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
   }, []);
   useEffect(() => {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
-    if (!busy && !review && dialog.current?.open) area.current?.focus();
-  }, [lines, busy, review, error, draft, tool]);
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (follow.current && !busy && !review && dialog.current?.open)
+      area.current?.focus();
+  }, [lines, busy, review, error, draft]);
+  const latest = lines.at(-1);
+  const current = latest?.role === "user" ? latest.steps?.at(-1) : undefined;
   if (!config?.enabled) return null;
   function clear() {
     setRetry(undefined);
@@ -103,6 +112,7 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
       return;
     const ac = new AbortController();
     controller.current = ac;
+    follow.current = true;
     setBusy(true);
     setError("");
     const context = { stay, month: month + "-01" };
@@ -141,14 +151,24 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
         signal: AbortSignal.any([ac.signal, AbortSignal.timeout(50000)]),
       });
       const event = await readChat(res, (part) => {
-        if (part.type === "delta") setDraft((text) => text + part.text);
-        else {
-          setDraft("");
-          setTool(part.name);
-        }
+        if (part.type === "delta") setDraft((parts) => [...parts, part.text]);
+        else if (part.type === "tool") {
+          setDraft([]);
+          activity((steps) => [...steps, { step: part.step, name: part.name }]);
+        } else
+          activity((steps) =>
+            steps.map((s, i) =>
+              i === steps.length - 1 &&
+              s.step === part.step &&
+              s.name === part.name
+                ? { ...s, result: part }
+                : s,
+            ),
+          );
       });
       ac.signal.throwIfAborted();
       if (event.type === "error") {
+        interrupt("Failed");
         if (event.status === 424 && request.action === "ask") setRetry(request);
         setError(
           errors[event.status] ?? "Ask Nest is unavailable. Try again later.",
@@ -158,6 +178,14 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
         return;
       }
       const data = event.reply;
+      if (data.status)
+        activity((steps) =>
+          steps.map((s) =>
+            s.name.startsWith("request_") && s.result
+              ? { ...s, decision: data.status }
+              : s,
+          ),
+        );
       setLines((prev) => [
         ...prev.slice(-39),
         {
@@ -169,6 +197,7 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
       setReview(data.review);
       if (data.status === "APPLIED") await refresh();
     } catch {
+      interrupt(ac.signal.aborted ? "Stopped" : "Failed");
       setError(
         review
           ? "Couldn’t verify the decision. Retry the same action to check its status."
@@ -177,8 +206,7 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
             : "Connection interrupted. Try again.",
       );
     } finally {
-      setTool("");
-      setDraft("");
+      setDraft([]);
       setBusy(false);
       controller.current = null;
     }
@@ -239,6 +267,15 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
           <div
             className="chat-log"
             ref={log}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              follow.current =
+                el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            }}
+            onClickCapture={(e) => {
+              if (e.target instanceof Element && e.target.closest("summary"))
+                follow.current = false;
+            }}
             role="log"
             aria-label="Conversation"
           >
@@ -271,51 +308,50 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
               </div>
             )}
             {lines.map((line, i) => (
-              <div key={i} className={"chat-line " + line.role}>
-                <p>
-                  {line.role === "assistant"
-                    ? line.content
-                        .split(/(\*\*[^*\n]+\*\*)/g)
-                        .map((part, index) =>
-                          index % 2 ? (
-                            <strong key={index}>{part.slice(2, -2)}</strong>
-                          ) : (
-                            part
-                          ),
-                        )
-                    : line.content}
-                </p>
-                {line.sources?.length === 0 && (
-                  <small>AI reply · No Nest data checked</small>
-                )}
-                {!!line.sources?.some((s) => labels[s]) && (
-                  <small>
-                    Checked{" "}
-                    {Array.from(
-                      new Set(
-                        line.sources.map((s) => labels[s]).filter(Boolean),
-                      ),
-                    ).join(" · ")}
-                  </small>
-                )}
-              </div>
+              <Fragment key={i}>
+                <div className={"chat-line " + line.role}>
+                  <p>
+                    {line.role === "assistant"
+                      ? line.content
+                          .split(/(\*\*[^*\n]+\*\*)/g)
+                          .map((part, index) =>
+                            index % 2 ? (
+                              <strong key={index}>{part.slice(2, -2)}</strong>
+                            ) : (
+                              part
+                            ),
+                          )
+                      : line.content}
+                  </p>
+                  {line.sources?.length === 0 && (
+                    <small>AI reply · No Nest data checked</small>
+                  )}
+                </div>
+                {!!line.steps?.length && <Activity steps={line.steps} />}
+              </Fragment>
             ))}
-            {busy && draft && (
+            {busy && draft.length > 0 && (
               <div className="chat-line assistant streaming" aria-live="off">
-                <p>{draft}</p>
+                <p>
+                  {draft.map((part, i) => (
+                    <span key={i}>{part}</span>
+                  ))}
+                </p>
               </div>
             )}
-            {busy && !draft && (
-              <p role="status" className="chat-working">
-                {review
-                  ? "Checking decision…"
-                  : labels[tool]
-                    ? "Checking " + labels[tool].toLowerCase() + "…"
-                    : tool.startsWith("request_")
-                      ? "Preparing your review…"
-                      : "Checking your Nest…"}
-              </p>
-            )}
+            {busy &&
+              !draft.length &&
+              (!current || current.result || current.error) && (
+                <p role="status" className="chat-working">
+                  <span className="tool-shine">
+                    {review
+                      ? "Checking decision…"
+                      : current?.result
+                        ? "Preparing answer…"
+                        : "Thinking…"}
+                  </span>
+                </p>
+              )}
             {review && (
               <div className="chat-review">
                 <h3>

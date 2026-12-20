@@ -1,0 +1,233 @@
+.nest-chat .chat-activity {
+  margin: -6px 0 10px;
+  color: #605c72;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.chat-activity summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 550;
+  min-height: 34px;
+  padding: 3px 0;
+}
+.chat-activity summary::-webkit-details-marker {
+  display: none;
+}
+.chat-activity summary:hover {
+  color: #5734c1;
+}
+.chat-activity svg {
+  flex-shrink: 0;
+}
+.chat-activity > summary > svg:first-child {
+  color: #6543cb;
+}
+.chat-activity .tool-chevron {
+  transition: transform 0.18s ease;
+  color: #77728b;
+}
+.chat-activity[open] > summary .tool-chevron,
+.tool-step[open] > summary .tool-chevron {
+  transform: rotate(90deg);
+}
+.tool-badge {
+  background: #eee9ff;
+  padding: 3px 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: #5533ba;
+  white-space: nowrap;
+}
+.tool-timeline {
+  padding: 3px 0 0 1px;
+}
+.tool-step {
+  position: relative;
+  padding-bottom: 5px;
+}
+.tool-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 28px;
+  bottom: -8px;
+  width: 1px;
+  background: #dedbec;
+}
+.tool-step > summary {
+  gap: 9px;
+  color: #322d48;
+  font-size: 13px;
+  font-weight: 610;
+}
+.tool-step time,
+.tool-caption time {
+  margin-left: auto;
+  color: #76718b;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tool-node {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #edeaff;
+  color: #6241c8;
+}
+.tool-node.ready {
+  background: #def6ed;
+  color: #167659;
+}
+.tool-node.bad {
+  background: #ffe9ee;
+  color: #a52a43;
+}
+.tool-card {
+  margin: 4px 0 7px 30px;
+  padding: 12px 14px;
+  border: 1px solid #e4e1f0;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 3px 10px #35217705;
+}
+.tool-card code {
+  margin: 0;
+  display: block;
+  color: #553abb;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-card b {
+  display: block;
+  margin-top: 12px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #6f6983;
+  text-transform: uppercase;
+}
+.tool-card dl {
+  margin: 4px 0 0;
+  max-height: 175px;
+  overflow-y: auto;
+}
+.tool-card dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+}
+.tool-card dl div + div {
+  border-top: 1px solid #f0eef7;
+}
+.tool-card dd {
+  margin: 0;
+  color: #25223b;
+  font-weight: 590;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tool-card dt,
+.tool-card dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nest-chat .chat-working {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 550;
+  color: #655f78;
+}
+.chat-working::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #6945db;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tool-spin {
+    animation: tool-spin 1s linear infinite;
+  }
+  .tool-shine {
+    background: linear-gradient(105deg, #625b77 32%, #afa3df 48%, #625b77 64%)
+      100% 0 / 240% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: tool-shine 1.75s linear infinite;
+  }
+  .chat-working::before {
+    animation: tool-pulse 1.2s ease-in-out infinite;
+  }
+  .tool-timeline,
+  .tool-card,
+  .chat-activity,
+  .chat-review,
+  .chat-line.user {
+    animation: tool-arrive 0.22s ease-out;
+  }
+  .streaming p span {
+    animation: chat-ink 0.18s ease-out;
+  }
+  @keyframes tool-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes tool-shine {
+    to {
+      background-position: -70% 0;
+    }
+  }
+  @keyframes tool-pulse {
+    50% {
+      transform: scale(0.76);
+      box-shadow: 0 0 0 5px #7147db22;
+    }
+  }
+  @keyframes tool-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes chat-ink {
+    from {
+      opacity: 0.22;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-activity .tool-chevron {
+    transition: none;
+  }
+}
+.tool-step:first-of-type {
+  margin-top: 0;
+}
+.chat-activity > .tool-card {
+  margin: 4px 0 14px;
+}
+.tool-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-step .tool-caption time {
+  display: none;
+}
+.chat-activity summary {
+  border: 0;
+}

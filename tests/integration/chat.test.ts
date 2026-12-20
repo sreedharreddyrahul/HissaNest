@@ -220,8 +220,26 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
       .getReader();
     assert.deepEqual(JSON.parse((await reader.read()).value!), {
       type: "tool",
+      step: 1,
       name: "get_month_summary",
     });
+    const trace = JSON.parse((await reader.read()).value!);
+    assert.equal(trace.type, "result");
+    assert.equal(trace.step, 1);
+    assert.equal(trace.name, "get_month_summary");
+    assert.ok(trace.ms >= 0);
+    assert.deepEqual(trace.input, [["Month", "February 2024"]]);
+    assert.ok(
+      trace.output.some(([k, v]: string[]) => k === "Total" && v === "₹0.00"),
+    );
+    for (const value of [
+      stay,
+      user.id,
+      "secret-test",
+      "revision",
+      "idempotencyKey",
+    ])
+      assert.ok(!JSON.stringify(trace).includes(value));
     const first = Buffer.from(frame({ content: "₹0", reasoning: "hidden" }));
     const cut = first.indexOf("₹") + 1;
     push.enqueue(first.subarray(0, cut));

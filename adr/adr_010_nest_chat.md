@@ -19,3 +19,7 @@ References include OpenRouter's [chat quickstart](https://openrouter.ai/docs/coo
 ## Incremental answers
 
 Questions with `Accept: application/x-ndjson` receive newline-delimited JSON after authorization. Text deltas are provisional. A tool event clears any provisional preamble. Only a final validated reply enters history or displays a review. An error or interrupted connection discards the draft. Tool arguments, provider reasoning and raw errors stay off the wire. Cancellation aborts generation. Decisions and older clients retain JSON responses.
+
+## Tool activity
+
+A streamed tool event starts a numbered step. After a successful transaction the server sends its elapsed milliseconds and a bounded display projection of the inputs and result. Only selected fields from validated tools may appear. Never forward the provider stream, tool call IDs, cursors, grants, review URLs or internal arguments. Only the current browser conversation keeps this activity. It is excluded from model history. A proposal remains pending until a separate decision succeeds. Failed or stopped calls have no fabricated result.

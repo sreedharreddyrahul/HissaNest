@@ -69,3 +69,49 @@ test("cancelling an answer stops generation and stream failures preserve safe re
     status: 424,
   });
 });
+
+import { activityRows } from "../../src/server/chat-activity.ts";
+test("tool activity shows named INR results and only safe request fields", () => {
+  const names = new Map([["private-member", "You"]]);
+  const args = {
+    month: "2026-12-01",
+    stayId: "private-stay",
+    idempotencyKey: "private-key",
+    revision: 10,
+  };
+  const trace = activityRows(
+    "get_balances",
+    args,
+    {
+      balances: [
+        {
+          memberId: "private-member",
+          paidPaise: 10000,
+          sharePaise: 12001,
+          netPaise: -2001,
+        },
+      ],
+      token: "private-token",
+    },
+    names,
+  );
+  assert.deepEqual(trace.input, [["Month", "December 2026"]]);
+  assert.deepEqual(trace.output, [
+    ["You · Paid", "₹100.00"],
+    ["You · Share", "₹120.01"],
+    ["You · Net", "-₹20.01"],
+  ]);
+  const payment = activityRows(
+    "request_record_payment",
+    { ...args, toMemberId: "private-payee", amountPaise: 60000 },
+    { status: "PENDING", reviewUrl: "private-review" },
+    names,
+  );
+  assert.deepEqual(payment.output, [["Proposal", "Ready for review"]]);
+  assert.ok(
+    payment.input.some(
+      ([key, value]) => key === "Amount" && value === "₹600.00",
+    ),
+  );
+  assert.ok(!JSON.stringify([trace, payment]).includes("private"));
+});
