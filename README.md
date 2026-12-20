@@ -3,7 +3,7 @@ Split expenses with the people in your Nest.
 
 Dashboard opens for existing Nest members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
-Use the profile menu or Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.
+Use Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 

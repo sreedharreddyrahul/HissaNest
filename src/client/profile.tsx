@@ -1,9 +1,8 @@
-import { EditPhoto, type Photo } from "./profile-photo.tsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { LogOut, UserRound } from "lucide-react";
 
 type Props = {
-  photo: Photo;
+  photo?: string;
   name?: string;
   role?: string;
   busy: boolean;
@@ -56,8 +55,8 @@ export function Profile({ photo, name, role, busy, signOut }: Props) {
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        {photo.src ? (
-          <img src={photo.src} alt="" />
+        {photo ? (
+          <img src={photo} alt="" />
         ) : (
           initials || <UserRound size={20} aria-hidden />
         )}
@@ -68,14 +67,6 @@ export function Profile({ photo, name, role, busy, signOut }: Props) {
             <b>{name || "My account"}</b>
             {role && <small>{role}</small>}
           </div>
-          <EditPhoto
-            photo={photo}
-            busy={busy}
-            closeMenu={() => {
-              setOpen(false);
-              trigger.current?.focus();
-            }}
-          />
           <button
             type="button"
             disabled={busy}

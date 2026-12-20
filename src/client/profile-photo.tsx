@@ -88,21 +88,16 @@ async function thumbnail(file: File) {
 export function EditPhoto({
   photo,
   busy,
-  closeMenu,
 }: {
   photo: Photo;
   busy: boolean;
-  closeMenu?: () => void;
 }) {
   return (
     <button
       type="button"
       className="edit-photo"
       disabled={busy}
-      onClick={() => {
-        closeMenu?.();
-        photo.edit(true);
-      }}
+      onClick={() => photo.edit(true)}
     >
       <Camera size={17} aria-hidden />
       {photo.src ? "Edit photo" : "Add photo"}

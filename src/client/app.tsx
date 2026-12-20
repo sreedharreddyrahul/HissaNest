@@ -1,4 +1,4 @@
-import { PhotoEditor, useProfilePhoto } from "./profile-photo.tsx";
+import { useProfilePhoto } from "./profile-photo.tsx";
 import { DateField } from "./date-field.tsx";
 import { AvailabilityCalendar } from "./availability-calendar.tsx";
 import { Workspace, type Tab } from "./workspace.js";
@@ -631,9 +631,8 @@ function App() {
             <div className="logo">
               <Logo />
             </div>
-            {nests && photo.editing && <PhotoEditor photo={photo} />}
             {nests && (
-              <Profile photo={photo} busy={pending} signOut={signOut} />
+              <Profile photo={photo.src} busy={pending} signOut={signOut} />
             )}
           </div>
         </header>

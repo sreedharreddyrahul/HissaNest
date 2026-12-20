@@ -9,12 +9,8 @@
   object-fit: cover;
   border-radius: 50%;
 }
-.profile-card button.edit-photo,
 .person button.edit-photo {
   color: #5834bb;
-}
-.profile-card button.edit-photo:hover {
-  background: #f4f0ff;
 }
 .person .edit-photo {
   margin-left: auto;

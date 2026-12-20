@@ -649,9 +649,8 @@ export function Workspace(p: Props) {
                 <ChevronRight size={17} />
               </button>
             </div>
-            {p.photo.editing && <PhotoEditor photo={p.photo} />}
             <Profile
-              photo={p.photo}
+              photo={p.photo.src}
               name={me.name}
               role={nest.isAdmin ? "Nest admin" : "Resident"}
               busy={busy}
@@ -917,6 +916,7 @@ export function Workspace(p: Props) {
               {tab === "Settings" && (
                 <section className="settings">
                   <h2>Nest settings</h2>
+                  {p.photo.editing && <PhotoEditor photo={p.photo} />}
                   {location.origin === "https://hissanest-dev.vercel.app" && (
                     <a href="/connected-apps">Connected apps</a>
                   )}
