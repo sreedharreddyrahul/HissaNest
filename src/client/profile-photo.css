@@ -1,0 +1,59 @@
+.profile-trigger:has(img) {
+  padding: 0;
+}
+.profile-trigger img,
+.person .account-photo,
+.photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.profile-card button.edit-photo,
+.person button.edit-photo {
+  color: #5834bb;
+}
+.profile-card button.edit-photo:hover {
+  background: #f4f0ff;
+}
+.person .edit-photo {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  gap: 5px;
+}
+.photo-editor {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 4px 0;
+}
+.photo-preview {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 148px;
+  height: 148px;
+  background: #eee9ff;
+  color: #6545bb;
+  box-shadow:
+    0 0 0 4px white,
+    0 0 0 6px #e4dafa;
+  margin: 8px;
+}
+.photo-editor p {
+  color: #59536e;
+  max-width: 32ch;
+  line-height: 1.5;
+}
+.photo-editor .secondary {
+  padding: 11px 18px;
+}
+.photo-editor .remove,
+.photo-editor [role="alert"] {
+  color: #ac2842;
+}
+.photo-editor .primary {
+  width: 100%;
+}

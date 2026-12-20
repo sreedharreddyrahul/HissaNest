@@ -60,6 +60,11 @@ const name = z.string().trim().min(1).max(60),
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  z.strictObject({ action: z.literal("getProfilePhoto") }),
+  z.strictObject({
+    action: z.literal("setProfilePhoto"),
+    photo: z.base64().min(4).max(30720).nullable(),
+  }),
   z.object({ action: z.literal("listMerchants") }),
   z.object({ action: z.literal("authOptions") }),
   z.object({ action: z.literal("preview"), code: inviteCode }),
@@ -163,7 +168,12 @@ const transfer = z.strictObject({
 });
 
 export const failure = z.strictObject({ error: z.int().min(400).max(599) });
+const profilePhoto = z.strictObject({
+  photo: z.base64().min(4).max(32768).nullable(),
+});
 export const responses = {
+  getProfilePhoto: profilePhoto,
+  setProfilePhoto: profilePhoto,
   listMerchants: z.strictObject({
     version: z.literal(1),
     merchants: z.array(

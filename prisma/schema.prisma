@@ -52,6 +52,7 @@ enum SplitRule {
 model Account {
   id          String       @id @default(uuid()) @db.Uuid
   subject     String       @unique
+  profilePhoto Bytes?
   memberships StayMember[]
   sessions Session[]
   credentials Passkey[]

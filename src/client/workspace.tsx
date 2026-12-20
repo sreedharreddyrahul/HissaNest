@@ -1,3 +1,4 @@
+import { PhotoEditor, EditPhoto, type Photo } from "./profile-photo.tsx";
 import {
   outstanding,
   estimatePayments,
@@ -70,6 +71,7 @@ const icons = [
 const total = (list: Expense[], read: (e: Expense) => number) =>
   list.reduce((s, e) => s + read(e), 0);
 type Props = {
+  photo: Photo;
   nest: Nest;
   nests: Nest[];
   members: Resident[];
@@ -647,7 +649,9 @@ export function Workspace(p: Props) {
                 <ChevronRight size={17} />
               </button>
             </div>
+            {p.photo.editing && <PhotoEditor photo={p.photo} />}
             <Profile
+              photo={p.photo}
               name={me.name}
               role={nest.isAdmin ? "Nest admin" : "Resident"}
               busy={busy}
@@ -917,7 +921,17 @@ export function Workspace(p: Props) {
                     <a href="/connected-apps">Connected apps</a>
                   )}
                   <div className="person">
-                    <span>{me.name[0]}</span>
+                    <span>
+                      {p.photo.src ? (
+                        <img
+                          className="account-photo"
+                          src={p.photo.src}
+                          alt=""
+                        />
+                      ) : (
+                        me.name[0]
+                      )}
+                    </span>
                     <div>
                       <b>{me.name}</b>
                       <small>
@@ -925,6 +939,7 @@ export function Workspace(p: Props) {
                         {me.role === "OWNER" ? "Owner" : "Member"}
                       </small>
                     </div>
+                    <EditPhoto photo={p.photo} busy={busy} />
                   </div>
                   <h3>{nest.name}</h3>
                   {preferenceError && (

@@ -1,3 +1,4 @@
+import { PhotoEditor, useProfilePhoto } from "./profile-photo.tsx";
 import { DateField } from "./date-field.tsx";
 import { AvailabilityCalendar } from "./availability-calendar.tsx";
 import { Workspace, type Tab } from "./workspace.js";
@@ -98,6 +99,7 @@ function App() {
     [error, warn] = useState(""),
     [code, invite] = useState(""),
     [note, notice] = useState("");
+  const photo = useProfilePhoto(nests);
   useEffect(() => {
     if (!note) return;
     const timer = window.setTimeout(() => notice(""), 2000);
@@ -629,7 +631,10 @@ function App() {
             <div className="logo">
               <Logo />
             </div>
-            {nests && <Profile busy={pending} signOut={signOut} />}
+            {nests && photo.editing && <PhotoEditor photo={photo} />}
+            {nests && (
+              <Profile photo={photo} busy={pending} signOut={signOut} />
+            )}
           </div>
         </header>
         <main className="wrap" aria-busy={pending}>
@@ -792,6 +797,7 @@ function App() {
 
   return (
     <Workspace
+      photo={photo}
       nest={nest}
       nests={nests}
       members={view.members}

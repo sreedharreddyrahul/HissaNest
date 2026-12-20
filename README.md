@@ -3,11 +3,13 @@ Split expenses with the people in your Nest.
 
 Dashboard opens for existing Nest members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
+Use the profile menu or Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.
+
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 
 Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Use **Record payment** to confirm the month and recipient. The oldest outstanding finalized month is selected initially. Enter an amount to leave the payment unassigned, or select specific shares and confirm their sum. Paying the remaining balance clears all your shares that month. Excess is credit toward later payments to that recipient. Settlement history shows payments and applied credits. No money moves. See [ADR 6](adr/adr_006_settlements.md).
 
-Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql) in a transaction. The offline server runs it automatically.
+Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql) and [migration 008](prisma/migrations/008_profile_photos/migration.sql) in order if pending. The offline server runs them automatically.
 
 ## Development
 

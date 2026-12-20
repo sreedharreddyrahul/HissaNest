@@ -9,10 +9,11 @@
 | 4 | [HissaNest MCP servers on Vercel](adr_004_mcp.md) | Proposed |
 | 5 | [Merchant tags and monthly expense views](adr_005_merchants.md) | Proposed |
 | 6 | [Monthly partial payments](adr_006_settlements.md) | Proposed |
+| 7 | [Private account photos](adr_007_profile_photos.md) | Proposed |
 
 ## Adding a feature decision
 
-1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 007. Never reuse an ID.
+1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 008. Never reuse an ID.
 2. Add a row above with status **Proposed**. Link the record from the change that implements it.
 3. On agreement, record the date and mark it **Accepted** here and in the file. Keep rejected proposals with their rationale.
 4. When an accepted decision changes, write a new record. Mark the old one **Superseded** and link both directions. Preserve its original reasoning.

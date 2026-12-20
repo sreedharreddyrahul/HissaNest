@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import {
   responses,
   failure,
@@ -26,6 +27,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "005_service_catalogue",
       "006_other_merchant",
       "007_settlements",
+      "008_profile_photos",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -83,6 +85,38 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         ),
       );
     }
+    await call("", "getProfilePhoto", {}, 401);
+    await call("", "setProfilePhoto", { photo: null }, 401);
+    const thumbnail = async (width: number, background: string) =>
+      (
+        await sharp({ create: { width, height: 192, channels: 3, background } })
+          .jpeg()
+          .toBuffer()
+      ).toString("base64");
+    const photo = await thumbnail(192, "purple");
+    await call("guest", "setProfilePhoto", { photo, account: "admin" }, 400);
+    const saved = await call("guest", "setProfilePhoto", { photo });
+    const meta = await sharp(Buffer.from(saved.photo, "base64")).metadata();
+    assert.equal(meta.format, "webp");
+    assert.equal(meta.width, 192);
+    assert.equal(meta.height, 192);
+    assert.deepEqual(await call("admin", "getProfilePhoto"), { photo: null });
+    for (const invalid of [
+      "bad!",
+      "YWJj",
+      "a".repeat(31000),
+      await thumbnail(191, "white"),
+      saved.photo,
+    ])
+      await call("guest", "setProfilePhoto", { photo: invalid }, 400);
+    assert.deepEqual(await call("guest", "getProfilePhoto"), saved);
+    const replaced = await call("guest", "setProfilePhoto", {
+      photo: await thumbnail(192, "orange"),
+    });
+    assert.notEqual(replaced.photo, saved.photo);
+    assert.deepEqual(await call("guest", "getProfilePhoto"), replaced);
+    await call("guest", "setProfilePhoto", { photo: null });
+    assert.deepEqual(await call("guest", "getProfilePhoto"), { photo: null });
     const previewOrigin = "https://another.test";
     const preview = service(tx, previewOrigin);
     const crossHost = await preview(

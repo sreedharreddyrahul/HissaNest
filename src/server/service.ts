@@ -1,3 +1,4 @@
+import { profilePhoto } from "./profile-photo.ts";
 import { readTransfers } from "./settlements.ts";
 import { mutate, readExpenses } from "./ledger.ts";
 import { authorize, googleSubject, type Google } from "./google.ts";
@@ -323,6 +324,14 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             cookie("sid", get("sid"), 2592000);
           }
           const account = session.accountId;
+          if (
+            b.action === "getProfilePhoto" ||
+            b.action === "setProfilePhoto"
+          ) {
+            const result = await profilePhoto(q, account, b);
+            check(result, 400);
+            return result;
+          }
           return nestAction(q, account, b);
         }),
       );
