@@ -1,3 +1,4 @@
+import { streamChat, readCompletion, type Emit } from "./chat-stream.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { chatRequest, chatReply, type ChatReply } from "../contracts/chat.ts";
@@ -24,6 +25,21 @@ class Failure extends Error {
     super();
     this.status = status;
   }
+}
+function statusOf(e: unknown) {
+  return e instanceof Failure
+    ? e.status
+    : e instanceof ToolError
+      ? ["STALE_REVISION", "MONTH_LOCKED", "KEY_CONFLICT"].includes(e.message)
+        ? 409
+        : e.message === "FORBIDDEN" || e.message === "NOT_FOUND"
+          ? 403
+          : 422
+      : e instanceof SyntaxError
+        ? 400
+        : e instanceof DOMException
+          ? 504
+          : 503;
 }
 function ensure(value: unknown, status: number): asserts value {
   if (!value) throw new Failure(status);
@@ -205,158 +221,158 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
         ...b.history,
         { role: "user", content: b.message },
       ];
-      const sources: string[] = [];
-      const signal = AbortSignal.any([req.signal, AbortSignal.timeout(42000)]);
-      for (let step = 0; step < 6; step++) {
-        const payload = JSON.stringify({
-          model: b.standardRoute ? "openrouter/free" : model,
-          messages,
-          tools,
-          tool_choice: "auto",
-          max_tokens: 850,
-          provider: {
-            ...(!b.standardRoute && { zdr: true, data_collection: "deny" }),
-            require_parameters: true,
-            max_price: { prompt: 0, completion: 0, request: 0 },
-          },
-        });
-        ensure(Buffer.byteLength(payload) <= 64000, 413);
-        const response = await send(
-          new Request("https://openrouter.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              authorization: "Bearer " + key,
-              "content-type": "application/json",
+      const stream = req.headers.get("accept") === "application/x-ndjson";
+      const run = async (emit: Emit, cancel: AbortSignal) => {
+        const sources: string[] = [];
+        const signal = AbortSignal.any([
+          cancel,
+          req.signal,
+          AbortSignal.timeout(42000),
+        ]);
+        for (let step = 0; step < 6; step++) {
+          const payload = JSON.stringify({
+            model: b.standardRoute ? "openrouter/free" : model,
+            messages,
+            tools,
+            stream,
+            tool_choice: "auto",
+            max_tokens: 850,
+            provider: {
+              ...(!b.standardRoute && { zdr: true, data_collection: "deny" }),
+              require_parameters: true,
+              max_price: { prompt: 0, completion: 0, request: 0 },
             },
-            body: payload,
-            redirect: "error",
-            signal,
-          }),
-        );
-        ensure(
-          response.ok,
-          !b.standardRoute && [404, 429, 502, 503].includes(response.status)
-            ? 424
-            : response.status === 429
-              ? 429
-              : 502,
-        );
-        const parsed = completion.safeParse(
-          await response.json().catch(() => null),
-        );
-        ensure(parsed.success, 502);
-        const answer = parsed.data.choices[0].message;
-        if (!answer.tool_calls?.length) {
-          const text = answer.content?.trim();
-          ensure(text, 502);
-          ensure((await tx(actor)).revision === revision, 409);
-          return reply({ text, sources });
-        }
-        messages.push(answer);
-        for (const call of answer.tool_calls) {
-          signal.throwIfAborted();
-          const name = call.function.name;
-          ensure(
-            tools.some((t) => t.function.name === name),
-            403,
+          });
+          ensure(Buffer.byteLength(payload) <= 64000, 413);
+          const response = await send(
+            new Request("https://openrouter.ai/api/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                authorization: "Bearer " + key,
+                "content-type": "application/json",
+              },
+              body: payload,
+              redirect: "error",
+              signal,
+            }),
           );
-          ensure(sources.length < 12, 422);
-          const args = z
-            .record(z.string(), z.unknown())
-            .safeParse(JSON.parse(call.function.arguments));
-          ensure(args.success, 422);
-          ensure(!bound.some((k) => Object.hasOwn(args.data, k)), 403);
-          const write = name.startsWith("request_");
-          const params: Record<string, unknown> = { ...args.data };
-          if (!["list_stays", "list_merchants"].includes(name))
-            Object.assign(params, { stayId: b.stay, month: b.month });
-          if (write)
-            Object.assign(params, { revision, idempotencyKey: b.turn });
-          sources.push(name);
-          const result = await tx(async (q) => {
-            const current = await actor(q);
+          ensure(
+            response.ok,
+            !b.standardRoute && [404, 429, 502, 503].includes(response.status)
+              ? 424
+              : response.status === 429
+                ? 429
+                : 502,
+          );
+          const parsed = completion.safeParse(
+            await readCompletion(response, emit, signal).catch(() => {
+              signal.throwIfAborted();
+              throw new Failure(502);
+            }),
+          );
+          ensure(parsed.success, 502);
+          const answer = parsed.data.choices[0].message;
+          if (!answer.tool_calls?.length) {
+            const text = answer.content?.trim();
+            ensure(text, 502);
+            ensure((await tx(actor)).revision === revision, 409);
+            return reply({ text, sources });
+          }
+          messages.push(answer);
+          for (const call of answer.tool_calls) {
+            signal.throwIfAborted();
+            const name = call.function.name;
             ensure(
-              current.account === account && current.member === member,
+              tools.some((t) => t.function.name === name),
               403,
             );
-            ensure(current.revision === revision, 409);
-            if (write) {
-              ensure(writes, 403);
-              await q(
-                "DELETE FROM mcp_grant WHERE client='nest-chat' AND expires<=now()",
+            ensure(sources.length < 12, 422);
+            const args = z
+              .record(z.string(), z.unknown())
+              .safeParse(JSON.parse(call.function.arguments));
+            ensure(args.success, 422);
+            ensure(!bound.some((k) => Object.hasOwn(args.data, k)), 403);
+            const write = name.startsWith("request_");
+            const params: Record<string, unknown> = { ...args.data };
+            if (!["list_stays", "list_merchants"].includes(name))
+              Object.assign(params, { stayId: b.stay, month: b.month });
+            if (write)
+              Object.assign(params, { revision, idempotencyKey: b.turn });
+            sources.push(name);
+            emit({ type: "tool", name });
+            const result = await tx(async (q) => {
+              const current = await actor(q);
+              ensure(
+                current.account === account && current.member === member,
+                403,
               );
-              const [row] = await q(
-                `INSERT INTO mcp_grant(account,client,resource,scopes,stays,challenge,redirect,access,expires)
+              ensure(current.revision === revision, 409);
+              if (write) {
+                ensure(writes, 403);
+                await q(
+                  "DELETE FROM mcp_grant WHERE client='nest-chat' AND expires<=now()",
+                );
+                const [row] = await q(
+                  `INSERT INTO mcp_grant(account,client,resource,scopes,stays,challenge,redirect,access,expires)
  VALUES($1,'nest-chat',$2,$3,$4,'','',$5,now()+interval '10 minutes')
  ON CONFLICT(access) DO UPDATE SET last_used=now() WHERE mcp_grant.resource=excluded.resource AND mcp_grant.account=excluded.account RETURNING id`,
-                [
-                  account,
-                  resource,
-                  grant.scopes,
-                  grant.stays,
-                  digest(resource + "|" + b.turn),
-                ],
+                  [
+                    account,
+                    resource,
+                    grant.scopes,
+                    grant.stays,
+                    digest(resource + "|" + b.turn),
+                  ],
+                );
+                ensure(row, 403);
+                grant.id = row.id;
+              }
+              const out = await execute(q, grant, name, params, writes);
+              if (!write) return out;
+              const { changeId } = z.object({ changeId: z.uuid() }).parse(out);
+              const preview = await reviewChange(
+                q,
+                account,
+                resource,
+                changeId,
+                "review",
               );
-              ensure(row, 403);
-              grant.id = row.id;
-            }
-            const out = await execute(q, grant, name, params, writes);
-            if (!write) return out;
-            const { changeId } = z.object({ changeId: z.uuid() }).parse(out);
-            const preview = await reviewChange(
-              q,
-              account,
-              resource,
-              changeId,
-              "review",
-            );
-            if (preview.status !== "PENDING") return outcome(preview.status);
-            ensure("details" in preview, 502);
-            return reply({
-              text: "Check the details below before saving.",
-              sources,
-              review: {
-                id: changeId,
-                title: preview.title,
-                details: preview.details,
-                expiresAt: preview.expiresAt,
-              },
+              if (preview.status !== "PENDING") return outcome(preview.status);
+              ensure("details" in preview, 502);
+              return reply({
+                text: "Check the details below before saving.",
+                sources,
+                review: {
+                  id: changeId,
+                  title: preview.title,
+                  details: preview.details,
+                  expiresAt: preview.expiresAt,
+                },
+              });
             });
-          });
-          if (result instanceof Response) return result;
-          const content = JSON.stringify(result, (field, value) =>
-            field === "aliases" || field === "iconKey" || field === "stayId"
-              ? undefined
-              : value,
-          );
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content:
-              Buffer.byteLength(content) > 20000
-                ? '{"error":"Narrow your query or request a smaller page."}'
-                : content,
-          });
+            if (result instanceof Response) return result;
+            const content = JSON.stringify(result, (field, value) =>
+              field === "aliases" || field === "iconKey" || field === "stayId"
+                ? undefined
+                : value,
+            );
+            messages.push({
+              role: "tool",
+              tool_call_id: call.id,
+              content:
+                Buffer.byteLength(content) > 20000
+                  ? '{"error":"Narrow your query or request a smaller page."}'
+                  : content,
+            });
+          }
         }
-      }
-      throw new Failure(422);
+        throw new Failure(422);
+      };
+      return stream
+        ? streamChat(run, statusOf)
+        : await run(() => {}, req.signal);
     } catch (e) {
-      const status =
-        e instanceof Failure
-          ? e.status
-          : e instanceof ToolError
-            ? ["STALE_REVISION", "MONTH_LOCKED", "KEY_CONFLICT"].includes(
-                e.message,
-              )
-              ? 409
-              : e.message === "FORBIDDEN" || e.message === "NOT_FOUND"
-                ? 403
-                : 422
-            : e instanceof SyntaxError
-              ? 400
-              : e instanceof DOMException
-                ? 504
-                : 503;
+      const status = statusOf(e);
       return Response.json({ error: status }, { status, headers });
     }
   };

@@ -40,3 +40,9 @@ export const chatReply = z.strictObject({
 });
 export type ChatRequest = z.infer<typeof chatRequest>;
 export type ChatReply = z.infer<typeof chatReply>;
+
+export type ChatEvent =
+  | { type: "delta"; text: string }
+  | { type: "tool"; name: string }
+  | { type: "done"; reply: ChatReply }
+  | { type: "error"; status: number };

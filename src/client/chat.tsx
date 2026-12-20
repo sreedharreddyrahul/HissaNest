@@ -1,3 +1,4 @@
+import { readChat } from "./chat-stream.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -59,6 +60,8 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
     [input, setInput] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [draft, setDraft] = useState(""),
+    [tool, setTool] = useState("");
   const [retry, setRetry] = useState<Extract<ChatRequest, { action: "ask" }>>();
   const [review, setReview] = useState<ChatReply["review"]>();
   const dialog = useRef<HTMLDialogElement>(null),
@@ -82,7 +85,7 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
     const el = log.current;
     if (el) el.scrollTop = el.scrollHeight;
     if (!busy && !review && dialog.current?.open) area.current?.focus();
-  }, [lines, busy, review, error]);
+  }, [lines, busy, review, error, draft, tool]);
   if (!config?.enabled) return null;
   function clear() {
     setRetry(undefined);
@@ -126,20 +129,35 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-hissanest": "1" },
+        headers: {
+          accept:
+            request.action === "ask"
+              ? "application/x-ndjson"
+              : "application/json",
+          "content-type": "application/json",
+          "x-hissanest": "1",
+        },
         body: JSON.stringify(request),
         signal: AbortSignal.any([ac.signal, AbortSignal.timeout(50000)]),
       });
-      if (!res.ok) {
-        if (res.status === 424 && request.action === "ask") setRetry(request);
+      const event = await readChat(res, (part) => {
+        if (part.type === "delta") setDraft((text) => text + part.text);
+        else {
+          setDraft("");
+          setTool(part.name);
+        }
+      });
+      ac.signal.throwIfAborted();
+      if (event.type === "error") {
+        if (event.status === 424 && request.action === "ask") setRetry(request);
         setError(
-          errors[res.status] ?? "Ask Nest is unavailable. Try again later.",
+          errors[event.status] ?? "Ask Nest is unavailable. Try again later.",
         );
-        if (decision && [401, 403, 409].includes(res.status))
+        if (decision && [401, 403, 409].includes(event.status))
           setReview(undefined);
         return;
       }
-      const data: ChatReply = await res.json();
+      const data = event.reply;
       setLines((prev) => [
         ...prev.slice(-39),
         {
@@ -159,6 +177,8 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
             : "Connection interrupted. Try again.",
       );
     } finally {
+      setTool("");
+      setDraft("");
       setBusy(false);
       controller.current = null;
     }
@@ -280,9 +300,20 @@ export function NestChat({ stay, month, name, refresh, disabled }: Props) {
                 )}
               </div>
             ))}
-            {busy && (
+            {busy && draft && (
+              <div className="chat-line assistant streaming" aria-live="off">
+                <p>{draft}</p>
+              </div>
+            )}
+            {busy && !draft && (
               <p role="status" className="chat-working">
-                {review ? "Checking decision…" : "Checking your Nest…"}
+                {review
+                  ? "Checking decision…"
+                  : labels[tool]
+                    ? "Checking " + labels[tool].toLowerCase() + "…"
+                    : tool.startsWith("request_")
+                      ? "Preparing your review…"
+                      : "Checking your Nest…"}
               </p>
             )}
             {review && (

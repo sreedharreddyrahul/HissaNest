@@ -252,3 +252,23 @@
 .nest-chat .chat-working {
   color: #6543cb;
 }
+.chat-line.streaming p::after {
+  content: "";
+  display: inline-block;
+  width: 0.46em;
+  height: 0.94em;
+  margin-left: 0.2em;
+  border-radius: 2px;
+  vertical-align: -0.08em;
+  background: #6543cb;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-line.streaming p::after {
+    animation: chat-cursor 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes chat-cursor {
+    to {
+      opacity: 0.3;
+    }
+  }
+}

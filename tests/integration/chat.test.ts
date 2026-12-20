@@ -73,6 +73,10 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
           !payload.tools.some((t: any) => t.function.name === "approve"),
         );
         const response = queue.shift();
+        if (response instanceof Response) {
+          assert.equal(payload.stream, true);
+          return response;
+        }
         if (!response) return new Response("secret-test", { status: 502 });
         return Response.json({
           choices: [
@@ -85,11 +89,17 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
         });
       },
     );
-    const send = (body: object, site = origin, cookie = "test") =>
+    const send = (
+      body: object,
+      site = origin,
+      cookie = "test",
+      accept = "application/json",
+    ) =>
       app(
         new Request(origin + "/api/chat", {
           method: "POST",
           headers: {
+            accept,
             origin: site,
             cookie: "__Host-sid=" + cookie,
             "content-type": "application/json",
@@ -165,6 +175,83 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
     );
     queue.push({ role: "assistant", content: "Please specify a bill." });
     assert.equal((await send({ ...ask(), standardRoute: true })).status, 200);
+    const streamAsk = () => send(ask(), origin, "test", "application/x-ndjson");
+    const frame = (delta: object, finish_reason: string | null = null) =>
+      "data: " +
+      JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] }) +
+      "\r\n\r\n";
+    const sse = { "content-type": "text/event-stream" };
+    const end = "data: [DONE]\n\n";
+    let push!: ReadableStreamDefaultController<Uint8Array>;
+    queue.push(
+      new Response(
+        ": processing\n\n" +
+          frame({
+            tool_calls: [
+              {
+                index: 0,
+                id: "one",
+                type: "function",
+                function: { name: "get_month_summary", arguments: "{" },
+              },
+            ],
+          }) +
+          frame(
+            { tool_calls: [{ index: 0, function: { arguments: "}" } }] },
+            "tool_calls",
+          ) +
+          frame({ content: "" }, "tool_calls") +
+          end,
+        { headers: sse },
+      ),
+      new Response(
+        new ReadableStream({
+          start(c) {
+            push = c;
+          },
+        }),
+        { headers: sse },
+      ),
+    );
+    const streamed = await streamAsk();
+    assert.match(streamed.headers.get("content-type") ?? "", /ndjson/);
+    const reader = streamed
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    assert.deepEqual(JSON.parse((await reader.read()).value!), {
+      type: "tool",
+      name: "get_month_summary",
+    });
+    const first = Buffer.from(frame({ content: "₹0", reasoning: "hidden" }));
+    const cut = first.indexOf("₹") + 1;
+    push.enqueue(first.subarray(0, cut));
+    push.enqueue(first.subarray(cut));
+    assert.deepEqual(JSON.parse((await reader.read()).value!), {
+      type: "delta",
+      text: "₹0",
+    });
+    push.enqueue(
+      Buffer.from(frame({ content: " paid." }) + frame({}, "stop") + end),
+    );
+    push.close();
+    let rest = "";
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      rest += next.value;
+    }
+    const events = rest
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(events.at(-1), {
+      type: "done",
+      reply: { text: "₹0 paid.", sources: ["get_month_summary"] },
+    });
+    queue.push(new Response(frame({ content: "partial" }), { headers: sse }));
+    const interrupted = await (await streamAsk()).text();
+    assert.match(interrupted, /"type":"error"/);
+    assert.doesNotMatch(interrupted, /"type":"done"/);
     await tx((q) => q('UPDATE "Throttle" SET hits=1000'));
     assert.equal((await send(ask())).status, 429);
   } finally {

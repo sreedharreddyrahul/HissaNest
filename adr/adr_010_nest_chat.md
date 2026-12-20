@@ -15,3 +15,7 @@ The app limits each account to 8 questions per minute and 20 per 24-hour window 
 Verify GET /api/chat returns enabled and writes flags, anonymous POST returns 401, and a signed-in synthetic account can read a balance, review a proposed change and reject it without a ledger mutation. Verify acceptance updates the dashboard and duplicate decisions produce the same receipt. Avoid logging messages, headers, tool data or tokens.
 
 References include OpenRouter's [chat quickstart](https://openrouter.ai/docs/cookbook/get-started/quickstart), [human review](https://openrouter.ai/docs/cookbook/building-agents/hitl-tools), [free routing](https://openrouter.ai/docs/cookbook/get-started/free-models-router-playground) and [MCP integration](https://openrouter.ai/docs/cookbook/coding-agents/mcp-servers).
+
+## Incremental answers
+
+Questions with `Accept: application/x-ndjson` receive newline-delimited JSON after authorization. Text deltas are provisional. A tool event clears any provisional preamble. Only a final validated reply enters history or displays a review. An error or interrupted connection discards the draft. Tool arguments, provider reasoning and raw errors stay off the wire. Cancellation aborts generation. Decisions and older clients retain JSON responses.
