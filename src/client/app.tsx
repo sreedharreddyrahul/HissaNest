@@ -7,7 +7,7 @@ import type { Result, Nest, Resident, View } from "../contracts/nest.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Profile } from "./profile.tsx";
-import { Logo, NestLoader } from "./logo.tsx";
+import { Logo } from "./logo.tsx";
 import { useState, useEffect, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { startAuthentication } from "@simplewebauthn/browser";
@@ -396,12 +396,10 @@ function App() {
       await api({ action: "logout" });
       location.reload();
     });
+  // Keep the root empty until we can replace the initial splash with content or a retry.
+  if (page === "loading" && !error) return null;
   const form =
-    page === "loading" ? (
-      error ? null : (
-        <NestLoader />
-      )
-    ) : page !== "home" ? (
+    page !== "loading" && page !== "home" ? (
       <div className="welcome">
         <aside>
           <span className="eyebrow">SHARED LIVING</span>

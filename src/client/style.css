@@ -1,3 +1,4 @@
+@import "./loader.css";
 @import "../shared/select.css";
 @font-face {
   font-family: Inter;
@@ -1170,47 +1171,6 @@ summary strong,
 }
 .profile-card button:hover {
   background: #fff2f4;
-}
-.nest-loader {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  min-height: 62vh;
-  gap: 22px;
-  font-size: 17px;
-  font-weight: 620;
-  letter-spacing: -0.4px;
-}
-.nest-motion img {
-  display: block;
-}
-.nest-motion::after {
-  content: "";
-  display: block;
-  margin: 8px auto 0;
-  width: 48px;
-  height: 6px;
-  border-radius: 50%;
-  background: #6744ea26;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .nest-motion img {
-    animation: nest-lift 1.55s ease-in-out infinite;
-  }
-  .nest-motion::after {
-    animation: nest-shadow 1.55s ease-in-out infinite;
-  }
-}
-@keyframes nest-lift {
-  50% {
-    transform: translateY(-11px);
-  }
-}
-@keyframes nest-shadow {
-  50% {
-    transform: scaleX(0.68);
-    opacity: 0.42;
-  }
 }
 @media (max-width: 540px) {
   .top .frame {
