@@ -535,49 +535,51 @@ export function Workspace(p: Props) {
     </section>
   );
   const summary = (
-    <section className="summary">
-      <div>
-        <small>
-          <Wallet size={17} />
-          {due < 0
-            ? "You owe"
-            : due > 0
-              ? "You’re owed"
-              : locked
-                ? "Outstanding balance"
-                : "Your balance"}
-        </small>
-        <strong>{expenses.length ? money(due) : "—"}</strong>
-        <button onClick={() => go("Settlements")}>
-          {locked
-            ? "View settlements"
-            : expenses.length
-              ? "View estimate"
-              : "Review balances"}{" "}
-          <ArrowRight size={16} />
-        </button>
+    <section className="summary" aria-label="Monthly balances">
+      <div className="summary-metrics">
+        <div>
+          <small>
+            <Wallet size={17} />
+            {due < 0
+              ? "You owe"
+              : due > 0
+                ? "You’re owed"
+                : locked
+                  ? "Settled"
+                  : "Your balance"}
+          </small>
+          <strong>{expenses.length ? money(due) : "—"}</strong>
+        </div>
+        <div>
+          <small>
+            <ReceiptText size={17} />
+            You paid
+          </small>
+          <strong>{money(paid)}</strong>
+        </div>
+        <div>
+          <small>
+            <ChartPie size={17} />
+            Your share
+          </small>
+          <strong>{money(share)}</strong>
+        </div>
+        <div>
+          <small>
+            <House size={17} />
+            Flat total
+          </small>
+          <strong>{money(flat.total)}</strong>
+        </div>
       </div>
-      <div>
-        <small>
-          <ReceiptText size={17} />
-          You paid
-        </small>
-        <strong>{money(paid)}</strong>
-      </div>
-      <div>
-        <small>
-          <ChartPie size={17} />
-          Your share
-        </small>
-        <strong>{money(share)}</strong>
-      </div>
-      <div>
-        <small>
-          <House size={17} />
-          Flat total
-        </small>
-        <strong>{money(flat.total)}</strong>
-      </div>
+      <button onClick={() => go("Settlements")}>
+        {locked
+          ? "View settlements"
+          : expenses.length
+            ? "View estimate"
+            : "Review balances"}{" "}
+        <ArrowRight size={16} />
+      </button>
       {p.art}
     </section>
   );
