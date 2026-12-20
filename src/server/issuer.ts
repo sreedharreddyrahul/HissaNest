@@ -289,8 +289,8 @@ export function issuer(
         if (b.action === "connections")
           return reply(
             await q(
-              "SELECT id,client,scopes,stays,expires,last_used FROM mcp_grant WHERE account=$1 AND access IS NOT NULL",
-              [user.account],
+              "SELECT id,client,scopes,stays,expires,last_used FROM mcp_grant WHERE account=$1 AND resource=$2 AND access IS NOT NULL",
+              [user.account,resource],
             ),
           );
         const params = auth(supported).parse(

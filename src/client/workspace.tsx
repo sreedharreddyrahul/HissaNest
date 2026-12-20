@@ -1,3 +1,4 @@
+import { NestChat } from "./chat.tsx";
 import { PhotoEditor, EditPhoto, type Photo } from "./profile-photo.tsx";
 import {
   outstanding,
@@ -83,6 +84,7 @@ type Props = {
   tab: Tab;
   busy: boolean;
   refreshExpenses: () => Promise<void>;
+  refreshChat: () => Promise<void>;
   go: (t: Tab) => void;
   open: (form: string) => void;
   change: (id: string) => void;
@@ -710,7 +712,19 @@ export function Workspace(p: Props) {
                 }
               >
                 <div>
-                  <h1>{tab === "Expenses" ? "Shared expenses" : tab}</h1>
+                  <div className="chat-heading">
+                    <h1>{tab === "Expenses" ? "Shared expenses" : tab}</h1>
+                    {tab === "Dashboard" && (
+                      <NestChat
+                        key={nest.id + month}
+                        stay={nest.id}
+                        month={month}
+                        name={nest.name}
+                        disabled={busy}
+                        refresh={p.refreshChat}
+                      />
+                    )}
+                  </div>
                   <p>
                     {tab === "Dashboard"
                       ? "Your household overview"
