@@ -2,6 +2,13 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
+.projection-caption {
+  margin-top: 4px;
+  min-height: 28px;
+}
+.projection-caption .link {
+  margin-left: auto;
+}
 .trend-scope {
   font-size: 12px;
 }
@@ -286,5 +293,23 @@
   }
   .trend-panel h2 svg {
     display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .trend-panel .projection-toggle {
+    width: 100%;
+    margin-top: 10px;
+  }
+  .projection-toggle button {
+    flex: 1;
+  }
+  .trend-panel .projection-caption {
+    margin-top: 10px;
+  }
+  .projection-caption .trend-scope {
+    flex: 1;
+    min-width: 125px;
+    line-height: 1.4;
   }
 }

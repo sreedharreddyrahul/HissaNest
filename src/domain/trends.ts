@@ -8,6 +8,22 @@ export function nestSpending(expenses: Expense[]) {
   return { shared, total: shared.reduce((sum, e) => sum + e.amount, 0) };
 }
 
+export type SpendingScope = "Nest" | "Personal";
+export type ProjectionExpense = Expense & { billAmount?: number };
+
+// Keep the original bill total for payer details while projecting just my share.
+export function projectionExpenses(
+  expenses: Expense[],
+  scope: SpendingScope,
+  me: string,
+): ProjectionExpense[] {
+  if (scope === "Nest") return nestSpending(expenses).shared;
+  return expenses.flatMap((e) => {
+    const amount = e.shares[me] ?? 0;
+    return amount > 0 ? [{ ...e, amount, billAmount: e.amount }] : [];
+  });
+}
+
 export function previousMonth(month: string) {
   const date = new Date(month + "-01T00:00Z");
   date.setUTCMonth(date.getUTCMonth() - 1);
@@ -86,8 +102,11 @@ export function spendingTrend(
 }
 
 export type Metric = "category" | "share" | "paid";
-export function spendGroups(expenses: Expense[], metric: Metric) {
-  const groups = new Map<string, { expense: Expense; amount: number }[]>();
+export function spendGroups(expenses: ProjectionExpense[], metric: Metric) {
+  const groups = new Map<
+    string,
+    { expense: ProjectionExpense; amount: number }[]
+  >();
   for (const expense of expenses) {
     const entries: [string, number][] =
       metric === "share"

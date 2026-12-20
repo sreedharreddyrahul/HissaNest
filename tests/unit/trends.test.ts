@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   nestSpending,
+  projectionExpenses,
+  type SpendingScope,
   previousMonth,
   spendingTrend,
   spendGroups,
@@ -93,4 +95,47 @@ test("Nest spending counts the entire shared bill once and excludes single-perso
   });
   assert.equal(nestSpending([personal, solo]).total, 0);
   assert.equal(nestSpending([]).total, 0);
+});
+
+test("Nest and Personal projections use the same scope for spending, history and unpaid bills", () => {
+  const shared = expense("2026-05-01", 501, "FOOD", "b");
+  const current = [
+    shared,
+    { ...expense("2026-05-02", 100), shares: { a: 100 } },
+    { ...expense("2026-05-03", 800), shares: { b: 800 } },
+    { ...expense("2026-05-04", 1000), shares: { b: 500, c: 500 } },
+  ];
+  const prior = [
+    expense("2026-04-01", 3000),
+    expense("2026-04-03", 5000, "RENT"),
+    { ...expense("2026-04-04", 600), shares: { a: 600 } },
+  ];
+  const trend = (scope: SpendingScope) =>
+    spendingTrend(
+      "2026-05",
+      "2026-05-11",
+      projectionExpenses(current, scope, "a"),
+      projectionExpenses(prior, scope, "a"),
+    );
+  const nest = trend("Nest"),
+    personal = trend("Personal");
+  assert.equal(nest.spent, 1501);
+  assert.equal(nest.previous[30], 8000);
+  assert.equal(nest.forecast, 8501);
+  assert.equal(personal.spent, 351);
+  assert.equal(personal.previous[30], 4600);
+  assert.equal(personal.forecast, 4251);
+  assert.equal(personal.actual[1], 251);
+  assert.equal(shared.amount, 501);
+  const rows = spendGroups(
+    projectionExpenses(current, "Personal", "a"),
+    "paid",
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.amount]),
+    [
+      ["b", 251],
+      ["a", 100],
+    ],
+  );
 });

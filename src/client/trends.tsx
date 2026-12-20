@@ -3,6 +3,9 @@ import { ChevronDown, ChartNoAxesCombined, ArrowUpRight } from "lucide-react";
 import { indiaToday, type Expense } from "../domain/ledger.ts";
 import {
   previousMonth,
+  projectionExpenses,
+  type SpendingScope,
+  type ProjectionExpense,
   spendingTrend,
   spendGroups,
   type Metric,
@@ -14,6 +17,9 @@ import { MerchantIcon } from "./merchants.tsx";
 import "./trends.css";
 
 type Props = {
+  me: string;
+  scope: SpendingScope;
+  setScope: (scope: SpendingScope) => void;
   month: string;
   nest: string;
   expenses: Expense[];
@@ -176,7 +182,7 @@ function Breakdown({
   total,
 }: {
   metric: Metric;
-  expenses: Expense[];
+  expenses: ProjectionExpense[];
   name: Props["name"];
   total: number;
 }) {
@@ -200,7 +206,8 @@ function Breakdown({
               <span>
                 {e.title}
                 <small>
-                  {displayDate(e.date)} · {name(e.payer)} paid {money(e.amount)}
+                  {displayDate(e.date)} · {name(e.payer)} paid{" "}
+                  {money(e.billAmount ?? e.amount)}
                 </small>
               </span>
               <b>{money(amount)}</b>
@@ -214,6 +221,9 @@ function Breakdown({
 }
 
 export function Trends({
+  me,
+  scope,
+  setScope,
   month,
   nest,
   expenses,
@@ -246,7 +256,14 @@ export function Trends({
       live = false;
     };
   }, [before, month, nest, retry, expenses, future]);
-  const t = spendingTrend(month, today, expenses, prior ?? null);
+  const personal = scope === "Personal";
+  const current = projectionExpenses(expenses, scope, me);
+  const t = spendingTrend(
+    month,
+    today,
+    current,
+    prior ? projectionExpenses(prior, scope, me) : null,
+  );
   const baseline = t.previous[t.priorDays];
   const diff = (t.forecast ?? t.spent) - baseline;
   const open = t.days > t.elapsed;
@@ -258,15 +275,35 @@ export function Trends({
             <ChartNoAxesCombined size={20} />
             {t.forecast !== null ? "Projected spending" : "Spending overview"}
           </h2>
+          <div
+            className="trend-switch projection-toggle"
+            role="group"
+            aria-label="Spending scope"
+          >
+            {(["Nest", "Personal"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={scope === option}
+                onClick={() => setScope(option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="bar projection-caption">
+          <small className="trend-scope">
+            {personal
+              ? "Your share of shared bills plus your own expenses"
+              : "Full value of bills shared by two or more people"}
+          </small>
           {compact && (
             <button className="link" onClick={expand}>
               View breakdown <ArrowUpRight size={16} />
             </button>
           )}
         </div>
-        <small className="trend-scope">
-          Includes shared and personal expenses
-        </small>
         {future ? (
           <p>Spending will appear when this month starts.</p>
         ) : (
@@ -311,9 +348,12 @@ export function Trends({
                 )}
               </div>
               {t.spent || baseline ? (
-                <Chart data={t} month={month} />
+                <Chart key={scope} data={t} month={month} />
               ) : (
-                <p>No expenses recorded yet.</p>
+                <p>
+                  No {personal ? "personal spending" : "shared bills"} recorded
+                  yet.
+                </p>
               )}
             </div>
             {prior === null ? (
@@ -332,11 +372,11 @@ export function Trends({
                 </summary>
                 {t.usePace ? (
                   <p>
-                    No expenses were recorded last month. We add{" "}
-                    {money(t.expectedVariable)} for the remaining{" "}
-                    {t.days - t.elapsed} days at this month’s daily average for
-                    variable expenses. This estimate excludes future fixed
-                    bills.
+                    There was no {personal ? "personal" : "shared"} spending
+                    last month. We add {money(t.expectedVariable)} for the
+                    remaining {t.days - t.elapsed} days at this month’s daily
+                    average for variable expenses. This estimate excludes future
+                    fixed bills.
                   </p>
                 ) : (
                   <p>
@@ -360,12 +400,14 @@ export function Trends({
         )}
       </section>
       {!compact && (
-        <div className="trend-breakdowns">
+        <div className="trend-breakdowns" key={scope}>
           <section>
             <h2>By category</h2>
-            <small>Share of household spending</small>
+            <small>
+              {personal ? "Share of your spending" : "Share of Nest spending"}
+            </small>
             <Breakdown
-              expenses={expenses}
+              expenses={current}
               metric="category"
               total={t.spent}
               name={name}
@@ -373,27 +415,31 @@ export function Trends({
           </section>
           <section>
             <div className="bar">
-              <h2>By person</h2>
-              <div className="trend-switch">
-                {(["share", "paid"] as const).map((m) => (
-                  <button
-                    key={m}
-                    aria-pressed={metric === m}
-                    onClick={() => choose(m)}
-                  >
-                    {m === "share" ? "Share" : "Paid"}
-                  </button>
-                ))}
-              </div>
+              <h2>{personal ? "By payer" : "By person"}</h2>
+              {!personal && (
+                <div className="trend-switch">
+                  {(["share", "paid"] as const).map((m) => (
+                    <button
+                      key={m}
+                      aria-pressed={metric === m}
+                      onClick={() => choose(m)}
+                    >
+                      {m === "share" ? "Share" : "Paid"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <small>
-              {metric === "share"
-                ? "Each person’s portion of the bills"
-                : "How much each person paid upfront"}
+              {personal
+                ? "Your share grouped by who paid upfront"
+                : metric === "share"
+                  ? "Each person’s portion of the bills"
+                  : "How much each person paid upfront"}
             </small>
             <Breakdown
-              expenses={expenses}
-              metric={metric}
+              expenses={current}
+              metric={personal ? "paid" : metric}
               total={t.spent}
               name={name}
             />

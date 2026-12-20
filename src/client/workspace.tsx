@@ -5,7 +5,7 @@ import {
   settlementGroups,
   shareStatus,
 } from "../domain/settlements.ts";
-import { nestSpending } from "../domain/trends.ts";
+import { nestSpending, type SpendingScope } from "../domain/trends.ts";
 import { Trends } from "./trends.tsx";
 import { money } from "./money.ts";
 import { Settlements } from "./settlements.tsx";
@@ -378,6 +378,7 @@ export function Workspace(p: Props) {
       // The sidebar still works when browser storage is disabled.
     }
   }
+  const [scope, setScope] = useState<SpendingScope>("Nest");
   const [trends, showTrends] = useState(false);
   const [adding, add] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -749,6 +750,9 @@ export function Workspace(p: Props) {
                 <>
                   {summary}
                   <Trends
+                    me={nest.me}
+                    scope={scope}
+                    setScope={setScope}
                     compact
                     key={nest.id + month}
                     nest={nest.id}
@@ -872,6 +876,9 @@ export function Workspace(p: Props) {
                   </div>
                   {trends && (
                     <Trends
+                      me={nest.me}
+                      scope={scope}
+                      setScope={setScope}
                       key={nest.id + month}
                       nest={nest.id}
                       month={month}
