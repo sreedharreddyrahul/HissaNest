@@ -15,6 +15,8 @@ export function gateway(
   const base = new URL(resource).origin,
     metadata = base + "/.well-known/oauth-protected-resource/mcp";
   const scopes = ["stays:read", "ledger:read", "availability:read"];
+  if (process.env.MCP_WRITES_ENABLED === "true")
+    scopes.push("expenses:write", "availability:write", "settlements:write");
   const error = (status: number) =>
     new Response(null, {
       status,

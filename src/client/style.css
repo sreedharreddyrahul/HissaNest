@@ -1276,3 +1276,18 @@ summary strong,
 .date-field small {
   color: #a73847;
 }
+.connected .change-details {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.change-details li {
+  padding: 8px 12px;
+  border-bottom: 1px solid #e6e5ef;
+  font-variant-numeric: tabular-nums;
+}
+.change-details li:first-child {
+  background: #f0edff;
+  border-radius: 10px;
+  font-weight: 700;
+}

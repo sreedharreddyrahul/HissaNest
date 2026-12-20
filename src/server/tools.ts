@@ -1,3 +1,10 @@
+import {
+  changeTools,
+  requestChange,
+  ToolError,
+  type Grant,
+} from "./changes.ts";
+export { ToolError } from "./changes.ts";
 import { outstanding, estimatePayments } from "../domain/settlements.ts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -222,22 +229,30 @@ const tools = [
     },
   ),
 ];
-export class ToolError extends Error {}
+
 const fail = (code = "INVALID_INPUT"): never => {
   throw new ToolError(code);
 };
-type Grant = { id: string; account: string; stays: string[]; scopes: string[] };
+
 export async function execute(
   q: Query,
   g: Grant,
   name: string,
   input: unknown,
+  writes = false,
 ) {
   const allowed = tools.filter((t) =>
     t.permissions.every((x) => g.scopes.includes(x)),
   );
-  if (name === "tools/list") return { tools: allowed.map((t) => t.definition) };
+  if (name === "tools/list")
+    return {
+      tools: [
+        ...allowed.map((t) => t.definition),
+        ...(writes ? changeTools(g) : []),
+      ],
+    };
   const t = allowed.find((x) => x.definition.name === name);
+  if (!t && writes) return requestChange(q, g, name, input);
   if (!t) throw new ToolError("FORBIDDEN");
   const parsed = t.args.safeParse(input);
   if (!parsed.success) throw new ToolError("INVALID_INPUT");

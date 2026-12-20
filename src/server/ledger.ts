@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { applyCredit, lockPayments, record } from "./settlements.ts";
 import type { Mutation } from "../contracts/nest.ts";
 import type { Query } from "./db.ts";
@@ -26,6 +27,7 @@ export async function mutate(
   b: Mutation,
   me: { id: string; isAdmin: boolean },
   check: (value: unknown, status?: number) => void,
+  target?: { id: string; edit: boolean },
 ) {
   const args = [b.stay, b.month];
   if (
@@ -99,20 +101,39 @@ export async function mutate(
         409,
       );
     const shares = equal(b.amount, ids);
+    const id = target?.id ?? randomUUID();
+    const values = [
+      ...args,
+      id,
+      me.id,
+      b.title,
+      b.kind,
+      fixed(b.kind) ? "OWNERS_EQUAL" : "MANUAL",
+      b.amount,
+      b.date,
+      merchantId,
+    ];
+    if (target?.edit) {
+      const updated = await q(
+        `UPDATE "Expense" SET title=$5,kind=$6,rule=$7,"amountPaise"=$8,"startsOn"=$9,"endsOn"=$9,"merchantId"=$10,"merchantName"=NULL
+        WHERE "stayId"=$1 AND month=$2 AND id=$3 AND "payerId"=$4 AND "approvedAt" IS NOT NULL RETURNING id`,
+        values,
+      );
+      check(updated.length);
+      await q(
+        'DELETE FROM "ExpenseShare" WHERE "stayId"=$1 AND month=$2 AND "expenseId"=$3',
+        [...args, id],
+      );
+    } else {
+      await q(
+        `INSERT INTO "Expense" ("stayId",month,id,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt","merchantId")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,now(),$10)`,
+        values,
+      );
+    }
     await q(
-      `WITH new_expense AS (INSERT INTO "Expense" ("stayId",month,"payerId",title,kind,rule,"amountPaise","startsOn","endsOn","approvedAt","merchantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,now(),$10) RETURNING id,"stayId",month)
- INSERT INTO "ExpenseShare" SELECT e."stayId",e.month,e.id,s.key::uuid,s.value::bigint FROM new_expense e CROSS JOIN jsonb_each_text($9::jsonb) s`,
-      [
-        ...args,
-        me.id,
-        b.title,
-        b.kind,
-        fixed(b.kind) ? "OWNERS_EQUAL" : "MANUAL",
-        b.amount,
-        b.date,
-        JSON.stringify(shares),
-        merchantId,
-      ],
+      `INSERT INTO "ExpenseShare" SELECT $1,$2,$3,s.key::uuid,s.value::bigint FROM jsonb_each_text($4::jsonb) s`,
+      [...args, id, JSON.stringify(shares)],
     );
   } else if (b.action === "removeExpense") {
     const params = [...args, b.expense];

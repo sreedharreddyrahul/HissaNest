@@ -1,3 +1,4 @@
+import { reviewChange, writeScopes } from "./changes.ts";
 import OAuth from "@node-oauth/oauth2-server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -14,20 +15,21 @@ const redirects = [
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const random = () => randomBytes(32).toString("base64url");
 const opaque = z.string().regex(/^[\w-]{43}$/);
-const auth = z.object({
-  client_id: z.literal(client),
-  redirect_uri: z.string().refine((s) => redirects.includes(s)),
-  response_type: z.literal("code"),
-  resource: z.literal(resource),
-  state: z.string().min(1).max(512),
-  code_challenge_method: z.literal("S256"),
-  code_challenge: opaque,
-  scope: z
-    .string()
-    .default(scopes.join(" "))
-    .transform((s) => s.split(" "))
-    .refine((xs) => xs.every((s) => scopes.includes(s))),
-});
+const auth = (supported: string[]) =>
+  z.object({
+    client_id: z.literal(client),
+    redirect_uri: z.string().refine((s) => redirects.includes(s)),
+    response_type: z.literal("code"),
+    resource: z.literal(resource),
+    state: z.string().min(1).max(512),
+    code_challenge_method: z.literal("S256"),
+    code_challenge: opaque,
+    scope: z
+      .string()
+      .default(scopes.join(" "))
+      .transform((s) => s.split(" "))
+      .refine((xs) => xs.every((s) => supported.includes(s))),
+  });
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const bad = (status = 400, error = "invalid_request") =>
@@ -118,7 +120,13 @@ async function redeem(q: Query, b: Record<string, string>) {
     scope: row.scopes.join(" "),
   });
 }
-export function issuer(tx: Transaction, origin: string, verifier: string) {
+export function issuer(
+  tx: Transaction,
+  origin: string,
+  verifier: string,
+  writes = process.env.MCP_WRITES_ENABLED === "true",
+) {
+  const supported = writes ? [...scopes, ...writeScopes] : scopes;
   return async (req: Request) => {
     try {
       const url = new URL(req.url),
@@ -138,7 +146,7 @@ export function issuer(tx: Transaction, origin: string, verifier: string) {
           authorization_endpoint: origin + "/oauth/authorize",
           token_endpoint: origin + "/oauth/token",
           revocation_endpoint: origin + "/oauth/revoke",
-          scopes_supported: scopes,
+          scopes_supported: supported,
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code"],
           response_types_supported: ["code"],
@@ -229,14 +237,15 @@ export function issuer(tx: Transaction, origin: string, verifier: string) {
                 },
                 operation.name,
                 operation.args,
+                writes,
               ),
             );
           } catch (e) {
             if (e instanceof ToolError)
               return reply({
                 code: e.message,
-                message: "Cannot perform this read.",
-                retryable: false,
+                message: "Cannot perform this operation.",
+                retryable: e.message === "UNAVAILABLE",
               });
             throw e;
           }
@@ -260,6 +269,16 @@ export function issuer(tx: Transaction, origin: string, verifier: string) {
         if (!user) return bad(401);
         await q("DELETE FROM mcp_grant WHERE expires<now()");
         await q("DELETE FROM mcp_ticket WHERE expires<now()");
+        if (writes && ["review", "approve", "reject"].includes(b.action))
+          return reply(
+            await reviewChange(
+              q,
+              user.account,
+              resource,
+              z.uuid().parse(b.id),
+              b.action,
+            ),
+          );
         if (b.action === "disconnect") {
           await q("DELETE FROM mcp_grant WHERE account=$1 AND id=$2", [
             user.account,
@@ -274,7 +293,7 @@ export function issuer(tx: Transaction, origin: string, verifier: string) {
               [user.account],
             ),
           );
-        const params = auth.parse(
+        const params = auth(supported).parse(
           fields(new URLSearchParams(z.string().parse(b.query))),
         );
         const choices = await q(
@@ -315,6 +334,7 @@ export function issuer(tx: Transaction, origin: string, verifier: string) {
         return reply({ url: redirect.href });
       });
     } catch (e) {
+      if (e instanceof ToolError) return bad(403);
       if (e instanceof SyntaxError || e instanceof z.ZodError) return bad();
       return bad(503, "temporarily_unavailable");
     }

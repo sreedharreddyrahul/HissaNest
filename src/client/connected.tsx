@@ -3,10 +3,17 @@ import { useEffect, useState } from "react";
 import { Logo } from "./logo.tsx";
 import { api } from "./api.ts";
 const permissions: Record<string, string> = {
+  "expenses:write": "Propose new bills and edits to your bills",
+  "availability:write": "Propose changes to your calendar",
+  "settlements:write": "Propose recording payments you made",
   "stays:read": "Nest names and housemates",
   "ledger:read": "Expenses, splits, balances and settlements",
   "availability:read": "Your calendar and housemate day counts",
 };
+const reviewId =
+  location.pathname === "/connected-apps"
+    ? new URLSearchParams(location.search).get("review")
+    : null;
 const manage = location.pathname === "/connected-apps";
 type Preview = {
   choices: { id: string; name: string; resident: string }[];
@@ -20,6 +27,12 @@ type Connection = {
   scopes: string[];
 };
 export function Connected() {
+  const [review, setReview] = useState<{
+    title?: string;
+    details?: string[];
+    status: string;
+    expiresAt: string;
+  }>();
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -57,29 +70,39 @@ export function Connected() {
       }
       if (!r.ok) throw Error();
       const data = await r.json();
-      if (action === "connections") setConnections(data);
+      if (reviewId) setReview(data);
+      else if (action === "connections") setConnections(data);
       else if (action === "disconnect")
         setConnections((list) => list.filter((c) => c.id !== id));
       else if (action === "preview") setPreview(data);
       else location.assign(data.url);
     } catch {
       setError(
-        "Unable to complete this request. Start a new connection from MCP Inspector.",
+        reviewId
+          ? "Unable to verify this request. Refresh to check its status or ask for a new review."
+          : "Unable to complete this request. Start a new connection from MCP Inspector.",
       );
     } finally {
       setBusy(false);
     }
   }
   useEffect(() => {
-    void act(manage ? "connections" : "preview");
+    if (reviewId) void act("review", reviewId);
+    else void act(manage ? "connections" : "preview");
   }, []);
   return (
     <main className="connected">
       <a href="/">
         <Logo />
       </a>
-      <small>DEVELOPMENT · READ ONLY</small>
-      <h1>{manage ? "Connected apps" : "Connect MCP Inspector"}</h1>
+      <small>DEVELOPMENT · MCP INSPECTOR</small>
+      <h1>
+        {reviewId
+          ? (review?.title ?? "Review change")
+          : manage
+            ? "Connected apps"
+            : "Connect MCP Inspector"}
+      </h1>
       {error ? (
         <p role="alert">{error}</p>
       ) : login ? (
@@ -90,6 +113,47 @@ export function Connected() {
         >
           Continue with Google
         </button>
+      ) : reviewId ? (
+        !review ? (
+          <p>Checking request…</p>
+        ) : review.status === "PENDING" ? (
+          <>
+            <ul className="change-details">
+              {review.details?.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+            <p>
+              Review carefully. This request expires at{" "}
+              {new Date(review.expiresAt).toLocaleTimeString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              })}{" "}
+              IST.
+            </p>
+            <div className="actions">
+              <button
+                disabled={busy}
+                className="primary"
+                onClick={() => act("approve", reviewId)}
+              >
+                Confirm change
+              </button>
+              <button disabled={busy} onClick={() => act("reject", reviewId)}>
+                Reject
+              </button>
+            </div>
+          </>
+        ) : (
+          <p role="status">
+            {review.status === "APPLIED"
+              ? "Change saved."
+              : review.status === "REJECTED"
+                ? "Change rejected."
+                : review.status === "STALE"
+                  ? "The Nest changed. Request a fresh review."
+                  : "Request expired. Request a fresh review."}
+          </p>
+        )
       ) : manage ? (
         connections.length ? (
           connections.map((c) => (
@@ -121,8 +185,10 @@ export function Connected() {
       ) : preview ? (
         <>
           <p>
-            Allow this local client to read the following for 10 minutes. It
-            cannot save changes.
+            Allow the following access for 10 minutes.{" "}
+            {preview.scopes.some((s) => s.endsWith(":write"))
+              ? "Every proposed change needs your separate confirmation here in HissaNest."
+              : "This connection is read-only."}
           </p>
           <ul>
             {preview.scopes.map((s) => (

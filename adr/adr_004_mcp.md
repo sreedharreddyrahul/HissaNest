@@ -15,7 +15,7 @@ Use one codebase and two independent, stateless Vercel MCP projects. Keep identi
 | Dev | `https://hissanest-mcp-dev.vercel.app/mcp` | `https://hissanest-dev.vercel.app` | Dev Prisma Postgres |
 | Production | `https://hissanest-mcp.vercel.app/mcp` | `https://hissanest.vercel.app` | Production Prisma Postgres |
 
-The [dev read-only pilot](../docs/mcp-dev.md) uses the dev resource above. Production is proposed and requires a separate rollout.
+The [dev reviewed-write pilot](../docs/mcp-dev.md) uses the dev resource above. Production is proposed and requires a separate rollout.
 
 ~~~mermaid
 sequenceDiagram
@@ -69,6 +69,6 @@ A shared API key cannot represent household permissions. Direct database access 
 
 ## Verification
 
-Use [ADR 0](adr_000_engineering_standards.md) for contract and integration tests, [ADR 3](adr_003_delivery.md) for release controls and the [rollout gates](../docs/mcp-deployment.md) for environment checks. The [integration test](../tests/integration/mcp.test.ts) covers the dev subset. Reviewed writes and production remain proposals.
+Use [ADR 0](adr_000_engineering_standards.md) for contract and integration tests, [ADR 3](adr_003_delivery.md) for release controls and the [rollout gates](../docs/mcp-deployment.md) for environment checks. The [integration test](../tests/integration/mcp.test.ts) covers the dev subset. The dev pilot supports reviewed expense creation and edits, availability updates and recording payments. Production remains proposed.
 
 References: [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization), [Vercel MCP hosting](https://vercel.com/docs/mcp/build), [OAuth token exchange](https://www.rfc-editor.org/rfc/rfc8693).

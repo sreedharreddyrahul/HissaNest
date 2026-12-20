@@ -382,6 +382,7 @@ export async function nestAction(
         | "removeExpense";
     }
   >,
+  expenseTarget?: { id: string; edit: boolean },
 ) {
   if (b.action === "listMerchants")
     return {
@@ -473,7 +474,13 @@ export async function nestAction(
     };
   }
   if (b.action !== "save")
-    return mutate(q, b, { id: me.id, isAdmin: me.isAdmin }, check);
+    return mutate(
+      q,
+      b,
+      { id: me.id, isAdmin: me.isAdmin },
+      check,
+      expenseTarget,
+    );
   const n = new Date(Date.parse(b.month.replace(/01$/, "28")) + 4 * 86400000);
   n.setUTCDate(0);
   check(b.days.length === n.getUTCDate(), 400);

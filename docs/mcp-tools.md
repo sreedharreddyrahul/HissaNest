@@ -1,6 +1,19 @@
 # HissaNest MCP tool contracts v1
 
-See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_004_mcp.md). The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, editing an existing expense and transferring money are outside the current ledger.
+See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_004_mcp.md). The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, transferring money are outside the current ledger.
+
+## Implemented dev write tools
+
+These contracts supersede the proposal below for the dev pilot. All four requests require stayId, month, revision and idempotencyKey. The signed-in resident must confirm in HissaNest. Changes expire with their ten-minute grant, and disconnect deletes related reviews and receipts. Deduplication and status checks are limited to the original grant. Review links use `/connected-apps?review=<changeId>`.
+
+| Tool | Additional fields | Required scopes |
+| --- | --- | --- |
+| request_add_expense | merchantId, title, date, amountPaise, participantIds for manual splits | stays:read ledger:read expenses:write |
+| request_update_expense | expenseId and all fields for a replacement bill in the same open month, original payer only | stays:read ledger:read expenses:write |
+| request_availability_update | ranges of inclusive start, end and status HOME, AWAY or UNKNOWN for yourself | availability:read availability:write |
+| request_record_payment | toMemberId, amountPaise and optional expenseIds for an exact selection, finalized month only | ledger:read settlements:write |
+
+Use `list_merchants` with empty arguments and the expense scopes to look up merchant IDs. The merchant determines the category. Owner bills include SOCIETY_MAINTENANCE. Amount-only payments may carry forward credit. Use `get_change_status` with changeId on the same connection. No MCP tool confirms changes or sends money.
 
 ## Common wire rules
 
@@ -28,7 +41,7 @@ All 11 tools have `readOnlyHint: true`. A plus sign requires both scopes. A ques
 | list_settlements | M | ledger:read | phase ESTIMATED or FINALIZED, transfers[] of Transfer. Compute open plans on demand. Use stored instructions and paid flags once finalized |
 | get_change_status | changeId | original proposal scopes | changeId, status, expiresAt, receipt? restricted to the initiating grant. No invitation link or code |
 
-## Reviewed changes
+## Proposed full catalogue
 
 Each of these nine tools also requires `idempotencyKey` (new UUID per intent). A request persists a pending change only. Return {changeId, status, expiresAt, reviewUrl} on creation. Set readOnlyHint false and idempotentHint true for these requests. Flag removal, invitation replacement, finalization and settlement as destructive for client review. Annotations never grant authority.
 
