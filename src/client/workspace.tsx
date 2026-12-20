@@ -28,6 +28,8 @@ import {
   ArrowRight,
   Plus,
   UserPlus,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChevronLeft,
   ChevronRight,
   Wallet,
@@ -456,13 +458,6 @@ export function Workspace(p: Props) {
       disabled={busy}
     >
       <Logo />
-      <img
-        className="rail-mark"
-        src="/icon.svg"
-        alt="HissaNest"
-        width="32"
-        height="32"
-      />
     </button>
   );
   const recentExpenses = (
@@ -610,17 +605,23 @@ export function Workspace(p: Props) {
   return (
     <div className="workspace" data-compact={collapsed}>
       <div className="rail">
-        {logo}
-        <button
-          className="rail-toggle"
-          aria-expanded={!collapsed}
-          aria-controls="main-navigation"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={toggleSidebar}
-        >
-          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-        </button>
+        <div className="rail-header">
+          {logo}
+          <button
+            className="rail-toggle"
+            aria-expanded={!collapsed}
+            aria-controls="main-navigation"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={toggleSidebar}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={20} />
+            ) : (
+              <PanelLeftClose size={20} />
+            )}
+          </button>
+        </div>
         <nav id="main-navigation" aria-label="Main navigation">
           {tabs.map((t, i) => {
             const Icon = icons[i];

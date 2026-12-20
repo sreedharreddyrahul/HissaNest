@@ -27,3 +27,18 @@ These preview icons come from the merchants’ Indian App Store listings. Flipka
 - [Myntra - Fashion Shopping App](https://apps.apple.com/in/app/myntra-fashion-shopping-app/id907394059) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/86/69/81/8669811c-1e2f-a775-e930-82f7d184d20c/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/100x100bb.jpg)
 - [Meesho: Online Shopping](https://apps.apple.com/in/app/meesho-online-shopping/id1457958492) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/41/51/5d/41515dfd-982d-59b9-a996-7e73b82b80c3/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/100x100bb.jpg)
 - [Hudle: Find Sports Activities](https://apps.apple.com/in/app/hudle-find-sports-activities/id1380053168) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/af/c9/8c/afc98cbb-fa15-c453-ad43-a4e02de97f34/AppIcon-prod-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg)
+
+## Entertainment and subscriptions
+
+YouTube Premium uses the YouTube app icon.
+
+- [District: Movies Events Dining](https://apps.apple.com/in/app/district-movies-events-dining/id6670536058) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/51/69/da/5169da8f-7dcc-08ec-43fb-94f215c7b32d/AppIcon26-0-0-1x_U007ephone-0-0-0-1-0-85-220.png/100x100bb.jpg)
+- [BookMyShow – Movies & Events](https://apps.apple.com/in/app/bookmyshow-movies-events/id405894842) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/46/e0/e4/46e0e463-43c6-17df-10cf-56396533fa24/AppIcon-1x_U007epad-0-1-0-sRGB-85-220-0.png/100x100bb.jpg)
+- [JioHotstar](https://apps.apple.com/in/app/jiohotstar/id934459219) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/3d/a9/ef3da9f1-30ff-ef8c-5d5b-4e417ced0c6d/AppIcon-IN-0-0-1x_U007epad-0-1-0-85-220.png/100x100bb.jpg)
+- [Netflix](https://apps.apple.com/in/app/netflix/id363590051) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e0/ae/ba/e0aebafc-ce8d-c03a-24e2-4170b869db28/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-0-85-220.png/100x100bb.jpg)
+- [Amazon Prime Video](https://apps.apple.com/in/app/amazon-prime-video/id545519333) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/72/40/2a/72402a2e-2d1c-3fdc-8df0-cf763901294a/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/100x100bb.jpg)
+- [Zee 5](https://apps.apple.com/in/app/zee-5/id743691886) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/5b/ac/8e/5bac8eb7-7003-ce10-6a88-be3edca1bd9d/AppIcon-0-0-1x_U007emarketing-0-11-0-0-85-220.png/100x100bb.jpg)
+- [Sony LIV](https://apps.apple.com/in/app/sony-liv/id587794258) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/f9/ee/e1/f9eee14c-24ff-c74a-169b-e01c0a6e9a30/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg)
+- [Apple TV](https://apps.apple.com/in/app/apple-tv/id1174078549) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a2/74/61/a274610a-1537-0429-df1b-afacfad5a478/tvCalistoga-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/100x100bb.jpg)
+- [YouTube](https://apps.apple.com/in/app/youtube/id544007664) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/01/77/e7/0177e7c3-4911-c8e3-3a9f-c3b4c25ccad0/logo_youtube_2024_q4_color-0-0-1x_U007emarketing-0-0-0-7-0-0-0-85-220.png/100x100bb.jpg)
+- [Spotify: Music and Podcasts](https://apps.apple.com/in/app/spotify-music-and-podcasts/id324684580) · [icon](https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b6/7e/e9/b67ee97c-2d08-5e8d-b010-730e05436421/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/100x100bb.jpg)

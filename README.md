@@ -1,7 +1,7 @@
 # HissaNest
 Split expenses with the people in your Nest.
 
-Dashboard opens for existing Nest members. On desktop, use the arrow beside the logo to collapse or expand the floating sidebar. This device remembers your choice. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
+Dashboard opens for existing Nest members. On desktop, use the panel button at the top of the sidebar to collapse or expand the floating sidebar. This device remembers your choice. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
 Use Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.
 
@@ -9,7 +9,7 @@ Record expenses you paid from Dashboard or Expenses. Enter the total and bill da
 
 Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Use **Record payment** to confirm the month and recipient. The oldest outstanding finalized month is selected initially. Enter an amount to leave the payment unassigned, or select specific shares and confirm their sum. Paying the remaining balance clears all your shares that month. Excess is credit toward later payments to that recipient. Settlement history shows payments and applied credits. No money moves. See [ADR 6](adr/adr_006_settlements.md).
 
-Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql) and [migration 008](prisma/migrations/008_profile_photos/migration.sql) in order if pending. The offline server runs them automatically.
+Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql), [008](prisma/migrations/008_profile_photos/migration.sql), [009](prisma/migrations/009_entertainment_kinds/migration.sql) and [010](prisma/migrations/010_entertainment_merchants/migration.sql) in order if pending. Commit 009 before starting 010. The offline server runs them automatically.
 
 ## Development
 

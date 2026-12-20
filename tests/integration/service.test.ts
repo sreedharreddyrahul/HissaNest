@@ -28,6 +28,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "006_other_merchant",
       "007_settlements",
       "008_profile_photos",
+      "009_entertainment_kinds",
+      "010_entertainment_merchants",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -194,7 +196,61 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     };
     await call("", "listMerchants", {}, 401);
     const lookup = await call("admin", "listMerchants");
-    assert.equal(lookup.merchants.length, 39);
+    assert.equal(lookup.merchants.length, 49);
+    const ticketing = ["District", "BookMyShow"];
+    const subscriptions = [
+      "JioHotstar",
+      "Netflix",
+      "Prime Video",
+      "ZEE5",
+      "Sony LIV",
+      "Apple TV",
+      "YouTube Premium",
+      "Spotify",
+    ];
+    for (const name of [...ticketing, ...subscriptions]) {
+      const item = lookup.merchants.find(
+        (m: { name: string }) => m.name === name,
+      );
+      assert.equal(
+        item.suggestedKind,
+        ticketing.includes(name) ? "ENTERTAINMENT" : "SUBSCRIPTIONS",
+      );
+      const icon = await sharp(
+        readFileSync("public/merchants/" + item.iconKey + ".jpg"),
+      ).metadata();
+      assert.equal(icon.format, "jpeg");
+    }
+    const stream = {
+      ...bill,
+      month: "2025-09-01",
+      date: "2025-09-02",
+      title: "Netflix",
+      merchant: { id: "netflix" },
+      kind: "SUBSCRIPTIONS",
+      participants: [people[1]],
+    };
+    await call("admin", "expense", { ...stream, kind: "ENTERTAINMENT" }, 400);
+    await call("admin", "expense", stream);
+    await call("admin", "expense", {
+      ...stream,
+      revision: 1,
+      title: "Tickets",
+      kind: "ENTERTAINMENT",
+      merchant: { id: "district" },
+      participants: people,
+    });
+    const leisure = (await call("guest", "read", { stay, month: stream.month }))
+      .expenses;
+    assert.deepEqual(
+      leisure.find((e: { kind: string }) => e.kind === "SUBSCRIPTIONS").shares,
+      { [people[1]]: stream.amount },
+    );
+    assert.equal(
+      leisure.find((e: { kind: string }) => e.kind === "ENTERTAINMENT").merchant
+        .name,
+      "District",
+    );
     const other = {
       ...bill,
       month: "2025-06-01",

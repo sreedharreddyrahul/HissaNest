@@ -11,6 +11,8 @@ export const categories = {
   TRAVEL: "Travel",
   PUBLIC_TRANSPORT: "Public transport",
   GAMES: "Games",
+  ENTERTAINMENT: "Entertainment",
+  SUBSCRIPTIONS: "Subscriptions",
   REPAIRS: "Repairs",
   SOCIETY_MAINTENANCE: "Society maintenance",
   OTHER: "Other",

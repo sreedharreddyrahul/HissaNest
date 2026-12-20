@@ -407,8 +407,7 @@ code {
   place-items: center;
   flex: none;
 }
-.rail-toggle,
-.rail .logo .rail-mark {
+.rail-header {
   display: none;
 }
 .rail button:focus-visible {
@@ -431,29 +430,38 @@ code {
       0 2px 5px #26204405;
     padding: 12px 10px;
   }
-  .rail .logo {
+  .rail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
     flex: none;
     height: 50px;
-    margin: 0 auto 12px;
+    margin: 0 0 12px;
+    padding: 0 6px;
+  }
+  .rail .logo {
     padding: 0;
+    min-width: 0;
   }
   .rail .logo img {
-    width: 148px;
+    width: min(142px, 100%);
   }
   .rail-toggle {
     display: grid;
     place-items: center;
-    position: absolute;
-    right: -14px;
-    top: 23px;
-    width: 28px;
-    height: 28px;
+    flex: none;
     padding: 0;
-    border: 1px solid var(--border);
-    border-radius: 50%;
-    background: white;
-    color: #58516f;
-    box-shadow: 0 2px 6px #26204412;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: #625e78;
+  }
+  [data-compact="true"] .rail-header {
+    justify-content: center;
+  }
+  [data-compact="true"] .rail .logo {
+    display: none;
   }
   .rail-toggle:hover {
     color: var(--accent);
@@ -510,13 +518,6 @@ code {
     background: #f6f6fa;
     font-weight: 530;
   }
-  [data-compact="true"] .rail .logo img:first-child {
-    display: none;
-  }
-  [data-compact="true"] .rail .logo .rail-mark {
-    display: block;
-    width: 32px;
-  }
   [data-compact="true"] .rail nav button {
     justify-content: center;
   }
@@ -548,6 +549,10 @@ code {
   border-bottom: 1px solid var(--border);
 }
 @media (width > 900px) {
+  .frame {
+    width: min(calc(100% - 40px), 1440px);
+    margin-left: 20px;
+  }
   .top {
     background: transparent;
     border: 0;
