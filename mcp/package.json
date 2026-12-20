@@ -2,6 +2,7 @@
   "name": "hissanest-mcp",
   "private": true,
   "type": "module",
+  "scripts": { "build": "tsc --noEmit" },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3"
   },
