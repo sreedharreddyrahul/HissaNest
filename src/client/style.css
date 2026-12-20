@@ -415,20 +415,24 @@ code {
   outline-offset: -2px;
 }
 @media (width > 900px) {
+  .workspace {
+    --panel-inset: 18px;
+    --header-height: 76px;
+  }
   .workspace[data-compact="true"] {
     --rail: 98px;
   }
   .rail {
-    top: 18px;
+    top: var(--panel-inset);
     left: 16px;
     width: calc(var(--rail) - 16px);
-    bottom: 18px;
+    bottom: var(--panel-inset);
     border: 1px solid var(--border);
     border-radius: 24px;
     box-shadow:
       0 10px 32px #2620440a,
       0 2px 5px #26204405;
-    padding: 12px 10px;
+    padding: 0 10px 12px;
   }
   .rail-header {
     display: flex;
@@ -436,8 +440,7 @@ code {
     justify-content: space-between;
     gap: 4px;
     flex: none;
-    height: 50px;
-    margin: 0 0 12px;
+    height: calc(var(--header-height) - 2px);
     padding: 0 6px;
   }
   .rail .logo {
@@ -556,9 +559,15 @@ code {
   .top {
     background: transparent;
     border: 0;
+    padding-top: var(--panel-inset);
   }
   .top .frame {
-    border-bottom: 1px solid var(--border);
+    height: var(--header-height);
+    padding: 0 18px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    box-shadow: 0 3px 12px #26204405;
   }
 }
 .top .frame,
@@ -579,9 +588,6 @@ summary,
 .top .frame,
 .page-title {
   justify-content: space-between;
-}
-.top .frame {
-  height: 82px;
 }
 .switch {
   min-width: 0;
@@ -633,7 +639,7 @@ summary,
   text-align: center;
 }
 main.frame {
-  padding: 32px 0 75px;
+  padding: 20px 0 75px;
 }
 .page-title {
   margin-bottom: 24px;
