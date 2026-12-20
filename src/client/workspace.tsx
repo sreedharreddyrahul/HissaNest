@@ -361,6 +361,21 @@ export function Workspace(p: Props) {
     post,
     ledger: { expenses, locked, transfers },
   } = p;
+  const [collapsed, collapse] = useState(() => {
+    try {
+      return localStorage.getItem("hn-sidebar") === "compact";
+    } catch {
+      return false;
+    }
+  });
+  function toggleSidebar() {
+    collapse(!collapsed);
+    try {
+      localStorage.setItem("hn-sidebar", collapsed ? "expanded" : "compact");
+    } catch {
+      // The sidebar still works when browser storage is disabled.
+    }
+  }
   const [trends, showTrends] = useState(false);
   const [adding, add] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -441,6 +456,13 @@ export function Workspace(p: Props) {
       disabled={busy}
     >
       <Logo />
+      <img
+        className="rail-mark"
+        src="/icon.svg"
+        alt="HissaNest"
+        width="32"
+        height="32"
+      />
     </button>
   );
   const recentExpenses = (
@@ -586,21 +608,34 @@ export function Workspace(p: Props) {
     </section>
   );
   return (
-    <div className="workspace">
+    <div className="workspace" data-compact={collapsed}>
       <div className="rail">
         {logo}
-        <nav aria-label="Main navigation">
+        <button
+          className="rail-toggle"
+          aria-expanded={!collapsed}
+          aria-controls="main-navigation"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={toggleSidebar}
+        >
+          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+        </button>
+        <nav id="main-navigation" aria-label="Main navigation">
           {tabs.map((t, i) => {
             const Icon = icons[i];
             return (
               <button
                 disabled={busy}
+                title={collapsed ? t : undefined}
                 aria-current={!p.overlay && tab === t ? "page" : undefined}
                 key={t}
                 onClick={() => navigate(t)}
               >
-                <Icon size={19} />
-                {t}
+                <span className="rail-icon" aria-hidden="true">
+                  <Icon size={19} />
+                </span>
+                <span className="rail-label">{t}</span>
               </button>
             );
           })}

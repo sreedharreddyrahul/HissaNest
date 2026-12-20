@@ -1,7 +1,7 @@
 # HissaNest
 Split expenses with the people in your Nest.
 
-Dashboard opens for existing Nest members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
+Dashboard opens for existing Nest members. On desktop, use the arrow beside the logo to collapse or expand the floating sidebar. This device remembers your choice. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
 Use Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.
 
