@@ -101,17 +101,5 @@ test("tool activity shows named INR results and only safe request fields", () =>
     ["You · Share", "₹120.01"],
     ["You · Net", "-₹20.01"],
   ]);
-  const payment = activityRows(
-    "request_record_payment",
-    { ...args, toMemberId: "private-payee", amountPaise: 60000 },
-    { status: "PENDING", reviewUrl: "private-review" },
-    names,
-  );
-  assert.deepEqual(payment.output, [["Proposal", "Ready for review"]]);
-  assert.ok(
-    payment.input.some(
-      ([key, value]) => key === "Amount" && value === "₹600.00",
-    ),
-  );
-  assert.ok(!JSON.stringify([trace, payment]).includes("private"));
+  assert.ok(!JSON.stringify(trace).includes("private"));
 });

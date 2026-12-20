@@ -31,18 +31,10 @@ export function activityRows(
   if (args.title) input.push(["Bill", args.title]);
   if (args.amountPaise) input.push(["Amount", money(args.amountPaise)]);
   if (args.payerMemberId) input.push(["Paid by", who(args.payerMemberId)]);
-  if (args.toMemberId) input.push(["Paid to", who(args.toMemberId)]);
   if (args.participantIds)
     input.push(["Split with", args.participantIds.map(who).join(", ")]);
-  if (args.expenseIds)
-    input.push(["Selected bills", String(args.expenseIds.length)]);
   if (args.limit) input.push(["Page size", String(args.limit)]);
   if (args.cursor) input.push(["Page", "Next"]);
-  for (const r of args.ranges ?? [])
-    input.push([
-      r.start === r.end ? r.start : r.start + " – " + r.end,
-      r.status,
-    ]);
   if (!input.length)
     input.push([
       "Scope",
@@ -139,12 +131,6 @@ export function activityRows(
         ]);
       if (!result.transfers.length) output.push(["Transfers", "None"]);
       break;
-    default:
-      if (name.startsWith("request_"))
-        output.push([
-          "Proposal",
-          result.status === "PENDING" ? "Ready for review" : result.status,
-        ]);
   }
   if (!output.length) output.push(["Results", "None"]);
   if (output.length > 100)

@@ -2,13 +2,11 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
-  CircleDashed,
-  Clock3,
   FileSearch,
   LoaderCircle,
   Wrench,
 } from "lucide-react";
-import type { ChatReply, ToolResult, TraceRow } from "../contracts/chat.ts";
+import type { ToolResult, TraceRow } from "../contracts/chat.ts";
 import "./chat-activity.css";
 
 export type Step = {
@@ -16,7 +14,6 @@ export type Step = {
   name: string;
   result?: ToolResult;
   error?: "Stopped" | "Failed";
-  decision?: ChatReply["status"];
 };
 const titles: Record<string, [string, string]> = {
   get_month_summary: ["Checking month summary", "Checked month summary"],
@@ -30,22 +27,6 @@ const titles: Record<string, [string, string]> = {
   get_my_availability: ["Reading your calendar", "Read your calendar"],
   get_availability_summary: ["Checking availability", "Checked availability"],
   preview_expense_split: ["Calculating shares", "Calculated shares"],
-  request_add_expense: ["Preparing expense", "Prepared expense"],
-  request_update_expense: ["Preparing edit", "Prepared edit"],
-  request_availability_update: [
-    "Preparing calendar update",
-    "Prepared calendar update",
-  ],
-  request_record_payment: [
-    "Preparing payment record",
-    "Prepared payment record",
-  ],
-};
-const decisions = {
-  APPLIED: "Saved",
-  REJECTED: "Rejected",
-  EXPIRED: "Expired",
-  STALE: "Out of date",
 };
 function label(s: Step) {
   if (s.error)
@@ -78,7 +59,6 @@ function ToolCard({ step: s }: { step: Step }) {
           <Rows rows={r.input} />
           <b>Output</b>
           <Rows rows={r.output} />
-          {s.decision && <Rows rows={[["Decision", decisions[s.decision]]]} />}
         </>
       ) : (
         <small>
@@ -94,11 +74,6 @@ function duration(ms: number) {
 export function Activity({ steps }: { steps: Step[] }) {
   const last = steps.at(-1)!;
   const active = !last.error && !last.result;
-  const approval = last.decision
-    ? decisions[last.decision]
-    : last.name.startsWith("request_") && last.result
-      ? "Awaiting review"
-      : null;
   const summary =
     active || last.error || steps.length === 1
       ? label(last)
@@ -116,7 +91,6 @@ export function Activity({ steps }: { steps: Step[] }) {
         <Icon size={15} className={active ? "tool-spin" : ""} aria-hidden />
         <span className={active ? "tool-shine" : ""}>{summary}</span>
 
-        {approval && <span className="tool-badge">{approval}</span>}
         <ChevronRight className="tool-chevron" size={14} aria-hidden />
       </summary>
       {steps.length === 1 ? (
@@ -125,15 +99,7 @@ export function Activity({ steps }: { steps: Step[] }) {
         <div className="tool-timeline">
           {steps.map((s, index) => {
             const r = s.result;
-            const State = s.error
-              ? CircleAlert
-              : !r
-                ? LoaderCircle
-                : s.name.startsWith("request_") && !s.decision
-                  ? Clock3
-                  : s.decision && s.decision !== "APPLIED"
-                    ? CircleDashed
-                    : Check;
+            const State = s.error ? CircleAlert : r ? Check : LoaderCircle;
             return (
               <details key={index} className="tool-step">
                 <summary>

@@ -807,7 +807,6 @@ function App() {
       open={open}
       move={move}
       post={post}
-      refreshChat={() => run(() => load(nest, month))}
       refreshExpenses={() =>
         run(async () => {
           await load(nest, month);

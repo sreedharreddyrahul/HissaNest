@@ -4,8 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { chatRequest, chatReply, type ChatReply } from "../contracts/chat.ts";
 import { indiaToday } from "../domain/ledger.ts";
-import { execute, scopes, ToolError } from "./tools.ts";
-import { reviewChange, writeScopes, type Grant } from "./changes.ts";
+import { execute, ToolError } from "./tools.ts";
+import type { Grant } from "./changes.ts";
 import type { Query, Transaction } from "./db.ts";
 
 export const freeModel = (name: string) =>
@@ -14,7 +14,6 @@ type Options = {
   origin: string;
   key: string;
   model: string;
-  writes: boolean;
   dailyLimit?: number;
 };
 type Send = (request: Request) => Promise<Response>;
@@ -70,19 +69,6 @@ const completion = z.object({
 const headers = { "cache-control": "no-store" };
 const reply = (data: ChatReply) =>
   Response.json(chatReply.parse(data), { headers });
-const finalText = {
-  APPLIED: "Change saved in HissaNest.",
-  REJECTED: "Request rejected. Nothing was saved.",
-  STALE: "The Nest changed. Ask for a fresh review.",
-  EXPIRED: "The review expired. Ask for a new one.",
-};
-const outcome = (value: unknown) => {
-  const status = z
-    .enum(["APPLIED", "REJECTED", "STALE", "EXPIRED"])
-    .parse(value);
-  return reply({ status, text: finalText[status], sources: [] });
-};
-
 async function take(q: Query, key: string, limit: number, seconds: number) {
   const [rate] = await q(
     `INSERT INTO "Throttle" VALUES($1,1,now()+$2*interval '1 second')
@@ -93,6 +79,7 @@ async function take(q: Query, key: string, limit: number, seconds: number) {
   ensure(rate.hits <= limit, 429);
 }
 type Definition = {
+  annotations: { readOnlyHint: boolean };
   name: string;
   description: string;
   inputSchema: { properties: Record<string, unknown>; required?: string[] };
@@ -100,7 +87,7 @@ type Definition = {
 const bound = ["stayId", "month", "revision", "idempotencyKey"];
 function functions(defs: Definition[]) {
   return defs
-    .filter((t) => t.name !== "get_change_status")
+    .filter((t) => t.annotations.readOnlyHint === true)
     .map((t) => {
       const properties = Object.fromEntries(
         Object.entries(t.inputSchema.properties).filter(
@@ -111,7 +98,7 @@ function functions(defs: Definition[]) {
         type: "function",
         function: {
           name: t.name,
-          description: t.description.split(" Use a new UUID")[0],
+          description: t.description,
           parameters: {
             type: "object",
             properties,
@@ -124,7 +111,7 @@ function functions(defs: Definition[]) {
     });
 }
 export function chat(tx: Transaction, options: Options, send: Send = fetch) {
-  const { origin, key, model, writes } = options;
+  const { origin, key, model } = options;
   if (!freeModel(model)) throw new Error("Ask Nest requires a free model");
   return async (req: Request) => {
     try {
@@ -151,8 +138,6 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
       ensure(parsed.success, 400);
       const b = parsed.data;
       const session = digest(origin + "|" + sid);
-      const resource =
-        origin + "/api/chat/" + digest([session, b.stay, b.month].join("|"));
       const actor = async (q: Query) => {
         const [s] = await q(
           `SELECT "accountId" AS account FROM "Session" WHERE hash=$1 AND expires>now() FOR SHARE`,
@@ -172,20 +157,6 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
           revision: m.revision as number,
         };
       };
-      if (b.action !== "ask") {
-        ensure(writes, 403);
-        return await tx(async (q) => {
-          const { account } = await actor(q);
-          const decision = await reviewChange(
-            q,
-            account,
-            resource,
-            b.id,
-            b.action,
-          );
-          return outcome(decision.status);
-        });
-      }
       const { account, member, revision, names } = await tx(async (q) => {
         const current = await actor(q);
         await take(q, current.account + ":minute", 8, 60);
@@ -204,11 +175,16 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
       const grant: Grant = {
         account,
         id: randomUUID(),
-        scopes: writes ? [...scopes, ...writeScopes] : scopes,
+        scopes: [
+          "stays:read",
+          "ledger:read",
+          "availability:read",
+          "merchants:read",
+        ],
         stays: [b.stay],
       };
       const definitions = (await tx((q) =>
-        execute(q, grant, "tools/list", {}, writes),
+        execute(q, grant, "tools/list", {}, false),
       )) as { tools: Definition[] };
       const tools = functions(definitions.tools);
       const messages: unknown[] = [
@@ -224,7 +200,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
               member +
               ". Scope and revision are supplied by the server. For other months ask them to switch the month.",
             "Use live tools for every factual answer. Never guess. Amounts are integer INR paise. Divide by 100 for rupees. Positive net receives. Distinguish estimated and finalized balances. Month summary totals include personal bills. For household spending count whole bills shared by at least two people only. Do not total incomplete pages.",
-            "Only propose changes explicitly requested in the latest message. Check list_housemates and list_merchants for exact matching IDs. Ask about missing or ambiguous dates, people, shares or amounts. Never infer a payment or claim you saved anything. Only the user can confirm in the app.",
+            "You have read-only access. Never propose, submit, confirm or claim a change. For requests to change data, explain that Ask Nest is read-only and direct the user to the relevant screen. Split previews are estimates only.",
           ].join("\n"),
         },
         ...b.history,
@@ -301,17 +277,13 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
               .safeParse(JSON.parse(call.function.arguments));
             ensure(args.success, 422);
             ensure(!bound.some((k) => Object.hasOwn(args.data, k)), 403);
-            const write = name.startsWith("request_");
             const params: Record<string, unknown> = { ...args.data };
             if (!["list_stays", "list_merchants"].includes(name))
               Object.assign(params, { stayId: b.stay, month: b.month });
-            if (write)
-              Object.assign(params, { revision, idempotencyKey: b.turn });
             sources.push(name);
             const step = sources.length;
             const start = performance.now();
             emit({ type: "tool", name, step });
-            let proposalStatus: string | undefined;
             const result = await tx(async (q) => {
               const current = await actor(q);
               ensure(
@@ -319,49 +291,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
                 403,
               );
               ensure(current.revision === revision, 409);
-              if (write) {
-                ensure(writes, 403);
-                await q(
-                  "DELETE FROM mcp_grant WHERE client='nest-chat' AND expires<=now()",
-                );
-                const [row] = await q(
-                  `INSERT INTO mcp_grant(account,client,resource,scopes,stays,challenge,redirect,access,expires)
- VALUES($1,'nest-chat',$2,$3,$4,'','',$5,now()+interval '10 minutes')
- ON CONFLICT(access) DO UPDATE SET last_used=now() WHERE mcp_grant.resource=excluded.resource AND mcp_grant.account=excluded.account RETURNING id`,
-                  [
-                    account,
-                    resource,
-                    grant.scopes,
-                    grant.stays,
-                    digest(resource + "|" + b.turn),
-                  ],
-                );
-                ensure(row, 403);
-                grant.id = row.id;
-              }
-              const out = await execute(q, grant, name, params, writes);
-              if (!write) return out;
-              const { changeId } = z.object({ changeId: z.uuid() }).parse(out);
-              const preview = await reviewChange(
-                q,
-                account,
-                resource,
-                changeId,
-                "review",
-              );
-              proposalStatus = preview.status;
-              if (preview.status !== "PENDING") return outcome(preview.status);
-              ensure("details" in preview, 502);
-              return reply({
-                text: "Check the details below before saving.",
-                sources,
-                review: {
-                  id: changeId,
-                  title: preview.title,
-                  details: preview.details,
-                  expiresAt: preview.expiresAt,
-                },
-              });
+              return execute(q, grant, name, params, false);
             });
             if (stream) {
               const ms = Math.round(performance.now() - start);
@@ -370,17 +300,9 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
                 name,
                 step,
                 ms,
-                ...activityRows(
-                  name,
-                  params,
-                  result instanceof Response
-                    ? { status: proposalStatus }
-                    : result,
-                  names,
-                ),
+                ...activityRows(name, params, result, names),
               });
             }
-            if (result instanceof Response) return result;
             const content = JSON.stringify(result, (field, value) =>
               field === "aliases" || field === "iconKey" || field === "stayId"
                 ? undefined

@@ -9,7 +9,6 @@ export default {
       OPENROUTER_API_KEY: key,
       OPENROUTER_MODEL: model = "z-ai/glm-5.3:free",
       NEST_CHAT_ENABLED,
-      MCP_WRITES_ENABLED,
       VERCEL_ENV,
       NEST_CHAT_DAILY_LIMIT,
     } = process.env;
@@ -26,7 +25,6 @@ export default {
       ].includes(origin) &&
       new URL(req.url).origin === origin
     );
-    const writes = MCP_WRITES_ENABLED === "true";
     const limit = Number(NEST_CHAT_DAILY_LIMIT ?? 100);
     if (
       !enabled ||
@@ -43,14 +41,13 @@ export default {
       });
     if (req.method === "GET")
       return Response.json(
-        { enabled, writes },
+        { enabled, writes: false },
         { headers: { "cache-control": "no-store" } },
       );
     handle ??= chat(postgres(url).tx, {
       origin,
       key,
       model,
-      writes,
       dailyLimit: limit,
     });
     return handle(req);

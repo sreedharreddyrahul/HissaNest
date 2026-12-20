@@ -84,7 +84,6 @@ type Props = {
   tab: Tab;
   busy: boolean;
   refreshExpenses: () => Promise<void>;
-  refreshChat: () => Promise<void>;
   go: (t: Tab) => void;
   open: (form: string) => void;
   change: (id: string) => void;
@@ -721,7 +720,6 @@ export function Workspace(p: Props) {
                         month={month}
                         name={nest.name}
                         disabled={busy}
-                        refresh={p.refreshChat}
                       />
                     )}
                   </div>

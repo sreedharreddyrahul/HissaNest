@@ -7,7 +7,7 @@ import { chat } from "../../src/server/chat.ts";
 import { nestAction } from "../../src/server/service.ts";
 import { chatReply } from "../../src/contracts/chat.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("Ask Nest scopes in-process MCP calls and requires an independent review", async () => {
+test("Ask Nest only exposes reads and denies direct and model-issued writes", async () => {
   const db = new PGlite();
   try {
     for (const dir of readdirSync("prisma/migrations")
@@ -47,7 +47,7 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
     const queue: unknown[] = [];
     const app = chat(
       tx,
-      { origin, key: "secret-test", model: "test/model:free", writes: true },
+      { origin, key: "secret-test", model: "test/model:free" },
       async (req) => {
         calls++;
         const raw = await req.text();
@@ -69,8 +69,21 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
         assert.ok(
           payload.tools.some((t: any) => t.function.name === "list_merchants"),
         );
-        assert.ok(
-          !payload.tools.some((t: any) => t.function.name === "approve"),
+        assert.deepEqual(
+          payload.tools.map((t: any) => t.function.name).sort(),
+          [
+            "get_availability_summary",
+            "get_balances",
+            "get_expense",
+            "get_month_summary",
+            "get_my_availability",
+            "list_expenses",
+            "list_housemates",
+            "list_merchants",
+            "list_settlements",
+            "list_stays",
+            "preview_expense_split",
+          ],
         );
         const response = queue.shift();
         if (response instanceof Response) {
@@ -144,33 +157,32 @@ test("Ask Nest scopes in-process MCP calls and requires an independent review", 
     assert.equal((await send(ask())).status, 403);
     queue.push(tool("approve"));
     assert.equal((await send(ask())).status, 403);
-    const change = { ...ask(), message: "Mark me away on February 3" };
-    queue.push(
-      tool("request_availability_update", {
-        ranges: [{ start: "2024-02-03", end: "2024-02-03", status: "AWAY" }],
-      }),
-    );
-    const proposal = chatReply.parse(await (await send(change)).json());
-    assert.ok(proposal.review);
-    const count = async () =>
-      Number(
-        (await tx((q) => q('SELECT count(*) FROM "AvailabilityDay"')))[0].count,
-      );
-    assert.equal(await count(), 0);
-    const decision = { action: "approve", id: proposal.review.id };
-    assert.equal((await send(decision, origin, "invalid")).status, 401);
-    assert.equal(
-      (await send({ ...decision, month: "2024-03-01" })).status,
-      403,
-    );
-    for (let i = 0; i < 2; i++)
-      assert.equal((await (await send(decision)).json()).status, "APPLIED");
-    assert.equal(await count(), 1);
+    for (const action of ["approve", "reject"])
+      assert.equal((await send({ action, id: randomUUID() })).status, 400);
+    for (const name of [
+      "request_add_expense",
+      "request_update_expense",
+      "request_availability_update",
+      "request_record_payment",
+      "get_change_status",
+    ]) {
+      queue.push(tool(name));
+      assert.equal((await send(ask())).status, 403);
+    }
+    assert.equal((await tx((q) => q("SELECT id FROM mcp_grant"))).length, 0);
+    await tx((q) => q('DELETE FROM "Throttle"'));
+    queue.push(tool("list_merchants"), {
+      role: "assistant",
+      content: "Catalogue checked.",
+    });
+    assert.deepEqual((await (await send(ask())).json()).sources, [
+      "list_merchants",
+    ]);
     const error = await send(ask());
     assert.equal(error.status, 424);
     assert.ok(!(await error.text()).includes("secret-test"));
     assert.throws(
-      () => chat(tx, { origin, key: "test", model: "test/paid", writes: true }),
+      () => chat(tx, { origin, key: "test", model: "test/paid" }),
       /free model/,
     );
     queue.push({ role: "assistant", content: "Please specify a bill." });

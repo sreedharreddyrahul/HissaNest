@@ -55,7 +55,7 @@ function tool(
 ) {
   const args = object(input),
     result = object(
-      name === "list_stays"
+      name === "list_stays" || name === "list_merchants"
         ? output
         : { ...month, revision: z.int(), locked: z.boolean(), ...output },
     );
@@ -73,6 +73,14 @@ function tool(
   };
 }
 const tools = [
+  // Internal catalogue scope. External OAuth discovery keeps its existing policy.
+  tool(
+    "list_merchants",
+    "List active merchants, services and expense categories",
+    ["merchants:read"],
+    {},
+    responses.listMerchants.shape,
+  ),
   tool(
     "list_stays",
     "List authorized Nests and your member IDs",
@@ -256,6 +264,10 @@ export async function execute(
   if (!t) throw new ToolError("FORBIDDEN");
   const parsed = t.args.safeParse(input);
   if (!parsed.success) throw new ToolError("INVALID_INPUT");
+  if (name === "list_merchants")
+    return t.result.parse(
+      await nestAction(q, g.account, { action: "listMerchants" }),
+    );
   const a = parsed.data as Record<string, any>;
   function page<T>(rows: T[]) {
     const key = createHash("sha256")

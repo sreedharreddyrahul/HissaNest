@@ -34,14 +34,6 @@
 .tool-step[open] > summary .tool-chevron {
   transform: rotate(90deg);
 }
-.tool-badge {
-  background: #eee9ff;
-  padding: 3px 7px;
-  border-radius: 9px;
-  font-size: 11px;
-  color: #5533ba;
-  white-space: nowrap;
-}
 .tool-timeline {
   padding: 3px 0 0 1px;
 }
@@ -174,7 +166,6 @@
   .tool-timeline,
   .tool-card,
   .chat-activity,
-  .chat-review,
   .chat-line.user {
     animation: tool-arrive 0.22s ease-out;
   }

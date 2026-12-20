@@ -40,8 +40,6 @@
   backdrop-filter: blur(3px);
 }
 .chat-head,
-.chat-review h3,
-.chat-review div,
 .chat-foot form {
   display: flex;
   align-items: center;
@@ -67,8 +65,7 @@
   color: #68637e;
 }
 .chat-star,
-.chat-foot button,
-.chat-save {
+.chat-foot button {
   display: grid;
   place-items: center;
   background: #5b3ed6;
@@ -143,29 +140,6 @@
   margin-top: 6px;
   color: #5840aa;
 }
-.chat-review {
-  border: 1px solid #dfdaf8;
-  border-radius: 16px;
-  padding: 16px;
-  background: #f8f7ff;
-}
-.chat-review p {
-  padding: 7px 0;
-  border-top: 1px solid #e7e4f6;
-}
-.chat-review h3 {
-  margin: 0 0 12px;
-  font-size: 17px;
-}
-.chat-review div {
-  justify-content: flex-end;
-  margin-top: 12px;
-  gap: 20px;
-}
-.chat-save {
-  width: auto;
-  padding: 0 14px;
-}
 .chat-working {
   color: #6543cb;
 }
@@ -202,8 +176,7 @@
   height: 36px;
   border-radius: 50%;
 }
-.chat-foot button:hover,
-.chat-save:hover {
+.chat-foot button:hover {
   background: #482ab6;
   color: white;
 }
