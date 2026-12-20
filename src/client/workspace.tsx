@@ -4,7 +4,7 @@ import {
   settlementGroups,
   shareStatus,
 } from "../domain/settlements.ts";
-import { flatSpending } from "../domain/trends.ts";
+import { nestSpending } from "../domain/trends.ts";
 import { Trends } from "./trends.tsx";
 import { money } from "./money.ts";
 import { Settlements } from "./settlements.tsx";
@@ -12,7 +12,7 @@ import { displayDate } from "../shared/dates.ts";
 import { DateField } from "./date-field.tsx";
 import { Expenses } from "./expenses.tsx";
 import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
-import type { Resident, Stay, View } from "../contracts/stay.ts";
+import type { Resident, Nest, View } from "../contracts/nest.ts";
 import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
 import {
@@ -70,8 +70,8 @@ const icons = [
 const total = (list: Expense[], read: (e: Expense) => number) =>
   list.reduce((s, e) => s + read(e), 0);
 type Props = {
-  stay: Stay;
-  stays: Stay[];
+  nest: Nest;
+  nests: Nest[];
   members: Resident[];
   ledger: View;
   days: string;
@@ -94,7 +94,7 @@ type Props = {
 };
 function Entry({
   members,
-  stay,
+  nest,
   month,
   busy,
   post,
@@ -103,7 +103,7 @@ function Entry({
   cancel,
 }: Pick<
   Props,
-  "members" | "stay" | "month" | "busy" | "post" | "ledger" | "feedback"
+  "members" | "nest" | "month" | "busy" | "post" | "ledger" | "feedback"
 > & {
   cancel: () => void;
 }) {
@@ -114,7 +114,7 @@ function Entry({
     [query, search] = useState(""),
     [review, showReview] = useState(false),
     [value, set] = useState(""),
-    [selected, pick] = useState<string[]>([stay.me]);
+    [selected, pick] = useState<string[]>([nest.me]);
   const max = [indiaToday(), lastDay(month)].sort()[0];
   const [date, choose] = useState(max);
   const amount = Math.round(Number(value) * 100);
@@ -126,7 +126,7 @@ function Entry({
   );
   const ids = group.map((m) => m.id);
   const shares = equal(amount, ids);
-  const allowed = eligible.some((m) => m.id === stay.me);
+  const allowed = eligible.some((m) => m.id === nest.me);
   const valid =
     !busy &&
     !!kind &&
@@ -235,7 +235,7 @@ function Entry({
                   {m.name.slice(0, 1).toUpperCase()}
                 </span>
                 {m.name}
-                {m.id === stay.me ? " (you)" : ""}
+                {m.id === nest.me ? " (you)" : ""}
                 <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
                 {!owners && (
                   <input
@@ -276,7 +276,7 @@ function Entry({
             )}
           <div className="split-footer">
             <small aria-live="polite">
-              You pay {money(amount)} · Your share {money(shares[stay.me] ?? 0)}
+              You pay {money(amount)} · Your share {money(shares[nest.me] ?? 0)}
             </small>
             <button className="primary" disabled={!valid}>
               Review split
@@ -310,7 +310,7 @@ function Entry({
             {group.map((m) => (
               <div className="review-row" key={m.id}>
                 {m.name}
-                {m.id === stay.me ? " (you)" : ""}
+                {m.id === nest.me ? " (you)" : ""}
                 <b>{money(shares[m.id])}</b>
               </div>
             ))}
@@ -347,8 +347,8 @@ function Entry({
 }
 export function Workspace(p: Props) {
   const {
-    stay,
-    stays,
+    nest,
+    nests,
     members,
     days,
     month,
@@ -367,14 +367,14 @@ export function Workspace(p: Props) {
   try {
     preferred = localStorage.getItem("hn-default") || "";
   } catch {}
-  const me = members.find((m) => m.id === stay.me)!;
+  const me = members.find((m) => m.id === nest.me)!;
   const name = (id: string) =>
-    id === stay.me
+    id === nest.me
       ? "You"
       : (members.find((m) => m.id === id)?.name ?? "Former resident");
-  const paid = total(expenses, (e) => (e.payer === stay.me ? e.amount : 0)),
-    share = total(expenses, (e) => e.shares[stay.me] ?? 0),
-    flat = flatSpending(expenses);
+  const paid = total(expenses, (e) => (e.payer === nest.me ? e.amount : 0)),
+    share = total(expenses, (e) => e.shares[nest.me] ?? 0),
+    spending = nestSpending(expenses);
   const net = balances(expenses),
     payments = locked ? transfers : estimatePayments(net, p.ledger.credits);
   const debtors = new Map(
@@ -388,9 +388,9 @@ export function Workspace(p: Props) {
   const due = pending.reduce(
     (a, t) =>
       a +
-      (t.from === stay.me
+      (t.from === nest.me
         ? -outstanding(t)
-        : t.to === stay.me
+        : t.to === nest.me
           ? outstanding(t)
           : 0),
     0,
@@ -413,7 +413,7 @@ export function Workspace(p: Props) {
     showTrends(false);
     go(t);
   };
-  const invite = stay.isAdmin && (
+  const invite = nest.isAdmin && (
     <button className="secondary" disabled={busy} onClick={() => open("add")}>
       <UserPlus size={17} />
       Invite housemate
@@ -511,7 +511,7 @@ export function Workspace(p: Props) {
                     <b>{money(amount)}</b>
                   </div>
                 ))}
-                {!locked && e.payer === stay.me && (
+                {!locked && e.payer === nest.me && (
                   <button
                     className="remove"
                     disabled={busy}
@@ -567,9 +567,9 @@ export function Workspace(p: Props) {
         <div>
           <small>
             <House size={17} />
-            Flat total
+            Nest total
           </small>
-          <strong>{money(flat.total)}</strong>
+          <strong>{money(spending.total)}</strong>
         </div>
       </div>
       <button onClick={() => go("Settlements")}>
@@ -612,12 +612,12 @@ export function Workspace(p: Props) {
               <img src="/icon.svg" width="24" height="24" alt="" />
               <span className="select-box">
                 <select
-                  aria-label="Change Stay"
-                  value={stay.id}
+                  aria-label="Change Nest"
+                  value={nest.id}
                   disabled={busy || adding || !!p.overlay}
                   onChange={(e) => p.change(e.target.value)}
                 >
-                  {stays.map((s) => (
+                  {nests.map((s) => (
                     <option value={s.id} key={s.id}>
                       {s.name}
                     </option>
@@ -649,7 +649,7 @@ export function Workspace(p: Props) {
             </div>
             <Profile
               name={me.name}
-              role={stay.isAdmin ? "Stay admin" : "Resident"}
+              role={nest.isAdmin ? "Nest admin" : "Resident"}
               busy={busy}
               signOut={() => {
                 if (!adding || confirm("Discard this expense draft?"))
@@ -674,7 +674,7 @@ export function Workspace(p: Props) {
                   <p>
                     {tab === "Dashboard"
                       ? "Your household overview"
-                      : stay.name}{" "}
+                      : nest.name}{" "}
                     · {locked ? "Finalized" : label}
                   </p>
                 </div>
@@ -711,8 +711,8 @@ export function Workspace(p: Props) {
                   {summary}
                   <Trends
                     compact
-                    key={stay.id + month}
-                    stay={stay.id}
+                    key={nest.id + month}
+                    nest={nest.id}
                     month={month}
                     expenses={expenses}
                     name={name}
@@ -790,7 +790,7 @@ export function Workspace(p: Props) {
                             <div>
                               <b>
                                 {m.name}
-                                {m.id === stay.me ? " (you)" : ""}
+                                {m.id === nest.me ? " (you)" : ""}
                               </b>
                               <small>
                                 {m.role === "OWNER" ? "Owner" : "Member"}
@@ -799,7 +799,7 @@ export function Workspace(p: Props) {
                             </div>
                           </div>
                         ))}
-                        {stay.isAdmin && members.length === 1 && (
+                        {nest.isAdmin && members.length === 1 && (
                           <button
                             className="link first-friend"
                             onClick={() => open("add")}
@@ -833,8 +833,8 @@ export function Workspace(p: Props) {
                   </div>
                   {trends && (
                     <Trends
-                      key={stay.id + month}
-                      stay={stay.id}
+                      key={nest.id + month}
+                      nest={nest.id}
                       month={month}
                       expenses={expenses}
                       name={name}
@@ -842,9 +842,9 @@ export function Workspace(p: Props) {
                   )}
                   <div hidden={trends}>
                     <Expenses
-                      key={stay.id + month + String(adding)}
+                      key={nest.id + month + String(adding)}
                       expenses={expenses}
-                      me={stay.me}
+                      me={nest.me}
                       name={name}
                       busy={busy}
                       locked={locked}
@@ -862,15 +862,15 @@ export function Workspace(p: Props) {
               {tab === "Settlements" && (
                 <section className="settlements">
                   <Settlements
-                    key={stay.id + month}
+                    key={nest.id + month}
                     payments={payments}
                     expenses={expenses}
                     name={name}
                     locked={locked}
-                    me={stay.me}
+                    me={nest.me}
                     busy={busy}
                     period={label}
-                    stay={stay.id}
+                    nest={nest.id}
                     months={p.ledger.outstandingMonths ?? []}
                     credits={p.ledger.credits ?? []}
                     settle={(data) => post(data, "Payment recorded")}
@@ -883,14 +883,14 @@ export function Workspace(p: Props) {
                           ? "Finalization opens on " +
                             displayDate(lastDay(month)) +
                             "."
-                          : stay.isAdmin
+                          : nest.isAdmin
                             ? "Finalizing locks expenses and availability for everyone."
-                            : "Your Stay admin can finalize the month."}
+                            : "Your Nest admin can finalize the month."}
                     </p>
                   )}
                   {!locked &&
                     !!expenses.length &&
-                    stay.isAdmin &&
+                    nest.isAdmin &&
                     !unlinked &&
                     lastDay(month) <= indiaToday() && (
                       <button
@@ -900,7 +900,7 @@ export function Workspace(p: Props) {
                           confirm(
                             "Finalize " +
                               label +
-                              "? This permanently locks all expenses and dates for your Stay this month.",
+                              "? This permanently locks all expenses and dates for your Nest this month.",
                           ) &&
                           void post({ action: "finalize" }, "Month finalized")
                         }
@@ -912,7 +912,7 @@ export function Workspace(p: Props) {
               )}
               {tab === "Settings" && (
                 <section className="settings">
-                  <h2>Stay settings</h2>
+                  <h2>Nest settings</h2>
                   {location.origin === "https://hissanest-dev.vercel.app" && (
                     <a href="/connected-apps">Connected apps</a>
                   )}
@@ -921,25 +921,25 @@ export function Workspace(p: Props) {
                     <div>
                       <b>{me.name}</b>
                       <small>
-                        {stay.isAdmin ? "Stay admin" : "Resident"} ·{" "}
+                        {nest.isAdmin ? "Nest admin" : "Resident"} ·{" "}
                         {me.role === "OWNER" ? "Owner" : "Member"}
                       </small>
                     </div>
                   </div>
-                  <h3>{stay.name}</h3>
+                  <h3>{nest.name}</h3>
                   {preferenceError && (
                     <small role="alert">
                       This browser blocked saving your preference.
                     </small>
                   )}
-                  {stays.length > 1 && (
+                  {nests.length > 1 && (
                     <label>
-                      Open this Stay after sign-in on this device
+                      Open this Nest after sign-in on this device
                       <span className="select-box">
                         <select
-                          aria-label="Default Stay"
+                          aria-label="Default Nest"
                           defaultValue={
-                            stays.some((s) => s.id === preferred)
+                            nests.some((s) => s.id === preferred)
                               ? preferred
                               : ""
                           }
@@ -956,7 +956,7 @@ export function Workspace(p: Props) {
                           }}
                         >
                           <option value="">First alphabetically</option>
-                          {stays.map((s) => (
+                          {nests.map((s) => (
                             <option value={s.id} key={s.id}>
                               {s.name}
                             </option>
@@ -965,7 +965,7 @@ export function Workspace(p: Props) {
                       </span>
                     </label>
                   )}
-                  <p>{stay.locality} · INR · India Standard Time</p>
+                  <p>{nest.locality} · INR · India Standard Time</p>
                   <p>
                     Rent, society maintenance, electricity, Wi-Fi, maid and cook
                     costs are split equally among owners on the bill date, even
@@ -977,10 +977,10 @@ export function Workspace(p: Props) {
                       onClick={() => open("create")}
                     >
                       <Plus size={16} />
-                      New Stay
+                      New Nest
                     </button>
                     <button className="secondary" onClick={() => open("join")}>
-                      Join Stay
+                      Join Nest
                     </button>
                   </div>
                   {p.recovery}

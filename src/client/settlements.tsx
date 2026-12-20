@@ -8,7 +8,7 @@ import {
   splitBreakdown,
 } from "../domain/settlements.ts";
 import type { Expense, Transfer } from "../domain/ledger.ts";
-import type { View } from "../contracts/stay.ts";
+import type { View } from "../contracts/nest.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { MerchantIcon, Sheet } from "./merchants.tsx";
 import { money } from "./money.ts";
@@ -23,7 +23,7 @@ type Props = {
   name: (id: string) => string;
   busy: boolean;
   period: string;
-  stay: string;
+  nest: string;
   months: string[];
   credits: NonNullable<View["credits"]>;
   settle: (
@@ -234,7 +234,7 @@ function PaymentForm({
             ? "All your shares for this month will be marked paid."
             : specific
               ? "Only the selected shares will be marked paid."
-              : "Individual shares stay unmarked."}
+              : "Individual shares remain unmarked."}
         </small>
       </div>
       {failed && (
@@ -305,10 +305,10 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
   const [month, select] = useState(props.months[0]);
   const [view, load] = useState<View>();
   const [failed, fail] = useState(false);
-  const { stay, busy } = props;
+  const { nest, busy } = props;
   useEffect(() => {
     let live = true;
-    api({ action: "read", stay, month }).then(
+    api({ action: "read", stay: nest, month }).then(
       (v) => {
         if (live) load(v);
       },
@@ -319,7 +319,7 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
     return () => {
       live = false;
     };
-  }, [stay, month]);
+  }, [nest, month]);
   return (
     <Sheet label="Record payment" busy={busy} close={close}>
       <div className="bar">

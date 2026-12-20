@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../../src/server/service.ts";
-import { responses, type StayRequest } from "../../src/contracts/stay.ts";
+import { responses, type NestRequest } from "../../src/contracts/nest.ts";
 
 test("Google uses one-use browser-bound state, automatic signup and renewable sessions", async (t) => {
   const db = new PGlite();
@@ -51,7 +51,7 @@ test("Google uses one-use browser-bound state, automatic signup and renewable se
     );
     return Response.json({ sub: subject });
   });
-  async function call(data: StayRequest, status = 200) {
+  async function call(data: NestRequest, status = 200) {
     const r = await handle(
       new Request(origin + "/api/stay", {
         method: "POST",

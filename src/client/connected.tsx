@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Logo } from "./logo.tsx";
 import { api } from "./api.ts";
 const permissions: Record<string, string> = {
-  "stays:read": "Stay names and housemates",
+  "stays:read": "Nest names and housemates",
   "ledger:read": "Expenses, splits, balances and settlements",
   "availability:read": "Your calendar and housemate day counts",
 };
@@ -96,8 +96,8 @@ export function Connected() {
             <section key={c.id}>
               <h2>MCP Inspector</h2>
               <p>
-                {c.stays.length} Stay(s) · Expires{" "}
-                {displayDate(indiaDate(c.expires))}{" "}
+                {c.stays.length} {c.stays.length === 1 ? "Nest" : "Nests"} ·
+                Expires {displayDate(indiaDate(c.expires))}{" "}
                 {new Date(c.expires).toLocaleTimeString("en-IN", {
                   timeZone: "Asia/Kolkata",
                   hour: "2-digit",
@@ -130,9 +130,9 @@ export function Connected() {
             ))}
           </ul>
           <fieldset disabled={busy}>
-            <legend>Choose Stays to share</legend>
+            <legend>Choose Nests to share</legend>
             {preview.choices.length === 0 && (
-              <p>Create or join a Stay first.</p>
+              <p>Create or join a Nest first.</p>
             )}
             {preview.choices.map((s) => (
               <label key={s.id}>

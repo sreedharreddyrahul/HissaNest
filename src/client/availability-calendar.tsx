@@ -146,7 +146,7 @@ export function AvailabilityCalendar({
                 className={code === "?" ? "U" : code}
                 data-start={start === i || undefined}
                 aria-current={isToday ? "date" : undefined}
-                aria-label={`${displayDate(dateFor(i))}, ${option?.label ?? "outside stay"}${start === i ? ", range start" : ""}`}
+                aria-label={`${displayDate(dateFor(i))}, ${option?.label ?? "outside your Nest"}${start === i ? ", range start" : ""}`}
                 onClick={() => select(i)}
               >
                 {i + 1}
@@ -173,7 +173,7 @@ export function AvailabilityCalendar({
           />
           <small>
             {!total
-              ? "Outside your stay"
+              ? "Outside your Nest"
               : remaining
                 ? `${remaining} ${remaining === 1 ? "day" : "days"} still unknown`
                 : "All days marked"}

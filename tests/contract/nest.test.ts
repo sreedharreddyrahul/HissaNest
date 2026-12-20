@@ -1,7 +1,7 @@
 import { api } from "../../src/client/api.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stayRequest, responses, failure } from "../../src/contracts/stay.ts";
+import { nestRequest, responses, failure } from "../../src/contracts/nest.ts";
 
 const stay = "00000000-0000-4000-8000-000000000001";
 const month = "2028-02-01";
@@ -14,7 +14,7 @@ test("calendar writes require a month start, revision and known day symbols", ()
     revision: 0,
     days: "-HA" + "?".repeat(26),
   };
-  assert.deepEqual(stayRequest.parse(save), save);
+  assert.deepEqual(nestRequest.parse(save), save);
   for (const change of [
     { month: "2028-02-02" },
     { revision: -1 },
@@ -22,7 +22,7 @@ test("calendar writes require a month start, revision and known day symbols", ()
     { days: "X".repeat(29) },
     { action: "overwrite" },
   ]) {
-    assert.equal(stayRequest.safeParse({ ...save, ...change }).success, false);
+    assert.equal(nestRequest.safeParse({ ...save, ...change }).success, false);
   }
 });
 
@@ -39,11 +39,11 @@ test("expense amounts are positive integer paise", () => {
     participants: [stay],
     amount: 101,
   };
-  assert.deepEqual(stayRequest.parse(bill), bill);
+  assert.deepEqual(nestRequest.parse(bill), bill);
   for (const merchant of [undefined, null, { name: "Rent" }])
-    assert.equal(stayRequest.safeParse({ ...bill, merchant }).success, false);
+    assert.equal(nestRequest.safeParse({ ...bill, merchant }).success, false);
   for (const amount of [0, -1, 1.1, "101"]) {
-    assert.equal(stayRequest.safeParse({ ...bill, amount }).success, false);
+    assert.equal(nestRequest.safeParse({ ...bill, amount }).success, false);
   }
 });
 
@@ -96,7 +96,7 @@ test("the browser sends a same-origin save and surfaces a stale revision", async
       const headers = new Headers(init.headers);
       assert.equal(headers.get("x-hissanest"), "1");
       assert.equal(headers.get("content-type"), "application/json");
-      assert.deepEqual(stayRequest.parse(JSON.parse(String(init.body))), data);
+      assert.deepEqual(nestRequest.parse(JSON.parse(String(init.body))), data);
       return Response.json({ error: 409 }, { status: 409 });
     },
   );
@@ -111,18 +111,18 @@ test("Google is the only sign-in path and legacy credential enrollment is disabl
     { action: "beginBackup" },
     { action: "finish", response: { id: "old" } },
   ]) {
-    assert.equal(stayRequest.safeParse(request).success, false);
+    assert.equal(nestRequest.safeParse(request).success, false);
   }
   assert.ok(
-    stayRequest.safeParse({ action: "googleStart", intent: "continue" })
+    nestRequest.safeParse({ action: "googleStart", intent: "continue" })
       .success,
   );
   assert.equal(
-    stayRequest.safeParse({ action: "preview", code: "bad" }).success,
+    nestRequest.safeParse({ action: "preview", code: "bad" }).success,
     false,
   );
   assert.equal(
-    stayRequest.safeParse({ action: "googleStart", intent: "merge" }).success,
+    nestRequest.safeParse({ action: "googleStart", intent: "merge" }).success,
     false,
   );
   assert.equal(
@@ -146,7 +146,7 @@ test("payments require a month, recipient, revision, integer paise and explicit 
     amount: 500,
     expenses: [],
   };
-  assert.deepEqual(stayRequest.parse(payment), payment);
+  assert.deepEqual(nestRequest.parse(payment), payment);
   for (const change of [
     { month: undefined },
     { month: "2025-05-04" },
@@ -158,7 +158,7 @@ test("payments require a month, recipient, revision, integer paise and explicit 
     { action: "settle" },
   ])
     assert.equal(
-      stayRequest.safeParse({ ...payment, ...change }).success,
+      nestRequest.safeParse({ ...payment, ...change }).success,
       false,
     );
 });

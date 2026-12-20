@@ -10,7 +10,7 @@ export function NestLoader() {
       <div className="nest-motion">
         <img src="/icon.svg" alt="" width="68" height="68" />
       </div>
-      Opening your nest…
+      Opening your Nest…
     </div>
   );
 }

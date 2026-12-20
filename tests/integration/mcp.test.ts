@@ -72,10 +72,10 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
         user.id,
       ]),
     );
-    const { stayAction } = await import("../../src/server/service.ts");
+    const { nestAction } = await import("../../src/server/service.ts");
     const create = (name: string) =>
       tx((q) =>
-        stayAction(q, user.id, {
+        nestAction(q, user.id, {
           action: "create",
           name,
           locality: "Test",
@@ -177,7 +177,7 @@ test("MCP dev consent, PKCE, scoped read and disconnect", async () => {
     });
     assert.equal((await call("get_month_summary", month)).expenseCount, 0);
     await tx((q) =>
-      stayAction(q, user.id, {
+      nestAction(q, user.id, {
         action: "expense",
         merchant: { id: "blinkit" },
         stay: stayId,

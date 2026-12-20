@@ -7,13 +7,13 @@ The read-only pilot is deployed in the separate `hissanest-mcp-dev` Vercel proje
 1. Start MCP Inspector locally with `npx @modelcontextprotocol/inspector`. Use the local UI on port 6274 and select Streamable HTTP.
 2. Set the URL to `https://hissanest-mcp-dev.vercel.app/mcp`. Configure the pre-registered OAuth client ID `hissanest-inspector-dev`. Leave client secret blank. For all ten tools, request `stays:read ledger:read availability:read`.
 3. Start OAuth from Inspector. The callback must be on localhost or 127.0.0.1 port 6274 under /oauth/callback or /oauth/callback/debug. Use the same machine for Inspector and the browser. Only approve a login you initiated.
-4. Sign in to HissaNest dev with Google. Select at least one existing Stay and choose **Allow access**. If you have no Stay, create a test Stay in the dev app first and restart OAuth.
-5. In Inspector, list the tools and call `list_stays` with `{}`. Pass a returned stayId and a month such as `2026-12-01` to `get_month_summary`. Check that only selected Stays appear. Amounts are INR paise.
+4. Sign in to HissaNest dev with Google. Select at least one existing Nest and choose **Allow access**. If you have no Nest, create a test Nest in the dev app first and restart OAuth.
+5. In Inspector, list the tools and call `list_stays` with `{}`. Pass a returned stayId and a month such as `2026-12-01` to `get_month_summary`. Check that only selected Nests appear. Amounts are INR paise.
 6. Open [Connected apps](https://hissanest-dev.vercel.app/connected-apps) to disconnect. A subsequent call with the old token should return 401. Access expires after ten minutes and requires a new authorization.
 
 ## Boundaries and verification
 
-The deployed subset of the [catalogue](mcp-tools.md) includes the ten reads and previews through list_settlements. The status tool, proposals, refresh tokens, additional clients and production rollout remain future work. Consent parameters survive the Google round trip in tab session storage keyed by Google state. The server revalidates the registered callback, resource, scopes and Stay selection at approval. The dev issuer uses a private /oauth/exchange endpoint for service authentication. The only authorization server is `https://hissanest-dev.vercel.app`.
+The deployed subset of the [catalogue](mcp-tools.md) includes the ten reads and previews through list_settlements. The status tool, proposals, refresh tokens, additional clients and production rollout remain future work. Consent parameters survive the Google round trip in tab session storage keyed by Google state. The server revalidates the registered callback, resource, scopes and Nest selection at approval. The dev issuer uses a private /oauth/exchange endpoint for service authentication. The only authorization server is `https://hissanest-dev.vercel.app`.
 
 Install both lockfiles with `npm ci` and `npm ci --prefix mcp`. Run `npm run verify` for the application, disposable database integration test and SDK client. Run `node scripts/smoke-mcp-dev.mjs` for signed-out live checks. The SDK fixture uses synthetic data. Neither check signs into Google.
 

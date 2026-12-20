@@ -1,8 +1,8 @@
 import {
   responses,
   failure,
-  type StayRequest,
-} from "../../src/contracts/stay.ts";
+  type NestRequest,
+} from "../../src/contracts/nest.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../../src/server/service.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("Open registration, sessions, Stay boundaries, one-use invitations and calendar transactions", async () => {
+test("Open registration, sessions, Nest boundaries, one-use invitations and calendar transactions", async () => {
   const db = new PGlite();
   try {
     await db.transaction(async (t) => {
@@ -47,7 +47,7 @@ test("Open registration, sessions, Stay boundaries, one-use invitations and cale
     const handle = service(tx, origin);
     async function call(
       actor: string,
-      action: StayRequest["action"],
+      action: NestRequest["action"],
       args = {},
       expected = 200,
       from = origin,

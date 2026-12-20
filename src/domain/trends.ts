@@ -1,7 +1,7 @@
 import { categories, fixed, lastDay, type Expense } from "./ledger.ts";
 
-// Count a bill once across the whole flat, regardless of who paid it.
-export function flatSpending(expenses: Expense[]) {
+// Count a bill once across the whole Nest, regardless of who paid it.
+export function nestSpending(expenses: Expense[]) {
   const shared = expenses.filter(
     (e) => Object.values(e.shares).filter((amount) => amount > 0).length >= 2,
   );

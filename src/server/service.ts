@@ -6,7 +6,7 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { stayRequest } from "../contracts/stay.ts";
+import { nestRequest } from "../contracts/nest.ts";
 import type { Transaction, Query } from "./db.ts";
 const token = () => randomBytes(32).toString("base64url");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -97,7 +97,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
       check(Number(req.headers.get("content-length")) <= 32768, 413);
       const raw = await req.text();
       check(raw.length <= 32768, 413);
-      const parsed = stayRequest.safeParse(JSON.parse(raw));
+      const parsed = nestRequest.safeParse(JSON.parse(raw));
       check(parsed.success, 400);
       const b = parsed.data;
       operation = b.action;
@@ -212,7 +212,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
         cookie("sid", session, 2592000);
         return reply({ linked: false });
       }
-      // Only an already authenticated Google user may prove ownership of a legacy Stay.
+      // Only an already authenticated Google user may prove ownership of a legacy Nest.
       // This challenge cannot start a session on its own.
       if (b.action === "restoreStart") {
         const options = await generateAuthenticationOptions({
@@ -323,7 +323,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             cookie("sid", get("sid"), 2592000);
           }
           const account = session.accountId;
-          return stayAction(q, account, b);
+          return nestAction(q, account, b);
         }),
       );
     } catch (e) {
@@ -350,11 +350,11 @@ export function service(tx: Transaction, origin: string, google?: Google) {
   };
 }
 
-export async function stayAction(
+export async function nestAction(
   q: Query,
   account: string,
   b: Extract<
-    import("../contracts/stay.ts").StayRequest,
+    import("../contracts/nest.ts").NestRequest,
     {
       action:
         | "list"

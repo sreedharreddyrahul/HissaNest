@@ -19,7 +19,7 @@ import {
   Droplets,
 } from "lucide-react";
 import { api } from "./api.ts";
-import type { Result } from "../contracts/stay.ts";
+import type { Result } from "../contracts/nest.ts";
 import {
   categories,
   type Expense,

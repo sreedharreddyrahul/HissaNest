@@ -1,5 +1,5 @@
 import { applyCredit, lockPayments, record } from "./settlements.ts";
-import type { Mutation } from "../contracts/stay.ts";
+import type { Mutation } from "../contracts/nest.ts";
 import type { Query } from "./db.ts";
 import {
   balances,

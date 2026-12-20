@@ -27,4 +27,4 @@ A failed live check marks the run failed after release. If the site is broken, r
 
 ## Verification
 
-Inspect both jobs in Actions. The [production smoke test](../scripts/smoke-production.mjs) checks the homepage, script and stylesheet, Google sign-in configuration and rejection of anonymous Stay reads. Test a full Google login manually after authentication changes.
+Inspect both jobs in Actions. The [production smoke test](../scripts/smoke-production.mjs) checks the homepage, script and stylesheet, Google sign-in configuration and rejection of anonymous Nest reads. Test a full Google login manually after authentication changes.

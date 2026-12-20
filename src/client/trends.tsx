@@ -15,7 +15,7 @@ import "./trends.css";
 
 type Props = {
   month: string;
-  stay: string;
+  nest: string;
   expenses: Expense[];
   name: (id: string) => string;
   compact?: boolean;
@@ -215,7 +215,7 @@ function Breakdown({
 
 export function Trends({
   month,
-  stay,
+  nest,
   expenses,
   name,
   compact,
@@ -234,7 +234,7 @@ export function Trends({
       return;
     }
     load(undefined);
-    api({ action: "read", stay, month: before + "-01" }).then(
+    api({ action: "read", stay: nest, month: before + "-01" }).then(
       (v) => {
         if (live) load(v.expenses);
       },
@@ -245,7 +245,7 @@ export function Trends({
     return () => {
       live = false;
     };
-  }, [before, month, stay, retry, expenses, future]);
+  }, [before, month, nest, retry, expenses, future]);
   const t = spendingTrend(month, today, expenses, prior ?? null);
   const baseline = t.previous[t.priorDays];
   const diff = (t.forecast ?? t.spent) - baseline;

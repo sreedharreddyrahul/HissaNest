@@ -10,8 +10,8 @@ import {
   lastDay,
   type Expense,
 } from "../domain/ledger.ts";
-import { responses, merchantResult } from "../contracts/stay.ts";
-import { stayAction } from "./service.ts";
+import { responses, merchantResult } from "../contracts/nest.ts";
+import { nestAction } from "./service.ts";
 import type { Query } from "./db.ts";
 const id = z.uuid(),
   date = z.iso.date().regex(/^20/),
@@ -68,7 +68,7 @@ function tool(
 const tools = [
   tool(
     "list_stays",
-    "List authorized Stays and your member IDs",
+    "List authorized Nests and your member IDs",
     [stays],
     paging,
     {
@@ -261,7 +261,7 @@ export async function execute(
     };
   }
   const accessible = responses.list
-    .parse(await stayAction(q, g.account, { action: "list" }))
+    .parse(await nestAction(q, g.account, { action: "list" }))
     .filter((s) => g.stays.includes(s.id));
   if (name === "list_stays") {
     const { items, nextCursor } = page(
@@ -280,7 +280,7 @@ export async function execute(
   const me = accessible.find((s) => s.id === stayId)?.me ?? fail("NOT_FOUND");
   const { locked, revision, expenses, members, transfers, credits } =
     responses.read.parse(
-      await stayAction(q, g.account, { action: "read", stay: stayId, month }),
+      await nestAction(q, g.account, { action: "read", stay: stayId, month }),
     );
   const result = (out: object) =>
     t.result.parse({ stayId, month, locked, revision, ...out });

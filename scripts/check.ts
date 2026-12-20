@@ -88,7 +88,7 @@ try {
     const view = await call("read", { stay, month });
     assert.equal(view.revision, 1);
     assert.ok(view.members[0].dates.includes("29A"));
-    const ledgerStay = (
+    const ledgerNest = (
       await call("create", {
         name: "Ledger test",
         person: "Test",
@@ -96,7 +96,7 @@ try {
         date: "2025-01-01",
       })
     ).id;
-    const ledger = { stay: ledgerStay, month: "2025-01-01" };
+    const ledger = { stay: ledgerNest, month: "2025-01-01" };
     const resident = (await call("read", ledger)).members[0];
     const bill = {
       ...ledger,
@@ -124,7 +124,7 @@ try {
     );
     assert.equal(rows.length, 0);
     console.log(
-      "Stay, availability, expense, finalization and rollback verified.",
+      "Nest, availability, expense, finalization and rollback verified.",
     );
   } else {
     console.error(

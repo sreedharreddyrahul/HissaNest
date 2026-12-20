@@ -5,7 +5,7 @@ export const friends = [
   "Ananya Rao",
   "Karan Patel",
 ];
-export const groups = ["Goa trip", "Flatmates", "Weekend crew", "Personal"];
+export const groups = ["Goa trip", "Nestmates", "Weekend crew", "Personal"];
 export const categories = [
   "Food",
   "Travel",

@@ -1,4 +1,4 @@
-import type { Mutation, View } from "../contracts/stay.ts";
+import type { Mutation, View } from "../contracts/nest.ts";
 import { outstanding, splitBreakdown } from "../domain/settlements.ts";
 import type { Expense } from "../domain/ledger.ts";
 import type { Query } from "./db.ts";
@@ -15,7 +15,7 @@ export async function readTransfers(q: Query, args: string[]) {
   )) as View["transfers"];
 }
 
-// Serialize payments and finalization in a Stay, including credit crossing months.
+// Serialize payments and finalization in a Nest, including credit crossing months.
 export async function lockPayments(q: Query, stay: string) {
   await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [stay]);
 }

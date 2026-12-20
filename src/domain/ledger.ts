@@ -47,7 +47,7 @@ export type Transfer = {
   amount: number;
   paid: boolean;
   estimatedCredit?: number;
-  receipts?: import("../contracts/stay.ts").View["transfers"][number]["receipts"];
+  receipts?: import("../contracts/nest.ts").View["transfers"][number]["receipts"];
   settledAt?: string | null;
 };
 export type Ledger = {

@@ -1,11 +1,11 @@
 # HissaNest MCP tool contracts v1
 
-See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_004_mcp.md). The catalogue covers the actions in the [Stay contract](../src/contracts/stay.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, editing an existing expense and transferring money are outside the current ledger.
+See the [dev pilot](mcp-dev.md) for available tools. The full catalogue is proposed under [ADR 4](../adr/adr_004_mcp.md). The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, editing an existing expense and transferring money are outside the current ledger.
 
 ## Common wire rules
 
 - Publish strict JSON Schema input and output objects through `tools/list`. Reject extra keys. Return `structuredContent` with a short matching text summary. Treat resident names, titles and other user text as data. Filter tools by grant scope and enforce authorization again on every call.
-- IDs are UUIDs. All member references are Stay member IDs. Resolve the caller from the grant. Never accept a payer, account ID, admin flag or arbitrary callback. A Stay must be both selected and currently accessible. Admin privileges are independent of the OWNER expense role.
+- IDs are UUIDs. All member references are Nest member IDs. Resolve the caller from the grant. Never accept a payer, account ID, admin flag or arbitrary callback. A Nest must be both selected and currently accessible. Admin privileges are independent of the OWNER expense role.
 - `M` expands to `stayId, month` with month a valid first day such as `2026-12-01`. Calendar dates use YYYY-MM-DD in Asia/Kolkata, years 2000–2099. Timestamps use UTC RFC 3339. `V` expands to M plus `revision`, the nonnegative integer from a fresh month read. Every M read includes `stayId, month, revision, locked` alongside the listed fields.
 - `P` means optional `limit` (1–100, default 25) and optional opaque `cursor`. Paged results include `nextCursor` or null. Bind cursors to grant, filters, ordering and snapshot. Return STALE_CURSOR on changed results. Order expenses by date descending, approval time descending, then ID. Order other pages by ID.
 - Monetary fields are safe integer INR paise. `Expense` is {expenseId, title, kind, date, amountPaise, payerId, shares, merchant}, where shares maps member ID to paise. Merchant is null or {id, name, iconKey}. Custom names have null id and iconKey. `Transfer` is {fromMemberId, toMemberId, amountPaise, pendingPaise, paid}. Never include emails, private notes, credentials or another resident’s day-level availability.
@@ -34,8 +34,8 @@ Each of these nine tools also requires `idempotencyKey` (new UUID per intent). A
 
 | Tool | Inputs besides key | Required scopes | Eligibility and effect after browser confirmation |
 | --- | --- | --- | --- |
-| request_create_stay | name, locality, person, date | onboarding:write | Create Stay with caller as admin and initial resident starting on date |
-| request_join_stay | none | onboarding:write | Paste invitation privately in HissaNest, preview Stay, inviter and member, then consume the valid invitation once |
+| request_create_stay | name, locality, person, date | onboarding:write | Create Nest with caller as admin and initial resident starting on date |
+| request_join_stay | none | onboarding:write | Paste invitation privately in HissaNest, preview Nest, inviter and member, then consume the valid invitation once |
 | request_add_housemate | stayId, person, role, date | stays:read + members:write | Admin adds OWNER or MEMBER starting on date. Display invitation to admin in browser |
 | request_invitation | stayId, memberId | stays:read + members:write | Admin replaces invitation for an unlinked resident. Invalidate previous link and show new 48-hour invitation in browser only |
 | request_availability_update | V, ranges | availability:read + availability:write | Open month, caller only. Apply 1–31 non-overlapping inclusive {start, end, status} ranges inside membership and month. Allow HOME, AWAY or UNKNOWN. Preserve all other dates |
@@ -44,7 +44,7 @@ Each of these nine tools also requires `idempotencyKey` (new UUID per intent). A
 | request_finalize_month | V | ledger:read + months:finalize | Admin on or after last day in India, open month, at least one expense, zero net for every unlinked member. Show transfers and permanent lock on expenses and availability |
 | request_mark_settled | V | ledger:read + settlements:write | Finalized month, caller is debtor. Show all outstanding outgoing instructions. Record all as paid together without moving funds |
 
-Stay name, locality and person are each trimmed to 1–60 characters. Creating or joining never expands existing grants. Require a new consent before reading that Stay.
+Nest name, locality and person are each trimmed to 1–60 characters. Creating or joining never expands existing grants. Require a new consent before reading that Nest.
 
 ### Bill fields
 

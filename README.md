@@ -1,7 +1,7 @@
 # HissaNest
-Making splits easy among friends in a "Stay".
+Split expenses with the people in your Nest.
 
-Dashboard opens for existing Stay members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Stay, New Stay and the default Stay preference under Settings. Open your profile at the top right to sign out.
+Dashboard opens for existing Nest members. Desktop navigation uses the sidebar. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 
@@ -18,7 +18,7 @@ Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decisi
 | [src/client](src/client) | React screens, browser requests and styles |
 | [src/contracts](src/contracts) | Request and response schemas and inferred types |
 | [src/domain](src/domain) | Pure ledger calculations shared by browser and server |
-| [src/server](src/server) | Stay service, access checks and SQL |
+| [src/server](src/server) | Nest service, access checks and SQL |
 | [src/shared](src/shared) | Environment-independent app constants |
 | [tests](tests) | Unit, contract and integration suites |
 | [api](api), [public](public) | Vercel entry point and web assets |
@@ -28,9 +28,9 @@ Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decisi
 ## Sign-in and invitations
 
 - Choose **Continue with Google** for both signup and returning sign-in. Use the same Google account each time.
-- **Already have a Stay from before Google sign-in?** On the original hostname, sign in with Google and choose **Restore my Stay** within five minutes, before creating or joining another Stay. Verify your old passkey once. If you are still signed into your old account, start in Settings.
+- **Already have a Nest from before Google sign-in?** On the original hostname, sign in with Google and choose **Restore my Nest** within five minutes, before creating or joining another Nest. Verify your old passkey once. If you are still signed into your old account, start in Settings.
 - **Inviting a housemate?** From Housemates choose Invite housemate and copy the link. Send it privately. It expires after 48 hours or its first successful use. Replace invitation invalidates the previous link. Anyone with the link can claim that housemate’s place.
-- **Joining?** Open the link in your browser and check the Stay and housemate names. Sign in or register to join. If already signed in, accept or switch accounts. Older codes still work through Join Stay. A localhost link works only on the same computer.
+- **Joining?** Open the link in your browser and check the Nest and housemate names. Sign in or register to join. If already signed in, accept or switch accounts. Older codes still work through Join Nest. A localhost link works only on the same computer.
 - Recover a linked Google account through Google. Sessions last 30 days and renew during the last week. See [ADR 2](adr/adr_002_google_only.md).
 
 ### Google configuration
@@ -41,7 +41,7 @@ Create a Google OAuth web client for the environment. Register the exact redirec
 
 Use Node 24 or 26. Run `npm ci` and `npm test`. For a signed-in preview, configure a test OAuth client as described above. Open http://localhost:4390 and select Continue with Google. Choose Home all month, then tap any days away. Unconfirmed dates remain unknown. The default start is the first day of the displayed month. India time and INR are assumed.
 
-For hosted storage, copy `.env.example` to `.env.local` and set `PRISMA_CONNECTION_STRING`. Follow step 2 below for a new database. Run `npm start` and open http://localhost:4391. It fails closed if the hosted schema cannot be accessed. Run `npm run check:db` to verify it and exercise a rolled-back Stay and calendar write.
+For hosted storage, copy `.env.example` to `.env.local` and set `PRISMA_CONNECTION_STRING`. Follow step 2 below for a new database. Run `npm start` and open http://localhost:4391. It fails closed if the hosted schema cannot be accessed. Run `npm run check:db` to verify it and exercise a rolled-back Nest and calendar write.
 
 The local PGlite sandbox lives under .local-db. Keep this directory private. The local and hosted databases are independent. The hosted preview writes real records to Prisma.
 
@@ -56,6 +56,6 @@ The earlier mock dashboard is in demo/. To rebuild it use `cd demo && npm run --
 1. Use a stable HTTPS production hostname for Google sign-in and legacy account restoration. Keep previews on separate test databases and domains. Do not expose production credentials to pull requests. Use the repository root as the project root, Node 24, npm ci, npm run build, output public. The api/stay.ts Node function is same-origin. Never expose the project root as static files.
 2. Only for a new database. Back up the target and confirm the database identity privately. Review prisma/migrations/001_hissanest/migration.sql. From this directory run `node --env-file=.env.local scripts/install.ts --create-hissanest` once using a migration credential. This is an explicit, transactional schema creation, separate from builds. It refuses an existing hissanest schema. The SQL migration is authoritative. The Prisma model is a reference, not a command to run db push. The application uses pg with parameterized SQL and sets search_path inside each transaction.
 3. [Prisma Postgres does not support custom database roles](https://www.prisma.io/docs/postgres/faq). Keep the database dedicated to HissaNest and enforce authorization on the server. Supply GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PRISMA_CONNECTION_STRING and APP_ORIGIN (exact HTTPS origin without trailing slash) as private server environment variables scoped to the test project. Use a separate credential for deployment where available. Never expose these values to client bundles or logs.
-4. Confirm that open registration is intended. Each Stay still requires a single-use invitation. Retain the old SIGNUP_CODE only for rollback to a previous build. Review access and account recovery before using sensitive real-world data.
+4. Confirm that open registration is intended. Each Nest still requires a single-use invitation. Retain the old SIGNUP_CODE only for rollback to a previous build. Review access and account recovery before using sensitive real-world data.
 5. Configure edge request limits before public launch, especially for POST /api/stay. Origin checks and the app's login challenge throttle alone cannot prevent quota exhaustion. Set usage alerts for both providers. Run tests and smoke-test sign-up, sign-in, invitations, calendar edits and sign-out on an isolated staging hostname. Check production logs for errors without logging credentials, cookies or request bodies.
 6. Promote a tested build. Keep database changes additive so the previous app still runs. Check sign-in and reads. Revert to the prior deployment if needed. App rollback does not undo database changes. Monitor the application and database separately. Free plans may suspend requests under heavy use.

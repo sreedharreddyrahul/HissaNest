@@ -968,12 +968,12 @@ summary strong,
   outline: 3px solid #6744ea;
   outline-offset: 3px;
 }
-.settings.restore-stay {
+.settings.restore-nest {
   max-width: 970px;
   margin: 0 auto;
   padding: 22px;
 }
-.settings.restore-stay h3 {
+.settings.restore-nest h3 {
   margin: 0;
 }
 

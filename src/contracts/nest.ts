@@ -58,7 +58,7 @@ const name = z.string().trim().min(1).max(60),
   stay = z.uuid(),
   month = date.refine((v) => v.endsWith("-01"));
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
-export const stayRequest = z.discriminatedUnion("action", [
+export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
   z.object({ action: z.literal("listMerchants") }),
   z.object({ action: z.literal("authOptions") }),
@@ -108,7 +108,7 @@ export const stayRequest = z.discriminatedUnion("action", [
   }),
 ]);
 
-export type StayRequest = z.input<typeof stayRequest>;
+export type NestRequest = z.input<typeof nestRequest>;
 const member = {
   id: stay,
   name: z.string(),
@@ -226,11 +226,11 @@ export const responses = {
   finalize: empty,
   settle: empty,
   recordPayment: empty,
-} satisfies Record<StayRequest["action"], z.ZodType>;
+} satisfies Record<NestRequest["action"], z.ZodType>;
 
-export type Result<A extends StayRequest["action"]> = z.output<
+export type Result<A extends NestRequest["action"]> = z.output<
   (typeof responses)[A]
 >;
-export type Stay = Result<"list">[number];
+export type Nest = Result<"list">[number];
 export type View = Result<"read">;
 export type Resident = View["members"][number];

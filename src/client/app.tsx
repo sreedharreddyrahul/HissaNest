@@ -2,7 +2,7 @@ import { DateField } from "./date-field.tsx";
 import { AvailabilityCalendar } from "./availability-calendar.tsx";
 import { Workspace, type Tab } from "./workspace.js";
 import { invitationURL, invitationCode } from "./invitations.ts";
-import type { Result, Stay, Resident, View } from "../contracts/stay.ts";
+import type { Result, Nest, Resident, View } from "../contracts/nest.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Profile } from "./profile.tsx";
@@ -87,8 +87,8 @@ function App() {
   const [google, setGoogle] = useState(false);
   const [legacy, setLegacy] = useState(false);
   const [tab, setTab] = useState<Tab>("Dashboard");
-  const [stays, list] = useState<Stay[] | null>(null),
-    [stay, setStay] = useState<Stay>(),
+  const [nests, list] = useState<Nest[] | null>(null),
+    [nest, setNest] = useState<Nest>(),
     [view, setView] = useState<View>(),
     [month, setMonth] = useState(today.slice(0, 7)),
     [days, edit] = useState(""),
@@ -124,7 +124,7 @@ function App() {
       if (message === "Sign in again.") {
         list(null);
         setLegacy(false);
-        setStay(undefined);
+        setNest(undefined);
         setView(undefined);
         nav("login");
       } else
@@ -137,21 +137,21 @@ function App() {
       wait(false);
     }
   }
-  async function load(s: Stay, m: string) {
+  async function load(s: Nest, m: string) {
     const v: View = await api({ action: "read", stay: s.id, month: m + "-01" });
     const mine = daysFor(
       v.members.find((x) => x.id === s.me)!,
       m,
     );
     setView(v);
-    setStay(s);
+    setNest(s);
     setMonth(m);
     edit(mine);
     baseline(mine);
     nav("home");
   }
   async function refresh(id?: string) {
-    const all: Stay[] = await api({ action: "list" });
+    const all: Nest[] = await api({ action: "list" });
     list(all);
     setTab("Dashboard");
     if (all.length) {
@@ -180,8 +180,8 @@ function App() {
       await refresh();
       warn(
         e.status === 409
-          ? "This account already belongs to that Stay. The invitation is still available for another account."
-          : "This invitation expired or was replaced or used. Ask the Stay admin for a new link.",
+          ? "This account already belongs to that Nest. The invitation is still available for another account."
+          : "This invitation expired or was replaced or used. Ask the Nest admin for a new link.",
       );
     }
   }
@@ -199,7 +199,7 @@ function App() {
         else throw error;
       });
       warn(
-        "This invitation expired or was replaced or used. Ask the Stay admin for a new link.",
+        "This invitation expired or was replaced or used. Ask the Nest admin for a new link.",
       );
       return;
     }
@@ -301,7 +301,7 @@ function App() {
       const response = await startAuthentication({ optionsJSON });
       await api({ action: "restoreFinish", response: { ...response } });
       await refresh();
-      notice("Your existing Stay is now linked to Google.");
+      notice("Your existing Nest is now linked to Google.");
     } catch (e) {
       if (e instanceof RequestFailure && e.status === 403)
         throw Error(
@@ -312,18 +312,19 @@ function App() {
   }
   const recoveryActions = legacy ? (
     <>
-      <h3>Move your Stay to Google</h3>
+      <h3>Move your Nest to Google</h3>
       <p>
-        Continue with Google, then choose Restore my Stay and verify your
-        original passkey once. Your balances and membership will stay together.
+        Continue with Google, then choose Restore my Nest and verify your
+        original passkey once. Your balances and membership will remain
+        together.
       </p>
       {googleButton(false)}
     </>
-  ) : stays?.length === 0 ? (
+  ) : nests?.length === 0 ? (
     <>
-      <h3>Already had a Stay?</h3>
+      <h3>Already had a Nest?</h3>
       <p>
-        Verify your old passkey once to connect your existing Stay to this
+        Verify your old passkey once to connect your existing Nest to this
         Google account.
       </p>
       <button
@@ -331,7 +332,7 @@ function App() {
         disabled={pending}
         onClick={() => void run(restore)}
       >
-        Restore my Stay
+        Restore my Nest
       </button>
     </>
   ) : null;
@@ -346,18 +347,18 @@ function App() {
         await join(incoming.code);
       } else if (page === "join") {
         await showInvitation(field("code"));
-      } else if (page === "add" && stay) {
+      } else if (page === "add" && nest) {
         const role = field("role");
         if (role !== "OWNER" && role !== "MEMBER")
           throw Error("Choose a responsibility");
         const result = await api({
           action: "add",
-          stay: stay.id,
+          stay: nest.id,
           person: field("person"),
           date: field("date"),
           role,
         });
-        await load(stay, month);
+        await load(nest, month);
         setTab("Housemates");
         invite(result.code);
       } else if (page === "create") {
@@ -377,14 +378,14 @@ function App() {
   function move(step: number) {
     const date = new Date(month + "-01T00:00Z");
     date.setUTCMonth(date.getUTCMonth() + step);
-    if (leave()) void run(() => load(stay!, date.toISOString().slice(0, 7)));
+    if (leave()) void run(() => load(nest!, date.toISOString().slice(0, 7)));
   }
   const auth = page === "login";
   const titles: Record<string, string> = {
-    accept: "Join this Stay",
+    accept: "Join this Nest",
     login: "Welcome to HissaNest",
-    create: "Create a Stay",
-    join: "Join a Stay",
+    create: "Create a Nest",
+    join: "Join a Nest",
     add: "Invite housemate",
   };
   const signOut = () =>
@@ -414,14 +415,14 @@ function App() {
           <Illustration />
         </aside>
         <form key={page} onSubmit={submit}>
-          {stay && !incoming && (
+          {nest && !incoming && (
             <button
               type="button"
               disabled={pending}
               onClick={() => nav("home")}
             >
               <ChevronLeft size={16} />
-              Back to Stay
+              Back to Nest
             </button>
           )}
           <h2>{incoming ? "Join " + incoming.stay : titles[page]}</h2>
@@ -434,9 +435,9 @@ function App() {
                 : "Sign in or create an account to accept."}
             </p>
           )}
-          {page === "add" && stay && (
+          {page === "add" && nest && (
             <p>
-              Create a private link for {stay.name}. Your housemate can sign in
+              Create a private link for {nest.name}. Your housemate can sign in
               or register when they open it.
             </p>
           )}
@@ -468,10 +469,10 @@ function App() {
               {page === "create" && (
                 <>
                   <label>
-                    Stay name
+                    Nest name
                     <input
                       name="name"
-                      placeholder="Lakeview Flat"
+                      placeholder="Lakeview Nest"
                       required
                       maxLength={60}
                     />
@@ -532,8 +533,8 @@ function App() {
               disabled={pending}
               onClick={() => {
                 clearInvitation();
-                if (stay) nav("home");
-                else if (stays) void run(() => refresh());
+                if (nest) nav("home");
+                else if (nests) void run(() => refresh());
                 else nav("login");
               }}
             >
@@ -549,7 +550,7 @@ function App() {
                 void run(async () => {
                   await api({ action: "logout" });
                   list(null);
-                  setStay(undefined);
+                  setNest(undefined);
                   setView(undefined);
                   nav("login");
                 })
@@ -566,8 +567,8 @@ function App() {
               onClick={() => nav(page === "join" ? "create" : "join")}
             >
               {page === "join"
-                ? "Create a Stay instead"
-                : "Have an invitation? Join a Stay"}
+                ? "Create a Nest instead"
+                : "Have an invitation? Join a Nest"}
             </button>
           )}
           {auth && (
@@ -577,7 +578,7 @@ function App() {
                 ? prismaPreview
                   ? "Local preview · stored in Prisma Postgres"
                   : "Local workspace · stored on this Mac"
-                : "Only invited members can join a Stay"}
+                : "Only invited members can join a Nest"}
             </small>
           )}
         </form>
@@ -620,7 +621,7 @@ function App() {
       </div>
     </>
   );
-  if (!stay || !view || !stays)
+  if (!nest || !view || !nests)
     return (
       <>
         <header>
@@ -628,13 +629,13 @@ function App() {
             <div className="logo">
               <Logo />
             </div>
-            {stays && <Profile busy={pending} signOut={signOut} />}
+            {nests && <Profile busy={pending} signOut={signOut} />}
           </div>
         </header>
         <main className="wrap" aria-busy={pending}>
           {feedback}
-          {stays && !incoming && recoveryActions && (
-            <section className="settings restore-stay">
+          {nests && !incoming && recoveryActions && (
+            <section className="settings restore-nest">
               {recoveryActions}
             </section>
           )}
@@ -667,10 +668,10 @@ function App() {
           month: target + "-01",
           revision: view.revision,
           ...data,
-          stay: stay.id,
+          stay: nest.id,
         });
         saved = true;
-        await load(stay, target);
+        await load(nest, target);
         notice(message);
       } catch (e) {
         if (saved)
@@ -686,7 +687,7 @@ function App() {
   };
   const calendar = (
     <AvailabilityCalendar
-      key={stay.id + month + original}
+      key={nest.id + month + original}
       month={month}
       days={days}
       original={original}
@@ -699,7 +700,7 @@ function App() {
       save={() =>
         run(async () => {
           const selection = {
-            stay: stay.id,
+            stay: nest.id,
             month: month + "-01",
           };
           const result = await saveAvailability(
@@ -717,8 +718,8 @@ function App() {
                 action: "read",
                 ...selection,
               });
-              const mine = fresh.members.find((m) => m.id === stay.me);
-              if (!mine) throw Error("Stay membership changed");
+              const mine = fresh.members.find((m) => m.id === nest.me);
+              if (!mine) throw Error("Nest membership changed");
               return {
                 revision: fresh.revision,
                 locked: fresh.locked,
@@ -736,28 +737,28 @@ function App() {
 
   const housemates = (
     <section id="housemates">
-      {stay.isAdmin && view.members.length === 1 && (
+      {nest.isAdmin && view.members.length === 1 && (
         <p className="only-person">
           You’re the first resident. Use <b>Invite housemate</b> to create a
           link for someone else.
         </p>
       )}
       {view.members.map((m) => {
-        const d = m.id === stay.me ? days : daysFor(m, month);
+        const d = m.id === nest.me ? days : daysFor(m, month);
         return (
           <div className="person" key={m.id}>
             <span>{m.name[0].toUpperCase()}</span>
             <div>
               <b>
                 {m.name}
-                {m.id === stay.me ? " (you)" : ""}
+                {m.id === nest.me ? " (you)" : ""}
               </b>
               <small>
                 {m.role === "OWNER" ? "Owner" : "Member"} ·{" "}
                 {m.home ?? count(d, "H")} home · {m.away ?? count(d, "A")} away
                 · {count(d, "?") - (m.home ?? 0) - (m.away ?? 0)} unknown
               </small>
-              {!m.linked && stay.isAdmin && (
+              {!m.linked && nest.isAdmin && (
                 <button
                   className="link"
                   disabled={pending}
@@ -767,7 +768,7 @@ function App() {
                         (
                           await api({
                             action: "invite",
-                            stay: stay.id,
+                            stay: nest.id,
                             member: m.id,
                           })
                         ).code,
@@ -784,15 +785,15 @@ function App() {
       })}
       <p className="info">
         Owners share rent, electricity, Wi-Fi, maid and cook costs even when
-        away. Unknown days stay unconfirmed.
+        away. Unknown days remain unconfirmed.
       </p>
     </section>
   );
 
   return (
     <Workspace
-      stay={stay}
-      stays={stays}
+      nest={nest}
+      nests={nests}
       members={view.members}
       ledger={view}
       days={days}
@@ -805,7 +806,7 @@ function App() {
       post={post}
       refreshExpenses={() =>
         run(async () => {
-          await load(stay, month);
+          await load(nest, month);
           notice("Expenses refreshed");
         })
       }
@@ -813,7 +814,7 @@ function App() {
         if (leave())
           void run(() =>
             load(
-              stays.find((s) => s.id === id)!,
+              nests.find((s) => s.id === id)!,
               month,
             ),
           );

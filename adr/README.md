@@ -3,7 +3,7 @@
 | ID | Decision | Status |
 | --- | --- | --- |
 | 0 | [Contract-first, test-first development](adr_000_engineering_standards.md) | Accepted |
-| 1 | [Passwordless onboarding and Stay invitations](adr_001_authentication_and_onboarding.md) | Partially superseded by ADR 2 |
+| 1 | [Passwordless onboarding and Nest invitations](adr_001_authentication_and_onboarding.md) | Partially superseded by ADR 2 |
 | 2 | [Google-only sign-in](adr_002_google_only.md) | Accepted |
 | 3 | [GitHub Actions and production delivery](adr_003_delivery.md) | Accepted |
 | 4 | [HissaNest MCP servers on Vercel](adr_004_mcp.md) | Proposed |

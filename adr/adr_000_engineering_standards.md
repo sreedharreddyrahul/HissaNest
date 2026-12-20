@@ -4,7 +4,7 @@
 
 ## Context
 
-A Stay spans membership, calendars, shared expenses and settlement. A new dashboard can reuse those capabilities. A change to who pays rent or who sees dates changes their meaning across screens. We need a way to distinguish those changes and catch incompatibilities before release.
+A Nest spans membership, calendars, shared expenses and settlement. A new dashboard can reuse those capabilities. A change to who pays rent or who sees dates changes their meaning across screens. We need a way to distinguish those changes and catch incompatibilities before release.
 
 ## Decision
 
@@ -14,11 +14,11 @@ Keep one TypeScript package with explicit boundaries. Start a feature by describ
 
 Start a [feature ADR](template.md) for a new capability or a change to business rules, permissions, persisted data, API compatibility or architecture. Give examples of success and failure and record alternatives. Link its contract and tests in the record. A styling or layout change that preserves behavior can use the existing ADR and tests.
 
-This decision leaves navigation, screen layouts, future split methods and import integrations open. [Roadmap examples](../docs/STAY-PLAN.md) remain proposals until accepted in a feature record.
+This decision leaves navigation, screen layouts, future split methods and import integrations open. [Roadmap examples](../docs/NEST-PLAN.md) remain proposals until accepted in a feature record.
 
 ### 2. Define the contract
 
-For each action specify the actor, scope, input, result, failure statuses, side effects and retry behavior. Include units, nullability and privacy boundaries. Use [Zod schemas](../src/contracts/stay.ts) as the wire definition for `POST /api/stay`. Derive TypeScript types from them. A new request action requires a corresponding result schema.
+For each action specify the actor, scope, input, result, failure statuses, side effects and retry behavior. Include units, nullability and privacy boundaries. Use [Zod schemas](../src/contracts/nest.ts) as the wire definition for `POST /api/stay`. Derive TypeScript types from them. A new request action requires a corresponding result schema.
 
 The server validates incoming data at runtime and checks session, membership and permission inside the service. The client imports types only. Provider tests validate actual JSON responses, including errors, against the schemas. SimpleWebAuthn owns credential verification. Transport failures can occur before the service returns JSON.
 

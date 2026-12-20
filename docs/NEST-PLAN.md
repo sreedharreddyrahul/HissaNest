@@ -1,13 +1,13 @@
-# HissaNest · Stay, availability and month-end settlement
+# HissaNest · Nest, availability and month-end settlement
 
-The authenticated local app now covers Stay creation, invitations and monthly availability. The original two-person ledger remains a separate demo. The dashboard, equal-share expense posting and month-end settlement are available. The remaining plan includes additional split methods. The hosted hissanest schema is installed and connected to the preview on localhost:4391. Fold and other plugins are deferred.
+The authenticated local app now covers Nest creation, invitations and monthly availability. The original two-person ledger remains a separate demo. The dashboard, equal-share expense posting and month-end settlement are available. The remaining plan includes additional split methods. The hosted hissanest schema is installed and connected to the preview on localhost:4391. Fold and other plugins are deferred.
 
 ## First visit
 
-1. Create or join a Stay. Enter a nickname, locality, time zone and currency. Use the Stay's local dates.
+1. Create or join a Nest. Enter a nickname, locality, time zone and currency. Use the Nest's local dates.
 2. Add the original residents as owners with a responsibility start date. Show the five shared costs before confirmation. Later joiners select owner or regular member explicitly. Administration is a separate permission. A placeholder member can be linked to a signed-in account later. Anyone owing money must link their account to mark payment.
-3. Open the current month. Display each person's eligible days. Show Home, Away, Unknown and Outside stay. Membership and owner dates determine responsibility. A holiday never ends ownership.
-4. Land on a dashboard with Stay and month selectors, my availability, expenses needing review, projected net balance and last month's pending payments.
+3. Open the current month. Display each person's eligible days. Show Home, Away, Unknown and Outside your Nest. Membership and owner dates determine responsibility. A holiday never ends ownership.
+4. Land on a dashboard with Nest and month selectors, my availability, expenses needing review, projected net balance and last month's pending payments.
 
 ## One-tap availability
 
@@ -19,7 +19,7 @@ Keep **Update my dates** visible throughout every open month, including onboardi
 | Changed plans or early return | Preview replacements, including conflicting days. Confirm once. Clear dates to return to unknown. |
 | Return date unknown | Enter last confirmed away day. Leave subsequent dates unknown. |
 | Cross-month trip | Show separate month summaries, retain explicit dates across the boundary. Never copy last month's assumptions. |
-| Move in, move out, rejoin | Only include membership days. Keep gaps outside the Stay. Preserve old statements. |
+| Move in, move out, rejoin | Only include membership days. Keep gaps outside the Nest. Preserve old statements. |
 | Partial day or guest meal | Use whole days for the calendar. Override participants on that expense. |
 | Month already finalized | Read only. Record a linked adjustment in an open month if needed. |
 | Two devices edit at once | Require the expected month revision. On conflict reload and preview changes again. |
@@ -41,24 +41,24 @@ Keep suggestions editable. Unknown dates, no eligible participants or no owners 
 
 ## Month end
 
-1. During the month show estimates only. At month end the Stay admin reviews open issues, confirms all shares and finalizes in one database transaction. The next month can start while older payments are pending.
+1. During the month show estimates only. At month end the Nest admin reviews open issues, confirms all shares and finalizes in one database transaction. The next month can start while older payments are pending.
 2. Freeze each person's net = paid minus assigned shares. Require the net sum to equal zero. Match debtors to creditors by outstanding amount, breaking ties by member ID, until every paise is allocated.
 3. Each debtor confirms the month and recipient and records an amount or specific shares. The oldest unpaid finalized month is selected by default. See [monthly partial payments](../adr/adr_006_settlements.md).
 4. A debtor’s settledAt is set once all outgoing payments for the month are covered. Excess carries forward to that recipient. Positive and zero balances require no action.
 
 ## Proposed PostgreSQL design
 
-See prisma/schema.prisma. Composite keys keep expense shares and payment instructions within the correct Stay and month.
+See prisma/schema.prisma. Composite keys keep expense shares and payment instructions within the correct Nest and month.
 
-- Account → StayMember ← Stay. A person can belong to multiple Stays.
+- Account → StayMember ← Nest. A person can belong to multiple Nests.
 - StayMember → MembershipPeriod → AvailabilityDay. Date range selections produce one confirmed row per eligible day. Missing rows inside membership mean unknown.
-- Stay → StayMonth → Expense → ExpenseShare. Payer and beneficiaries reference members independently.
+- Nest → StayMonth → Expense → ExpenseShare. Payer and beneficiaries reference members independently.
 - StayMonth → Statement → PaymentInstruction. Each instruction connects a debtor statement to a creditor statement. Derive the paid flag from applied Settlement amounts.
 
 Before any migration inspect existing schema and migrations read-only, isolate new objects from unrelated tables and review the SQL. Add database checks for positive amounts, non-overlapping membership periods, ordered dates, first-of-month keys, valid debtor flags and distinct payment parties. Validate day containment, expense totals, authorization and finalization locks transactionally. Split service periods at month boundaries with explicit amounts. Keep credentials server-side. Add correction references and audit history before production.
 
 ## Verification and open decisions
 
-Run npm test. The standalone rule examples cover three-person daily combinations, all contiguous membership spans for 28–31 days, multiple trips, exact rounding and debtor permissions. They do not test the future database or UI. Integration tests should cover invite linking, unauthorized access across Stays, concurrent saves, cross-month edits, finalization retries, multiple recipients and corrections.
+Run npm test. The standalone rule examples cover three-person daily combinations, all contiguous membership spans for 28–31 days, multiple trips, exact rounding and debtor permissions. They do not test the future database or UI. Integration tests should cover invite linking, unauthorized access across Nests, concurrent saves, cross-month edits, finalization retries, multiple recipients and corrections.
 
 Proposed defaults to confirm: equal fixed shares for full-period owners, manual resolution for owner changes, whole days, self-edited availability and admin finalization. Future Fold imports should create reviewable drafts only.

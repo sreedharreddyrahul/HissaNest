@@ -1,5 +1,5 @@
 import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
-import type { Result, StayRequest, Mutation } from "../contracts/stay.ts";
+import type { Result, NestRequest, Mutation } from "../contracts/nest.ts";
 import { RequestFailure } from "./availability.ts";
 
 type WithoutSelection<T> = T extends Mutation
@@ -10,12 +10,12 @@ type WithoutSelection<T> = T extends Mutation
 export type LedgerCommand = WithoutSelection<Mutation>;
 
 export function api(
-  data: Extract<StayRequest, { action: "restoreStart" }>,
+  data: Extract<NestRequest, { action: "restoreStart" }>,
 ): Promise<PublicKeyCredentialRequestOptionsJSON>;
-export function api<T extends StayRequest>(
+export function api<T extends NestRequest>(
   data: T,
 ): Promise<Result<T["action"]>>;
-export async function api(data: StayRequest) {
+export async function api(data: NestRequest) {
   const r = await fetch("/api/stay", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-HissaNest": "1" },

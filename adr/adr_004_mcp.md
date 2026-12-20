@@ -26,7 +26,7 @@ sequenceDiagram
     C->>M: POST /mcp
     M-->>C: 401 with protected resource metadata
     C->>A: Open authorization with PKCE and resource
-    A->>U: Google sign-in, select Stays and permissions
+    A->>U: Google sign-in, select Nests and permissions
     U->>A: Grant access to this client
     A-->>C: Redirect to registered callback with one-use code
     C->>A: Exchange code with verifier and resource
@@ -48,16 +48,16 @@ sequenceDiagram
 
 1. Use the official TypeScript MCP SDK with Streamable HTTP. Serve protected resource metadata at `/.well-known/oauth-protected-resource/mcp`, including the exact resource and a single matching issuer. Challenge unauthenticated requests with `WWW-Authenticate: Bearer resource_metadata="…"`. Publish authorization server metadata on the app at `/.well-known/oauth-authorization-server`. Support discovery and pre-registered clients with exact callbacks first. Validate the client IDs and callbacks for each intended assistant in dev before enabling it.
 2. Use a maintained OAuth 2.1 authorization server library with durable Postgres storage. Require authorization code, S256 PKCE, state verification by the client and an exact resource on authorization and token requests. Use the existing [Google sign-in](adr_002_google_only.md) on the app. Persist the pending authorization server-side across the Google redirect. Resume through an opaque handle bound to that browser. Preserve the existing web login and invitation flow.
-3. Show the client, environment, requested scopes, selected Stays and write policy on consent. Default to reads. Bind each grant to one HissaNest account, client, resource, permitted Stay IDs and scopes. New memberships require fresh consent. Support account-level creation and joining only through explicit onboarding consent. Reject arbitrary callback URLs, scope escalation and cross-environment tokens.
-4. Proposed lifetimes are 60 seconds for a single-use authorization code, 10 minutes for an opaque access token and 30 days maximum for an optional rotating refresh token. Hash opaque values at rest. Bind refresh families to client and resource. Revoke the family on reuse. Settings → Connected apps shows the client, Stays, scopes and last use. Disconnect revokes tokens, pending proposals and tickets immediately. Implement token revocation on the issuer.
+3. Show the client, environment, requested scopes, selected Nests and write policy on consent. Default to reads. Bind each grant to one HissaNest account, client, resource, permitted Nest IDs and scopes. New memberships require fresh consent. Support account-level creation and joining only through explicit onboarding consent. Reject arbitrary callback URLs, scope escalation and cross-environment tokens.
+4. Proposed lifetimes are 60 seconds for a single-use authorization code, 10 minutes for an opaque access token and 30 days maximum for an optional rotating refresh token. Hash opaque values at rest. Bind refresh families to client and resource. Revoke the family on reuse. Settings → Connected apps shows the client, Nests, scopes and last use. Disconnect revokes tokens, pending proposals and tickets immediately. Implement token revocation on the issuer.
 5. The MCP server authenticates to the matching issuer using a separate confidential service identity. Use a token exchange at the issuer to validate the external token and issue a 30-second opaque ticket restricted to the internal tool API, grant, tool and canonical argument digest. Consume it once. An internal service credential alone conveys no user permissions. Never send the incoming bearer token to a downstream business API. Never accept Google tokens, browser cookies or user-supplied account IDs at the MCP endpoint.
-6. Extract account-authorized actions from [service.ts](../src/server/service.ts) into a shared application service. Browser session middleware and internal ticket middleware resolve the same actor independently. Keep browser origin, cookie and CSRF checks intact. Enforce current membership, role, payer, selected Stay, scope and month state inside the application transaction for every action. Project narrow results before sending them to the MCP server.
+6. Extract account-authorized actions from [service.ts](../src/server/service.ts) into a shared application service. Browser session middleware and internal ticket middleware resolve the same actor independently. Keep browser origin, cookie and CSRF checks intact. Enforce current membership, role, payer, selected Nest, scope and month state inside the application transaction for every action. Project narrow results before sending them to the MCP server.
 
 ## Contract and examples
 
 | Given | When | Expected result |
 | --- | --- | --- |
-| Consent to one Stay | Client lists Stays | Only that Stay, even when the user belongs to others |
+| Consent to one Nest | Client lists Nests | Only that Nest, even when the user belongs to others |
 | A resident asks about a housemate | Availability is read | Counts only, including unknown days within membership |
 | An approved expense draft | Another client changed the month | Mark stale and show the new preview before approval |
 | Valid dev credential | Sent to production | HTTP 401 before a tool runs |

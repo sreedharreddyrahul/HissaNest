@@ -1,4 +1,4 @@
-import type { View } from "../contracts/stay.ts";
+import type { View } from "../contracts/nest.ts";
 import { plan, type Expense, type Transfer } from "./ledger.ts";
 
 export function outstanding(t: Transfer) {

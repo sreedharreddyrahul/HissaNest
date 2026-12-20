@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  flatSpending,
+  nestSpending,
   previousMonth,
   spendingTrend,
   spendGroups,
@@ -72,7 +72,7 @@ test("first month fallback excludes rent and unavailable history", () => {
   assert.equal(estimate("07", null), null);
 });
 
-test("flat spending counts the entire shared bill once and excludes single-person purchases", () => {
+test("Nest spending counts the entire shared bill once and excludes single-person purchases", () => {
   const bill = expense("2026-12-01", 10001);
   const personal = {
     ...expense("2026-12-02", 7900),
@@ -87,10 +87,10 @@ test("flat spending counts the entire shared bill once and excludes single-perso
     ...expense("2026-12-05", 303),
     shares: { a: 101, b: 101, c: 101 },
   };
-  assert.deepEqual(flatSpending([bill, personal, solo, others, group]), {
+  assert.deepEqual(nestSpending([bill, personal, solo, others, group]), {
     total: 10805,
     shared: [bill, others, group],
   });
-  assert.equal(flatSpending([personal, solo]).total, 0);
-  assert.equal(flatSpending([]).total, 0);
+  assert.equal(nestSpending([personal, solo]).total, 0);
+  assert.equal(nestSpending([]).total, 0);
 });
