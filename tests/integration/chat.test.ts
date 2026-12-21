@@ -45,6 +45,7 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
     const month = "2024-02-01";
     let calls = 0;
     const queue: unknown[] = [];
+    let standard = false;
     const app = chat(
       tx,
       { origin, key: "secret-test", model: "test/model:free" },
@@ -62,10 +63,13 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
           completion: 0,
           request: 0,
         });
-        if (payload.model === "test/model:free") {
+        if (!standard) {
           assert.ok(payload.provider.zdr);
           assert.equal(payload.provider.data_collection, "deny");
-        } else assert.equal(payload.model, "openrouter/free");
+        } else {
+          assert.equal(payload.model, "openrouter/free");
+          assert.equal(payload.provider.zdr, undefined);
+        }
         assert.ok(
           payload.tools.some((t: any) => t.function.name === "list_merchants"),
         );
@@ -125,7 +129,7 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
       action: "ask",
       turn: randomUUID(),
       history: [],
-      message: "How much did I pay?",
+      message: "Check my dinner expenses.",
     });
     const tool = (name: string, args = {}) => ({
       role: "assistant",
@@ -147,6 +151,35 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
       400,
     );
     assert.equal(calls, 0);
+    for (const [message, source, answer] of [
+      ["How much was my share?", "get_balances", "₹0.00"],
+      ["How much did I pay?", "get_balances", "₹0.00"],
+      ["Who owes whom this month?", "list_settlements", "No pending transfers"],
+      [
+        "Which days are still unconfirmed?",
+        "get_my_availability",
+        "2024-02-29",
+      ],
+    ] as const) {
+      const res = await send(
+        { ...ask(), message },
+        origin,
+        "test",
+        "application/x-ndjson",
+      );
+      const events = (await res.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      assert.deepEqual(
+        events.map((e) => e.type),
+        ["tool", "result", "done"],
+      );
+      assert.deepEqual(events[2].reply.sources, [source]);
+      assert.ok(events[2].reply.text.includes(answer));
+    }
+    assert.equal(calls, 0);
+    await tx((q) => q('DELETE FROM "Throttle"'));
     queue.push(tool("get_month_summary"), {
       role: "assistant",
       content: "No expenses yet.",
@@ -185,9 +218,19 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
       () => chat(tx, { origin, key: "test", model: "test/paid" }),
       /free model/,
     );
+    standard = true;
     queue.push({ role: "assistant", content: "Please specify a bill." });
     assert.equal((await send({ ...ask(), standardRoute: true })).status, 200);
+    standard = false;
     const streamAsk = () => send(ask(), origin, "test", "application/x-ndjson");
+    const before = calls;
+    queue.push(new Response(null, { status: 429 }), {
+      role: "assistant",
+      content: "Recovered.",
+    });
+    assert.match(await (await streamAsk()).text(), /Recovered/);
+    assert.equal(calls, before + 2);
+    await tx((q) => q('DELETE FROM "Throttle"'));
     const frame = (delta: object, finish_reason: string | null = null) =>
       "data: " +
       JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] }) +

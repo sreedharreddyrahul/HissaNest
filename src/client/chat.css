@@ -245,3 +245,17 @@
     }
   }
 }
+.nest-chat .chat-routing {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.nest-chat .chat-routing input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: #5b3ed6;
+}

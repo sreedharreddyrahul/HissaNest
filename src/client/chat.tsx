@@ -39,7 +39,7 @@ const errors: Record<number, string> = {
   403: "Access denied. Check your Nest and try again.",
   409: "The month changed. Refresh before trying again.",
   413: "That request is too large. Try a shorter question.",
-  424: "The private free route is unavailable. You can retry later or use a free provider that may retain your messages and Nest data.",
+  424: "Private free models are busy or unavailable. The suggested questions still work. For this message, you can retry with a free provider that may retain your messages and Nest data.",
   422: "I couldn’t complete that request. Try one specific bill, date or person.",
   429: "Chat limit reached. Please try again later.",
   502: "The model is unavailable. Please try again later.",
@@ -66,6 +66,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
       steps.map((s) => (s.result || s.error ? s : { ...s, error })),
     );
   }
+  const [standardOnce, setStandardOnce] = useState(false);
   const [retry, setRetry] = useState<ChatRequest>();
   const dialog = useRef<HTMLDialogElement>(null),
     area = useRef<HTMLTextAreaElement>(null),
@@ -93,6 +94,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
   const current = latest?.role === "user" ? latest.steps?.at(-1) : undefined;
   if (!config?.enabled) return null;
   function clear() {
+    setStandardOnce(false);
     setRetry(undefined);
     setLines([]);
     setInput("");
@@ -110,6 +112,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
       ? { ...retry!, standardRoute: true }
       : {
           ...context,
+          ...(standardOnce && { standardRoute: true }),
           action: "ask",
           turn: crypto.randomUUID(),
           message: input.trim(),
@@ -119,6 +122,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
           })),
         };
     setRetry(undefined);
+    setStandardOnce(false);
     if (!standard) {
       setLines((prev) => [...prev, { role: "user", content: input.trim() }]);
       setInput("");
@@ -194,7 +198,12 @@ export function NestChat({ stay, month, name, disabled }: Props) {
         Ask Nest
       </button>
       {createPortal(
-        <dialog className="nest-chat" ref={dialog} aria-labelledby="chat-title">
+        <dialog
+          onClose={() => setStandardOnce(false)}
+          className="nest-chat"
+          ref={dialog}
+          aria-labelledby="chat-title"
+        >
           <div className="chat-head">
             <span className="chat-star">
               <Sparkles size={22} />
@@ -248,7 +257,8 @@ export function NestChat({ stay, month, name, disabled }: Props) {
                 </h3>
                 <p>
                   Ask about this month’s bills, balances or availability. Ask
-                  Nest is read-only.
+                  Nest is read-only. These suggestions work even when AI is
+                  busy.
                 </p>
                 {questions.map(([Icon, q]) => (
                   <button
@@ -361,9 +371,21 @@ export function NestChat({ stay, month, name, disabled }: Props) {
                 </button>
               )}
             </form>
+            <label className="chat-routing">
+              <input
+                type="checkbox"
+                checked={standardOnce}
+                disabled={busy}
+                onChange={(event) => setStandardOnce(event.target.checked)}
+              />
+              <small>
+                Use standard free routing for this message. Providers may retain
+                messages and Nest data.
+              </small>
+            </label>
             <small>
-              OpenRouter and its model provider receive recent messages and
-              relevant Nest data. Check AI answers.
+              AI questions send recent messages and relevant Nest data to
+              OpenRouter and its provider.
             </small>
           </div>
         </dialog>,

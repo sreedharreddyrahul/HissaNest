@@ -1,4 +1,4 @@
-import { activityRows } from "./chat-activity.ts";
+import { activityRows, quickQuestion, quickAnswer } from "./chat-activity.ts";
 import { streamChat, readCompletion, type Emit } from "./chat-stream.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -137,6 +137,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
       const parsed = chatRequest.safeParse(JSON.parse(raw));
       ensure(parsed.success, 400);
       const b = parsed.data;
+      const quick = quickQuestion(b.message);
       const session = digest(origin + "|" + sid);
       const actor = async (q: Query) => {
         const [s] = await q(
@@ -160,10 +161,12 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
       const { account, member, revision, names } = await tx(async (q) => {
         const current = await actor(q);
         await take(q, current.account + ":minute", 8, 60);
-        await take(q, current.account + ":day", 20, 86400);
-        await take(q, "global", options.dailyLimit ?? 100, 86400);
+        if (!quick) {
+          await take(q, current.account + ":day", 20, 86400);
+          await take(q, "global", options.dailyLimit ?? 100, 86400);
+        }
         const names = new Map<string, string>();
-        if (req.headers.get("accept") === "application/x-ndjson") {
+        if (quick || req.headers.get("accept") === "application/x-ndjson") {
           for (const m of await q(
             'SELECT id,"displayName" AS name FROM "StayMember" WHERE "stayId"=$1',
             [b.stay],
@@ -214,36 +217,91 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
           req.signal,
           AbortSignal.timeout(42000),
         ]);
-        for (let step = 0; step < 6; step++) {
-          const payload = JSON.stringify({
-            model: b.standardRoute ? "openrouter/free" : model,
-            messages,
-            tools,
-            stream,
-            tool_choice: "auto",
-            max_tokens: 850,
-            provider: {
-              ...(!b.standardRoute && { zdr: true, data_collection: "deny" }),
-              require_parameters: true,
-              max_price: { prompt: 0, completion: 0, request: 0 },
-            },
-          });
-          ensure(Buffer.byteLength(payload) <= 64000, 413);
-          const response = await send(
-            new Request("https://openrouter.ai/api/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                authorization: "Bearer " + key,
-                "content-type": "application/json",
-              },
-              body: payload,
-              redirect: "error",
-              signal,
-            }),
+        const callTool = async (
+          name: string,
+          args: Record<string, unknown>,
+        ) => {
+          signal.throwIfAborted();
+          ensure(
+            tools.some((t) => t.function.name === name),
+            403,
           );
+          const params: Record<string, unknown> = { ...args };
+          if (!["list_stays", "list_merchants"].includes(name))
+            Object.assign(params, { stayId: b.stay, month: b.month });
+          sources.push(name);
+          const step = sources.length;
+          const start = performance.now();
+          emit({ type: "tool", name, step });
+          const result = await tx(async (q) => {
+            const current = await actor(q);
+            ensure(
+              current.account === account && current.member === member,
+              403,
+            );
+            ensure(current.revision === revision, 409);
+            return execute(q, grant, name, params, false);
+          });
+          if (stream) {
+            const ms = Math.round(performance.now() - start);
+            emit({
+              type: "result",
+              name,
+              step,
+              ms,
+              ...activityRows(name, params, result, names),
+            });
+          }
+          return result;
+        };
+        if (quick) {
+          const result = await callTool(quick.tool, {});
+          return reply({
+            text: quickAnswer(quick, result, member, names),
+            sources,
+          });
+        }
+        let route = b.standardRoute ? "openrouter/free" : model;
+        for (let step = 0; step < 6; step++) {
+          const request = async () => {
+            const payload = JSON.stringify({
+              model: route,
+              messages,
+              tools,
+              stream,
+              tool_choice: "auto",
+              max_tokens: 850,
+              provider: {
+                ...(!b.standardRoute && { zdr: true, data_collection: "deny" }),
+                require_parameters: true,
+                max_price: { prompt: 0, completion: 0, request: 0 },
+              },
+            });
+            ensure(Buffer.byteLength(payload) <= 64000, 413);
+            return send(
+              new Request("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                  authorization: "Bearer " + key,
+                  "content-type": "application/json",
+                },
+                body: payload,
+                redirect: "error",
+                signal,
+              }),
+            );
+          };
+          let response = await request();
+          const unavailable = () =>
+            [404, 429, 502, 503, 504].includes(response.status);
+          if (route !== "openrouter/free" && unavailable()) {
+            await response.body?.cancel();
+            route = "openrouter/free";
+            response = await request();
+          }
           ensure(
             response.ok,
-            !b.standardRoute && [404, 429, 502, 503].includes(response.status)
+            !b.standardRoute && unavailable()
               ? 424
               : response.status === 429
                 ? 429
@@ -267,42 +325,13 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
           for (const call of answer.tool_calls) {
             signal.throwIfAborted();
             const name = call.function.name;
-            ensure(
-              tools.some((t) => t.function.name === name),
-              403,
-            );
             ensure(sources.length < 12, 422);
             const args = z
               .record(z.string(), z.unknown())
               .safeParse(JSON.parse(call.function.arguments));
             ensure(args.success, 422);
             ensure(!bound.some((k) => Object.hasOwn(args.data, k)), 403);
-            const params: Record<string, unknown> = { ...args.data };
-            if (!["list_stays", "list_merchants"].includes(name))
-              Object.assign(params, { stayId: b.stay, month: b.month });
-            sources.push(name);
-            const step = sources.length;
-            const start = performance.now();
-            emit({ type: "tool", name, step });
-            const result = await tx(async (q) => {
-              const current = await actor(q);
-              ensure(
-                current.account === account && current.member === member,
-                403,
-              );
-              ensure(current.revision === revision, 409);
-              return execute(q, grant, name, params, false);
-            });
-            if (stream) {
-              const ms = Math.round(performance.now() - start);
-              emit({
-                type: "result",
-                name,
-                step,
-                ms,
-                ...activityRows(name, params, result, names),
-              });
-            }
+            const result = await callTool(name, args.data);
             const content = JSON.stringify(result, (field, value) =>
               field === "aliases" || field === "iconKey" || field === "stayId"
                 ? undefined

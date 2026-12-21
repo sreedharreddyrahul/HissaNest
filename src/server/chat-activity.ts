@@ -141,3 +141,86 @@ export function activityRows(
   if (result.nextCursor) output.push(["Page", "More results available"]);
   return { input, output };
 }
+
+// Only exact, self-contained questions bypass the model. A date, name or
+// other qualifier must never be silently dropped.
+export function quickQuestion(message: string) {
+  switch (
+    message
+      .toLowerCase()
+      .replace(/[?.!]$/, "")
+      .trim()
+  ) {
+    case "how much was my share":
+    case "what is my share":
+      return { tool: "get_balances", field: "sharePaise" } as const;
+    case "how much did i pay":
+    case "how much did i pay this month":
+      return { tool: "get_balances", field: "paidPaise" } as const;
+    case "which days are still unconfirmed":
+      return { tool: "get_my_availability" } as const;
+    case "who owes whom this month":
+      return { tool: "list_settlements" } as const;
+  }
+}
+
+export function quickAnswer(
+  question: NonNullable<ReturnType<typeof quickQuestion>>,
+  result: Record<string, any>,
+  member: string,
+  names: ReadonlyMap<string, string>,
+) {
+  const period = month.format(new Date(result.month));
+  switch (question.tool) {
+    case "get_balances": {
+      const self = result.balances.find(
+        (m: { memberId: string }) => m.memberId === member,
+      );
+      if (!self) return "No balance available for " + period + ".";
+      const label =
+        question.field === "paidPaise" ? "You paid " : "Your share was ";
+      return (
+        (result.locked ? "Final" : "Estimate") +
+        " · " +
+        period +
+        "\n" +
+        label +
+        money(self[question.field]) +
+        "."
+      );
+    }
+    case "get_my_availability": {
+      const days = result.days
+        .filter((d: { status: string }) => d.status === "UNKNOWN")
+        .map((d: { date: string }) => d.date);
+      return days.length
+        ? "Your unconfirmed days in " + period + "\n" + days.join(", ")
+        : "No unconfirmed days in " + period + ".";
+    }
+    case "list_settlements": {
+      const who = (id: string) => names.get(id) ?? "Housemate";
+      const pending: string[] = [];
+      for (const t of result.transfers) {
+        if (t.pendingPaise > 0)
+          pending.push(
+            who(t.fromMemberId) +
+              " → " +
+              who(t.toMemberId) +
+              " · " +
+              money(t.pendingPaise),
+          );
+      }
+      const label = result.phase === "FINALIZED" ? "Final" : "Estimate";
+      const text = pending.join("\n") || "No pending transfers.";
+      return (
+        label +
+        " · " +
+        period +
+        "\n" +
+        (text.length > 4900
+          ? "See Settlements for the full list of pending transfers."
+          : text)
+      );
+    }
+  }
+}
