@@ -23,7 +23,7 @@ export function activityRows(
 ) {
   const input: TraceRow[] = [],
     output: TraceRow[] = [];
-  const who = (id: string) => names.get(id) ?? "Housemate";
+  const who = (id: string) => names.get(id) ?? "Nest member";
   if (args.month) input.push(["Month", month.format(new Date(args.month))]);
   if (args.date) input.push(["Date", args.date]);
   if (args.merchantId) input.push(["Merchant", args.merchantId]);
@@ -71,7 +71,14 @@ export function activityRows(
       break;
     case "list_housemates":
       for (const m of result.members)
-        output.push([m.name, m.role === "OWNER" ? "Owner" : "Member"]);
+        output.push([
+          m.name,
+          m.role === "ADMIN"
+            ? "Admin"
+            : m.role === "GUEST"
+              ? "Guest"
+              : "Member",
+        ]);
       break;
     case "get_balances":
       for (const m of result.balances) {
@@ -84,14 +91,15 @@ export function activityRows(
       }
       break;
     case "get_my_availability":
-      for (const d of result.days) output.push([d.date, d.status]);
+      for (const d of result.days)
+        output.push([d.date, d.status === "HOME" ? "In Nest" : d.status]);
       break;
     case "get_availability_summary":
       for (const m of result.members)
         output.push([
           who(m.memberId),
           m.homeCount +
-            " home · " +
+            " in Nest · " +
             m.awayCount +
             " away · " +
             m.unknownCount +
@@ -198,7 +206,7 @@ export function quickAnswer(
         : "No unconfirmed days in " + period + ".";
     }
     case "list_settlements": {
-      const who = (id: string) => names.get(id) ?? "Housemate";
+      const who = (id: string) => names.get(id) ?? "Nest member";
       const pending: string[] = [];
       for (const t of result.transfers) {
         if (t.pendingPaise > 0)

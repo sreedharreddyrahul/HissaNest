@@ -27,6 +27,7 @@ export default {
       origin &&
       ["http://localhost:6274", "http://127.0.0.1:6274"].includes(origin) &&
       [
+        "/oauth/register",
         "/oauth/token",
         "/oauth/revoke",
         "/.well-known/oauth-authorization-server",

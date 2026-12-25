@@ -1,3 +1,5 @@
+import { balances, indiaToday, lastDay } from "../domain/ledger.ts";
+import { estimatePayments } from "../domain/settlements.ts";
 import { profilePhoto } from "./profile-photo.ts";
 import { readTransfers } from "./settlements.ts";
 import { mutate, readExpenses } from "./ledger.ts";
@@ -42,7 +44,7 @@ async function addPerson(
 async function invite(q: Query, id: string, member: string) {
   const code = token();
   const result = await q(
-    `INSERT INTO "Invite" SELECT $1,"stayId",id,now()+interval '48 hours' FROM "StayMember" WHERE "stayId"=$2 AND id=$3 AND "accountId" IS NULL ON CONFLICT ("stayId","memberId") DO UPDATE SET hash=excluded.hash,expires=excluded.expires RETURNING hash`,
+    `INSERT INTO "Invite" SELECT $1,"stayId",id,now()+interval '48 hours' FROM "StayMember" WHERE "stayId"=$2 AND id=$3 AND "accountId" IS NULL AND EXISTS (SELECT 1 FROM "MembershipPeriod" WHERE "stayId"=$2 AND "memberId"=$3 AND "endsOn" IS NULL) ON CONFLICT ("stayId","memberId") DO UPDATE SET hash=excluded.hash,expires=excluded.expires RETURNING hash`,
     [hash(code), id, member],
   );
   check(result.length);
@@ -282,6 +284,10 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           );
           check(previous.length);
           // Preserve the original account ID and every related ledger and membership.
+          await q(
+            "SELECT set_config('hn.actor',$1,true),set_config('hn.action','Account restored',true)",
+            [cred.accountId],
+          );
           await q('UPDATE "Passkey" SET counter=$2 WHERE id=$1', [
             cred.id,
             result.authenticationInfo.newCounter,
@@ -325,9 +331,24 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           }
           const account = session.accountId;
           if (
+            ![
+              "list",
+              "history",
+              "read",
+              "listMerchants",
+              "getProfilePhoto",
+            ].includes(b.action)
+          )
+            await q("SELECT set_config('hn.source','HissaNest',true)");
+          if (
             b.action === "getProfilePhoto" ||
             b.action === "setProfilePhoto"
           ) {
+            if (b.action === "setProfilePhoto")
+              await q(
+                "SELECT set_config('hn.actor',$1,true),set_config('hn.action','Profile photo changed',true)",
+                [account],
+              );
             const result = await profilePhoto(q, account, b);
             check(result, 400);
             return result;
@@ -369,6 +390,11 @@ export async function nestAction(
         | "list"
         | "read"
         | "add"
+        | "removeMember"
+        | "transferAdmin"
+        | "changeRole"
+        | "history"
+        | "undoPayment"
         | "invite"
         | "join"
         | "create"
@@ -396,12 +422,25 @@ export async function nestAction(
       'SELECT s.id,s.name,s.locality,m."isAdmin",m.id AS me FROM "Stay" s JOIN "StayMember" m ON m."stayId"=s.id WHERE m."accountId"=$1 ORDER BY s.name',
       [account],
     );
+  if (b.action === "expense" && b.editId)
+    expenseTarget = { id: b.editId, edit: true };
+  if (!["read", "history"].includes(b.action)) {
+    await q(
+      "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
+      [
+        account,
+        b.action === "expense" && expenseTarget?.edit
+          ? "editExpense"
+          : b.action,
+      ],
+    );
+  }
   if (b.action === "create") {
     const [s] = await q(
       'INSERT INTO "Stay"(name,locality) VALUES ($1,$2) RETURNING id',
       [b.name, b.locality],
     );
-    await addPerson(q, s.id, b.person, b.date, "OWNER", account);
+    await addPerson(q, s.id, b.person, b.date, "MEMBER", account);
     return s;
   }
   if (b.action === "join") {
@@ -422,11 +461,157 @@ export async function nestAction(
     check(rows.length);
     return rows[0];
   }
+  // Serialize privileged actions with handoffs before checking authority.
+  if (
+    [
+      "removeMember",
+      "removeExpense",
+      "setExpenseMerchant",
+      "save",
+      "recordPayment",
+      "settle",
+      "transferAdmin",
+      "changeRole",
+      "undoPayment",
+      "expense",
+      "add",
+      "invite",
+      "finalize",
+    ].includes(b.action)
+  )
+    await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [b.stay]);
   const [me] = await q(
-    'SELECT id,"isAdmin" FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2',
+    `SELECT m.id,m."isAdmin",p.responsibility FROM "StayMember" m
+    JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id
+    WHERE m."stayId"=$1 AND m."accountId"=$2 ORDER BY p."startsOn" DESC LIMIT 1`,
     [b.stay, account],
   );
   check(me);
+  const guest = me.responsibility === "GUEST";
+  if (b.action === "history")
+    return q(
+      `SELECT e.id::text,to_char(e.happened AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+   coalesce(m."displayName",CASE WHEN e.actor=$2 THEN 'You' ELSE 'System' END) AS actor,
+   e.source,e.operation,e.entity,e.before_data AS before,e.after_data AS after
+   FROM audit_event e LEFT JOIN "StayMember" m ON m."accountId"=e.actor AND m."stayId"=$1
+   WHERE ($3::bigint IS NULL OR e.id<$3) AND ((e.stay IS NULL AND e.actor=$2) OR
+   (e.stay=$1 AND (
+    (NOT $4::boolean AND (e.actor=$2 OR (e.entity NOT IN ('AvailabilityDay','Invite') AND e.operation<>'save')))
+    OR (e.actor=$2 AND $4::boolean AND (e.entity IN ('AvailabilityDay','Expense','ExpenseShare')
+      OR (e.entity='Settlement' AND coalesce(e.after_data,e.before_data)->>'debtorId'=$5)
+      OR (e.entity='StayMember' AND coalesce(e.after_data,e.before_data)->>'id'=$5))))))
+   ORDER BY e.id DESC LIMIT 40`,
+      [b.stay, account, b.before ?? null, guest, me.id],
+    );
+  if (guest)
+    check(
+      [
+        "expense",
+        "removeExpense",
+        "setExpenseMerchant",
+        "read",
+        "save",
+        "recordPayment",
+        "settle",
+        "undoPayment",
+      ].includes(b.action),
+    );
+  if (b.action === "removeMember") {
+    check(me.isAdmin && b.member !== me.id);
+    const args = [b.stay, b.member];
+    const [target] = await q(
+      `SELECT m."accountId" AS account FROM "StayMember" m
+      JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id
+      WHERE m."stayId"=$1 AND m.id=$2 AND NOT m."isAdmin" AND p."endsOn" IS NULL
+      FOR UPDATE OF m,p`,
+      args,
+    );
+    check(target, 409);
+    // Months settle independently. Never net opposite balances across periods.
+    const pending = await q(
+      `SELECT 1 FROM "SettlementBalance" WHERE "stayId"=$1
+      AND ("debtorId"=$2 OR "creditorId"=$2) AND pending>0
+      UNION ALL SELECT 1 FROM "Settlement" WHERE "stayId"=$1
+      AND ("debtorId"=$2 OR "creditorId"=$2) AND remaining>0
+      UNION ALL SELECT 1 FROM "Expense" e JOIN "StayMonth" m USING ("stayId",month)
+      LEFT JOIN "ExpenseShare" s ON s."stayId"=e."stayId" AND s.month=e.month AND s."expenseId"=e.id AND s."memberId"=$2
+      WHERE e."stayId"=$1 AND m.status='OPEN' AND e."approvedAt" IS NOT NULL
+      GROUP BY e.month HAVING sum((CASE WHEN e."payerId"=$2 THEN e."amountPaise" ELSE 0 END)-coalesce(s."amountPaise",0))<>0
+      LIMIT 1`,
+      args,
+    );
+    check(!pending.length, 422);
+    // Retain historical foreign keys. Ended, unlinked people are archived.
+    await q('DELETE FROM "Invite" WHERE "stayId"=$1 AND "memberId"=$2', args);
+    await q(
+      'UPDATE "MembershipPeriod" SET "endsOn"=greatest("startsOn",$3::date) WHERE "stayId"=$1 AND "memberId"=$2 AND "endsOn" IS NULL',
+      [...args, indiaToday()],
+    );
+    await q(
+      'UPDATE "StayMember" SET "accountId"=NULL WHERE "stayId"=$1 AND id=$2',
+      args,
+    );
+    if (target.account) {
+      const [schema] = await q(
+        "SELECT to_regclass('hissanest.mcp_grant') IS NOT NULL AS enabled",
+      );
+      if (schema.enabled)
+        await q(
+          "UPDATE mcp_grant SET stays=array_remove(stays,$1::uuid) WHERE account=$2 AND $1::uuid=ANY(stays)",
+          [b.stay, target.account],
+        );
+    }
+    return {};
+  }
+  if (b.action === "changeRole") {
+    check(me.isAdmin && b.member !== me.id);
+    const rows = await q(
+      `UPDATE "MembershipPeriod" p SET responsibility=$3 FROM "StayMember" m
+      WHERE p."stayId"=$1 AND p."memberId"=$2 AND p."endsOn" IS NULL AND p.responsibility<>$3
+      AND m.id=p."memberId" AND m."stayId"=p."stayId" AND NOT m."isAdmin" RETURNING p."memberId"`,
+      [b.stay, b.member, b.role],
+    );
+    check(rows.length === 1, 409);
+    return {};
+  }
+  if (b.action === "undoPayment") {
+    const changed = await q(
+      `UPDATE "StayMonth" SET revision=revision+1 WHERE "stayId"=$1 AND month=$2 AND revision=$3 AND status='FINALIZED' RETURNING revision`,
+      [b.stay, b.month, b.revision],
+    );
+    check(changed.length, 409);
+    const removed = await q(
+      `DELETE FROM "Settlement" WHERE "stayId"=$1 AND month=$2 AND "debtorId"=$3 AND id=$4 AND origin IS NULL AND surplus=remaining AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id="Settlement"."creditorId" AND m."accountId" IS NOT NULL) RETURNING id`,
+      [b.stay, b.month, me.id, b.payment],
+    );
+    check(removed.length === 1, 409);
+    await q(
+      'UPDATE "Statement" SET "settledAt"=NULL WHERE "stayId"=$1 AND month=$2 AND "memberId"=$3',
+      [b.stay, b.month, me.id],
+    );
+    return {};
+  }
+  if (b.action === "transferAdmin") {
+    check(me.isAdmin && b.member !== me.id);
+    const [target] = await q(
+      `SELECT m.id FROM "StayMember" m
+      JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id
+      WHERE m."stayId"=$1 AND m.id=$2 AND m."accountId" IS NOT NULL
+      AND p.responsibility <> 'GUEST' AND $3::date BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date) FOR UPDATE OF m`,
+      [b.stay, b.member, indiaToday()],
+    );
+    check(target);
+    await q(
+      'UPDATE "StayMember" SET "isAdmin"=false WHERE "stayId"=$1 AND id=$2',
+      [b.stay, me.id],
+    );
+    const promoted = await q(
+      'UPDATE "StayMember" SET "isAdmin"=true WHERE "stayId"=$1 AND id=$2 RETURNING id',
+      [b.stay, target.id],
+    );
+    check(promoted.length === 1, 409);
+    return {};
+  }
   if (b.action === "add" || b.action === "invite") {
     check(me.isAdmin);
     const member =
@@ -442,7 +627,7 @@ export async function nestAction(
       values,
     );
     const members = await q(
-      `SELECT m.id,m."displayName" AS name,m."accountId" IS NOT NULL AS linked,p.responsibility AS role,p."startsOn"::text AS start,p."endsOn"::text AS end,
+      `SELECT m.id,m."displayName" AS name,m."accountId" IS NOT NULL AS linked,CASE WHEN m."isAdmin" THEN 'ADMIN' ELSE p.responsibility::text END AS role,p."startsOn"::text AS start,p."endsOn"::text AS end,
  (SELECT string_agg(extract(day from d.day)::int::text || left(d.presence::text,1),',') FROM "AvailabilityDay" d WHERE d."stayId"=m."stayId" AND d."memberId"=m.id AND d.day>=$2::date AND d.day<$2::date+interval '1 month') AS dates
  FROM "StayMember" m JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id WHERE m."stayId"=$1 ORDER BY m."isAdmin" DESC,m."displayName"`,
       values,
@@ -454,10 +639,11 @@ export async function nestAction(
       person.away = dates.length - person.home;
       delete person.dates;
     }
-    return {
+    const active = members.filter((m) => m.linked || !m.end);
+    const view = {
       revision: ledger?.revision ?? 0,
       locked: ledger?.status === "FINALIZED",
-      members,
+      members: active,
       expenses: ledger ? await readExpenses(q, values) : [],
       outstandingMonths: (
         await q(
@@ -471,6 +657,65 @@ export async function nestAction(
       ),
       transfers:
         ledger?.status === "FINALIZED" ? await readTransfers(q, values) : [],
+    };
+    if (!guest)
+      return {
+        ...view,
+        relatedNames: Object.fromEntries(
+          members.filter((m) => !m.linked && m.end).map((m) => [m.id, m.name]),
+        ),
+      };
+    // Net the complete ledger first. Hidden bills can change the counterparty.
+    const involved = (t: Record<string, any>) =>
+      t.from === me.id || t.to === me.id;
+    const personalEstimate = view.locked
+      ? []
+      : estimatePayments(
+          balances(view.expenses),
+          view.credits as import("../contracts/nest.ts").View["credits"],
+        ).filter(involved);
+    const expenses = view.expenses.filter(
+      (e) => e.payer === me.id || e.shares[me.id] > 0,
+    );
+    const visible = new Set(expenses.map((e) => e.id));
+    const transfers = view.transfers.filter(involved).map((t) => ({
+      ...t,
+      receipts: t.receipts.map((r) => ({
+        ...r,
+        expenses: r.expenses.filter((id) => visible.has(id)),
+      })),
+    }));
+    const credits = view.credits.filter(involved);
+    const related = new Set(
+      expenses.flatMap((e) => [e.payer, ...Object.keys(e.shares)]),
+    );
+    for (const t of [...transfers, ...credits, ...personalEstimate]) {
+      related.add(t.from);
+      related.add(t.to);
+    }
+    // Expose only overlapping split eligibility, never peers' calendars or account status.
+    const self = members.filter((m) => m.id === me.id);
+    const end = lastDay(b.month);
+    const splitParticipants = active.flatMap((m) =>
+      self.flatMap((period) => {
+        const start = [b.month, period.start, m.start].sort().at(-1)!;
+        const through = [end, period.end ?? end, m.end ?? end].sort()[0];
+        return start > through
+          ? []
+          : [{ id: m.id, name: m.name, role: m.role, start, end: through }];
+      }),
+    );
+    return {
+      ...view,
+      splitParticipants,
+      expenses,
+      transfers,
+      credits,
+      personalEstimate,
+      members: self,
+      relatedNames: Object.fromEntries(
+        members.filter((m) => related.has(m.id)).map((m) => [m.id, m.name]),
+      ),
     };
   }
   if (b.action !== "save")

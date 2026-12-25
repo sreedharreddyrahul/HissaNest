@@ -1,3 +1,4 @@
+import { Button, Row, Segments, Avatar } from "./ui.tsx";
 import { useEffect, useState } from "react";
 import { ChevronDown, CircleCheck, History } from "lucide-react";
 import { displayDate, indiaDate } from "../shared/dates.ts";
@@ -12,10 +13,10 @@ import type { View } from "../contracts/nest.ts";
 import { api, type LedgerCommand } from "./api.ts";
 import { MerchantIcon, Sheet } from "./merchants.tsx";
 import { money } from "./money.ts";
-import "./settlements.css";
 
 type Group = ReturnType<typeof settlementGroups>[number];
 type Props = {
+  guest: boolean;
   payments: Transfer[];
   expenses: Expense[];
   locked: boolean;
@@ -98,7 +99,9 @@ function PaymentForm({
   props: Props;
   close: () => void;
 }) {
-  const { me, name, busy, settle } = props;
+  const { me, busy, settle } = props;
+  const name = (id: string) =>
+    id === me ? "You" : (view.relatedNames?.[id] ?? props.name(id));
   const group = settlementGroups(view.transfers).find(
     (g) => g.from === me && !g.paid,
   );
@@ -145,25 +148,21 @@ function PaymentForm({
           ))}
         </select>
       </label>
-      <div className="payment-modes">
-        {["Amount", "Transactions"].map((label, i) => (
-          <button
-            key={label}
-            disabled={busy}
-            aria-pressed={specific === !!i}
-            onClick={() => mode(!!i)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segments
+        full
+        disabled={busy}
+        label="Payment method"
+        options={["Amount", "Transactions"] as const}
+        value={specific ? "Transactions" : "Amount"}
+        onChange={(option) => mode(option === "Transactions")}
+      />
       {specific ? (
         <>
           <small>
             Select your unpaid shares. Your own advances are already deducted
             from the monthly balance.
           </small>
-          <div className="payment-options">
+          <div className="payment-options max-h-[30dvh] overflow-auto">
             {lines.map(({ expense: e, due }) => (
               <label key={e.id} className="settlement-line">
                 <input
@@ -207,20 +206,23 @@ function PaymentForm({
               onChange={(e) => set(e.target.value)}
             />
           </label>
-          <button
-            className="link"
+          <Button
+            variant="link"
             disabled={busy}
             onClick={() => set((due / 100).toFixed(2))}
           >
             Use remaining {money(due)}
-          </button>
+          </Button>
         </>
       )}
-      <div className="payment-preview" aria-live="polite">
-        <div className="bar">
+      <div
+        className="rounded-xl p-4 bg-brand-soft tabular-nums [&_small]:mt-1.5"
+        aria-live="polite"
+      >
+        <Row>
           <b>{specific ? ids.length + " selected" : "Payment"}</b>
           <b>{money(amount)}</b>
-        </div>
+        </Row>
         <small>
           {money(left)} pending for {monthLabel(month)}
         </small>
@@ -243,8 +245,7 @@ function PaymentForm({
           balance before retrying.
         </p>
       )}
-      <button
-        className="primary"
+      <Button
         disabled={busy || !valid || failed}
         onClick={async () => {
           const details = specific
@@ -296,7 +297,7 @@ function PaymentForm({
         }}
       >
         Confirm {money(amount)}
-      </button>
+      </Button>
     </>
   );
 }
@@ -322,13 +323,13 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
   }, [nest, month]);
   return (
     <Sheet label="Record payment" busy={busy} close={close}>
-      <div className="bar">
+      <Row>
         <h2>Record payment</h2>
         <button disabled={busy} onClick={close}>
           Cancel
         </button>
-      </div>
-      <div className="payment-form">
+      </Row>
+      <div className="payment-form grid grid-cols-1 gap-3.5">
         <label>
           Settlement month
           <select
@@ -401,25 +402,38 @@ export function Settlements(props: Props) {
         </p>
       ))}
       {!expenses.length ? (
-        <p>Add expenses to calculate balances.</p>
+        <p>
+          {props.guest
+            ? "No transactions for you this month."
+            : "Add expenses to calculate balances."}
+        </p>
       ) : !groups.length ? (
-        <p>Everyone’s share is covered.</p>
+        <p>
+          {props.guest
+            ? "You have no payments due."
+            : "Everyone’s share is covered."}
+        </p>
       ) : (
         <p>
           {locked
             ? groups.every((g) => g.paid)
-              ? "Everyone has settled up."
+              ? props.guest
+                ? "You’re settled up."
+                : "Everyone has settled up."
               : "Each person records their own payments."
             : "You can record payments once an admin finalizes this month."}
         </p>
       )}
       {groups.map((g) => (
-        <details className="settlement-record" key={g.from}>
+        <details
+          className="settlement-record my-2.5 overflow-hidden rounded-2xl border border-solid border-line"
+          key={g.from}
+        >
           <summary>
             {g.paid ? (
               <CircleCheck className="offset" size={22} />
             ) : (
-              <span className="split-avatar">{name(g.from).slice(0, 1)}</span>
+              <Avatar small name={name(g.from)} />
             )}
             <span>
               <b>
@@ -431,28 +445,29 @@ export function Settlements(props: Props) {
                 {money(g.total)}
               </small>
             </span>
-            <strong>
+            <strong className={g.paid ? "text-positive" : undefined}>
               {g.paid ? (locked ? "Settled" : "Covered") : money(g.pending)}
-              {!g.paid && <small>Pending</small>}
+              {!g.paid && <small className="text-amber-800">Pending</small>}
             </strong>
             <ChevronDown size={17} />
           </summary>
           <Breakdown
             group={g}
-            expenses={expenses}
+            expenses={props.guest && g.from !== me ? [] : expenses}
             name={name}
             locked={locked}
           />
         </details>
       ))}
       {!!months.length && (
-        <button className="primary" disabled={busy} onClick={() => show(true)}>
+        <Button disabled={busy} onClick={() => show(true)}>
           Record payment
-        </button>
+        </Button>
       )}
-      <div className="settlement-history">
+      <div className="mt-6 pt-5 border-0 border-t border-solid border-line">
         <h2>
-          <History size={19} /> Settlement history
+          <History size={19} />{" "}
+          {props.guest ? "Your settlement history" : "Settlement history"}
         </h2>
         {history.length ? (
           history.map((r, i) => (

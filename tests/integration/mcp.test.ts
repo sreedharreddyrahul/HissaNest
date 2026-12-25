@@ -22,6 +22,9 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       "009_entertainment_kinds",
       "010_entertainment_merchants",
       "011_mcp_changes",
+      "012_nest_roles",
+      "013_history",
+      "014_connections",
     ])
       await db.transaction((t) =>
         t.exec(
@@ -99,7 +102,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     };
-    async function grant(scope?: string) {
+    async function grant(scope?: string, selected = stayId) {
       const query = new URLSearchParams({
         ...params,
         ...(scope ? { scope } : {}),
@@ -107,7 +110,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       const consent = await post("/oauth/consent", {
         action: "allow",
         query,
-        stays: [stayId],
+        stays: [selected],
       });
       assert.equal(consent.status, 200);
       const code = new URL((await consent.json()).url).searchParams.get(
@@ -216,7 +219,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write availability:write settlements:write",
+            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize",
           )
         )()
       ).json()
@@ -228,9 +231,27 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       return res.json();
     };
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
+    assert.equal(tools.length, 25);
+    assert.deepEqual(
+      tools
+        .filter((t: any) => t.annotations.destructiveHint)
+        .map((t: any) => t.name)
+        .sort(),
+      [
+        "request_availability_update",
+        "request_record_payment",
+        "request_update_expense",
+        "request_change_role",
+        "request_finalize_month",
+        "request_invitation",
+        "request_remove_expense",
+        "request_transfer_admin",
+        "request_undo_settlement",
+      ].sort(),
+    );
     assert.equal(
       tools.filter((t: any) => !t.annotations.readOnlyHint).length,
-      4,
+      13,
     );
     assert.ok(
       (await write("list_merchants", {})).merchants.some(
@@ -330,7 +351,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
         action: "add",
         stay: stayId,
         person: "Guest",
-        role: "OWNER",
+        role: "MEMBER",
         date: "2024-01-01",
       }),
     )) as { code: string };
@@ -365,9 +386,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       ).code,
       "FORBIDDEN",
     );
-    await tx((q) =>
-      nestAction(q, user.id, { ...base, action: "finalize", revision: 6 }),
-    );
+    await reviewed("request_finalize_month", { ...month, revision: 6 });
     assert.equal((await calendar([range], 7)).code, "MONTH_LOCKED");
     const payment = {
       ...month,
@@ -429,6 +448,338 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       ).code,
       "NOT_FOUND",
     );
+    // A guest can pay for residents while retaining a private ledger.
+    const hosted = (await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "create",
+        name: "Visit",
+        locality: "Test",
+        person: "Host",
+        date: "2024-01-01",
+      }),
+    )) as { id: string };
+    const ticket = (await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "add",
+        stay: hosted.id,
+        person: "Visitor",
+        role: "GUEST",
+        date: "2024-02-02",
+      }),
+    )) as { code: string };
+    await tx((q) =>
+      nestAction(q, user.id, { action: "join", code: ticket.code }),
+    );
+    const visitorToken = (
+      await (
+        await (
+          await grant(
+            "stays:read ledger:read availability:read expenses:write expenses:delete members:write",
+            hosted.id,
+          )
+        )()
+      ).json()
+    ).access_token;
+    const visit = { ...month, stayId: hosted.id };
+    const asGuest = (name: string, args: object) =>
+      call(name, args, visitorToken);
+    const roster = (await asGuest("list_housemates", visit)).members;
+    assert.equal(roster.length, 2);
+    assert.equal(
+      (await asGuest("get_availability_summary", visit)).members.length,
+      1,
+    );
+    const host = roster.find(
+      (m: { role: string }) => m.role === "ADMIN",
+    ).memberId;
+    const preview = await asGuest("preview_expense_split", {
+      ...visit,
+      kind: "RENT",
+      title: "Rent",
+      date: bill.date,
+      amountPaise: 9000,
+    });
+    assert.deepEqual(preview.shares, { [host]: 9000 });
+    const request = {
+      ...add,
+      ...visit,
+      participantIds: [host],
+      revision: 0,
+      idempotencyKey: randomUUID(),
+    };
+    const proposal = await asGuest("request_add_expense", request);
+    assert.equal(proposal.status, "PENDING");
+    assert.equal((await asGuest("list_expenses", visit)).expenses.length, 0);
+    assert.equal(
+      (await decide("approve", proposal.changeId)).status,
+      "APPLIED",
+    );
+    const [saved] = (await asGuest("list_expenses", visit)).expenses;
+    assert.equal(saved.payerId, preview.payerId);
+    assert.deepEqual(saved.shares, { [host]: request.amountPaise });
+    const guestEdit = await asGuest("request_update_expense", {
+      ...request,
+      expenseId: saved.expenseId,
+      revision: 1,
+      amountPaise: 2000,
+      idempotencyKey: randomUUID(),
+    });
+    assert.equal(
+      (await decide("approve", guestEdit.changeId)).status,
+      "APPLIED",
+    );
+    assert.equal(
+      (await asGuest("list_expenses", visit)).expenses[0].amountPaise,
+      2000,
+    );
+    const removed = await asGuest("request_remove_expense", {
+      ...visit,
+      revision: 2,
+      expenseId: saved.expenseId,
+      idempotencyKey: randomUUID(),
+    });
+    assert.equal((await decide("approve", removed.changeId)).status, "APPLIED");
+    assert.equal((await asGuest("list_expenses", visit)).expenses.length, 0);
+    assert.equal(
+      (
+        await asGuest("request_add_housemate", {
+          stayId: hosted.id,
+          person: "No",
+          date: bill.date,
+          role: "MEMBER",
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "FORBIDDEN",
+    );
+    await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "removeMember",
+        stay: hosted.id,
+        member: preview.payerId,
+      }),
+    );
+    assert.equal((await asGuest("list_expenses", visit)).code, "NOT_FOUND");
+    const again = (await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "add",
+        stay: hosted.id,
+        role: "GUEST",
+        person: "Visitor",
+        date: bill.date,
+      }),
+    )) as { code: string };
+    await tx((q) =>
+      nestAction(q, user.id, { action: "join", code: again.code }),
+    );
+    assert.equal((await asGuest("list_stays", {})).stays.length, 0);
+    async function reviewed(name: string, args: object, invitation?: string) {
+      const change = await write(name, {
+        ...args,
+        idempotencyKey: randomUUID(),
+      });
+      assert.equal(change.status, "PENDING", name + JSON.stringify(change));
+      const response = await post("/oauth/consent", {
+        action: "approve",
+        id: change.changeId,
+        invitation,
+      });
+      assert.equal(response.status, 200, name);
+      const result = await response.json();
+      assert.equal(result.status, "APPLIED", name);
+      const status = await write("get_change_status", {
+        changeId: change.changeId,
+      });
+      assert.equal(status.invitationCode, undefined);
+      return result;
+    }
+    const payments = (await write("list_settlements", month))
+      .reversiblePayments;
+    assert.equal(payments.length, 1);
+    await reviewed("request_undo_settlement", {
+      ...month,
+      revision: 8,
+      paymentId: payments[0].paymentId,
+    });
+    assert.equal(
+      (await call("list_settlements", month)).transfers[0].pendingPaise,
+      70000,
+    );
+    const first = await reviewed("request_add_housemate", {
+      stayId,
+      person: "New",
+      role: "GUEST",
+      date: bill.date,
+    });
+    const newPerson = (await call("list_housemates", month)).members.find(
+      (m: { name: string }) => m.name === "New",
+    );
+    const second = await reviewed("request_invitation", {
+      stayId,
+      memberId: newPerson.memberId,
+    });
+    assert.notEqual(first.invitationCode, second.invitationCode);
+    await reviewed("request_change_role", {
+      stayId,
+      memberId: newPerson.memberId,
+      role: "MEMBER",
+    });
+    assert.equal(
+      (await call("list_housemates", month)).members.find(
+        (m: { name: string }) => m.name === "New",
+      ).role,
+      "MEMBER",
+    );
+    await reviewed("request_create_stay", {
+      name: "Created",
+      locality: "Test",
+      person: "Jamie",
+      date: bill.date,
+    });
+    const third = (await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "create",
+        name: "Third",
+        person: "R",
+        locality: "Test",
+        date: bill.date,
+      }),
+    )) as { id: string };
+    const join = (await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "add",
+        stay: third.id,
+        role: "GUEST",
+        person: "Jamie",
+        date: bill.date,
+      }),
+    )) as { code: string };
+    await reviewed("request_join_stay", {}, join.code);
+    assert.equal((await call("list_stays")).stays.length, 1);
+    await reviewed("request_transfer_admin", {
+      stayId,
+      memberId: lunch.payerId,
+    });
+    assert.equal((await call("list_stays")).stays[0].isAdmin, false);
+    const history = await tx((q) =>
+      q(
+        "SELECT operation,source,before_data,after_data FROM audit_event WHERE actor=$1",
+        [user.id],
+      ),
+    );
+    assert.ok(
+      history.some(
+        (h) =>
+          h.operation === "removeExpense" &&
+          h.source.startsWith("MCP ·") &&
+          h.before_data?.title,
+      ),
+    );
+    assert.ok(!JSON.stringify(history).includes("hash"));
+    assert.ok(!JSON.stringify(history).includes(first.invitationCode));
+
+    // Dynamic registration, PKCE, persisted authorization, scope reduction and reuse detection.
+    const redirect_uri = "http://127.0.0.1:34288/callback";
+    for (const bad of [
+      "http://127.0.0.1.evil:2345/callback",
+      "https://example.org/",
+      "http://localhost:2000/cb#x",
+    ])
+      assert.equal(
+        (await post("/oauth/register", { redirect_uris: [bad] })).status,
+        400,
+      );
+    const registered = await post("/oauth/register", {
+      client_name: "CLI",
+      redirect_uris: [redirect_uri],
+    });
+    assert.equal(registered.status, 201);
+    const { client_id } = await registered.json();
+    const query = new URLSearchParams({
+      ...params,
+      client_id,
+      redirect_uri,
+      scope: "stays:read ledger:read expenses:write",
+    }).toString();
+    const auth = {
+      action: "allow",
+      query,
+      stays: [stayId],
+      refresh: true,
+      scopes: ["stays:read", "ledger:read"],
+    };
+    assert.equal(
+      (await post("/oauth/consent", { ...auth, scopes: ["members:write"] }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await post("/oauth/consent", {
+          ...auth,
+          query: query.replace("34288", "34289"),
+        })
+      ).status,
+      400,
+    );
+    const code = new URL(
+      (await (await post("/oauth/consent", auth)).json()).url,
+    ).searchParams.get("code")!;
+    const exchange = (data: Record<string, string>) =>
+      app(
+        new Request(origin + "/oauth/token", {
+          method: "POST",
+          body: new URLSearchParams({ client_id, resource, ...data }),
+        }),
+      );
+    const tokens = await (
+      await exchange({
+        grant_type: "authorization_code",
+        redirect_uri,
+        code,
+        code_verifier: verifier,
+      })
+    ).json();
+    assert.ok(tokens.refresh_token);
+    assert.equal(tokens.scope, "stays:read ledger:read");
+    const connection = (
+      await (await post("/oauth/consent", { action: "connections" })).json()
+    ).find((c: any) => c.client === client_id);
+    assert.equal(
+      (
+        await post("/oauth/consent", {
+          action: "restrict",
+          id: connection.id,
+          scopes: ["members:write"],
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post("/oauth/consent", {
+          action: "restrict",
+          id: connection.id,
+          scopes: ["stays:read"],
+        })
+      ).status,
+      200,
+    );
+    const refresh = {
+      grant_type: "refresh_token",
+      refresh_token: tokens.refresh_token,
+    };
+    assert.equal(
+      (await exchange({ ...refresh, client_id: params.client_id })).status,
+      400,
+    );
+    const renewed = await (await exchange(refresh)).json();
+    assert.equal(renewed.scope, "stays:read");
+    assert.notEqual(tokens.refresh_token, renewed.refresh_token);
+    assert.equal((await rpc(tokens.access_token, "tools/list")).status, 401);
+    assert.equal((await rpc(renewed.access_token, "tools/list")).status, 200);
+    assert.equal((await exchange(refresh)).status, 400);
+    assert.equal((await rpc(renewed.access_token, "tools/list")).status, 401);
     const disabled = issuer(tx, origin, hash(secret), false);
     const metadata = await disabled(
       new Request(origin + "/.well-known/oauth-authorization-server"),

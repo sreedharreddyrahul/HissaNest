@@ -1,0 +1,40 @@
+/* Use the existing form and dialog defaults instead of Tailwind Preflight. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./availability-calendar.css" layer(components);
+@import "./chat-activity.css" layer(components);
+@import "./chat.css" layer(components);
+@import "./settlements.css" layer(components);
+@import "./expenses.css" layer(components);
+@import "./style.css" layer(components);
+
+@source "./**/*.tsx";
+@source "../../public/index.html";
+
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-brand: #6744ea;
+  --color-brand-hover: #5532cc;
+  --color-brand-soft: #f1edff;
+  --color-comparison: #a397ca;
+  --color-canvas: #f8f9fc;
+  --color-surface: #fff;
+  --color-ink: #211d36;
+  --color-muted: #69647e;
+  --color-line: #e5e5ef;
+  --color-positive: #047857;
+  --color-negative: #c52236;
+  --color-warning: #d97706;
+  --radius-card: 18px;
+  --shadow-card: 0 4px 18px #32234f08;
+  --shadow-float: 0 10px 32px #21183f24;
+  --breakpoint-tablet: 640px;
+  --breakpoint-desktop: 901px;
+  --breakpoint-wide: 1280px;
+  --text-caption: 0.75rem;
+  --text-body: 0.875rem;
+  --text-heading: 1.125rem;
+  --text-page: 1.75rem;
+  --radius-control: 10px;
+}

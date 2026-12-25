@@ -1,3 +1,4 @@
+import { Card, Row, Button } from "./ui.tsx";
 import { displayDate } from "../shared/dates.ts";
 import { useState } from "react";
 import {
@@ -10,10 +11,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { indiaToday } from "../domain/ledger.ts";
-import "./availability-calendar.css";
 
 const options = [
-  { code: "H", label: "Home", Icon: House },
+  { code: "H", label: "In Nest", Icon: House },
   { code: "A", label: "Away", Icon: Plane },
   { code: "?", label: "Unknown", Icon: CircleHelp },
 ] as const;
@@ -80,9 +80,9 @@ export function AvailabilityCalendar({
     setMark(code === "H" ? "A" : "H");
   }
   return (
-    <section id="availability" aria-label="My availability">
-      <div className="date-editor">
-        <div className="date-toolbar">
+    <Card id="availability" aria-label="My availability">
+      <div className="date-editor min-w-0">
+        <div className="date-toolbar flex items-center flex-wrap justify-between">
           <h2>My dates</h2>
           {editable && (
             <button
@@ -99,7 +99,11 @@ export function AvailabilityCalendar({
             </button>
           )}
         </div>
-        <div className="date-palette" role="group" aria-label="Day status">
+        <div
+          className="date-palette flex items-center"
+          role="group"
+          aria-label="Day status"
+        >
           {options.map(({ code, label, Icon }) => (
             <button
               key={code}
@@ -114,7 +118,7 @@ export function AvailabilityCalendar({
             </button>
           ))}
         </div>
-        <p aria-live="polite" className="date-hint">
+        <p aria-live="polite" className="text-[13px]">
           {!total
             ? "You weren’t a resident this month."
             : locked
@@ -129,7 +133,11 @@ export function AvailabilityCalendar({
                     "."
                 : "Tap a date to mark it " + current.label + "."}
         </p>
-        <div className="date-grid" role="group" aria-label={label}>
+        <div
+          className="date-grid grid grid-cols-7 tabular-nums text-center"
+          role="group"
+          aria-label={label}
+        >
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
             <small key={day}>{day}</small>
           ))}
@@ -158,14 +166,14 @@ export function AvailabilityCalendar({
           })}
         </div>
       </div>
-      <div className="date-summary">
-        <div className="date-progress">
-          <div className="bar">
+      <div className="date-summary min-w-0 bg-canvas">
+        <div className="date-progress tabular-nums">
+          <Row>
             <h3>Days marked</h3>
             <b>
               {total - remaining} / {total}
             </b>
-          </div>
+          </Row>
           <progress
             value={total - remaining}
             max={total || 1}
@@ -189,7 +197,7 @@ export function AvailabilityCalendar({
                 onClick={() => fill("H", true)}
               >
                 <House size={16} />
-                Set unknown days to Home
+                Mark unknown days as In Nest
                 <ChevronRight size={15} />
               </button>
             )}
@@ -198,7 +206,7 @@ export function AvailabilityCalendar({
               onClick={() => fill("H")}
             >
               <House size={16} />
-              Home all month
+              In Nest all month
               <ChevronRight size={15} />
             </button>
             <button
@@ -221,7 +229,7 @@ export function AvailabilityCalendar({
         )}
       </div>
       {editable && (
-        <div className="date-footer" data-dirty={changed > 0}>
+        <div className="date-footer flex items-center max-[601px]:grid" data-dirty={changed > 0}>
           <span aria-live="polite">
             {changed
               ? `${changed} unsaved ${changed === 1 ? "change" : "changes"}`
@@ -240,16 +248,15 @@ export function AvailabilityCalendar({
             <Undo2 size={16} />
             Undo
           </button>
-          <button
-            className="primary"
+          <Button
             disabled={!changed || pending || start !== undefined}
             onClick={save}
           >
             <Check size={17} />
             {pending ? "Saving…" : "Save availability"}
-          </button>
+          </Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

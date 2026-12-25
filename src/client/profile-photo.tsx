@@ -1,9 +1,9 @@
+import { Row, Button } from "./ui.tsx";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, UserRound } from "lucide-react";
 import { api } from "./api.ts";
 import { Sheet } from "./merchants.tsx";
 import type { Nest } from "../contracts/nest.ts";
-import "./profile-photo.css";
 
 export function useProfilePhoto(nests: Nest[] | null) {
   const [image, setImage] = useState<string | null>(null);
@@ -85,17 +85,11 @@ async function thumbnail(file: File) {
   }
 }
 
-export function EditPhoto({
-  photo,
-  busy,
-}: {
-  photo: Photo;
-  busy: boolean;
-}) {
+export function EditPhoto({ photo, busy }: { photo: Photo; busy: boolean }) {
   return (
     <button
       type="button"
-      className="edit-photo"
+      className="ml-auto flex-none gap-1.5 text-[13px] text-brand-hover hover:underline"
       disabled={busy}
       onClick={() => photo.edit(true)}
     >
@@ -146,14 +140,14 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
   }
   return (
     <Sheet label="Profile photo" busy={busy} close={close}>
-      <div className="bar">
+      <Row>
         <h2>Profile photo</h2>
         <button disabled={busy} onClick={close}>
           Cancel
         </button>
-      </div>
-      <div className="photo-editor">
-        <div className="photo-preview">
+      </Row>
+      <div className="grid justify-items-center text-center gap-3.5 py-1 [&_p]:max-w-[32ch] [&_.secondary]:px-4.5 [&_.secondary]:py-3">
+        <div className="grid place-items-center rounded-full size-37 bg-brand-soft text-brand m-2 ring-2 ring-violet-200 ring-offset-4 [&>img]:size-full [&>img]:object-cover [&>img]:rounded-full">
           {preview ? (
             <img src={preview} alt="Profile preview" />
           ) : (
@@ -174,23 +168,23 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
           }}
         />
         {photo.failed ? (
-          <button className="secondary" onClick={photo.retry}>
+          <Button variant="secondary" onClick={photo.retry}>
             Retry loading photo
-          </button>
+          </Button>
         ) : (
           <>
-            <button
-              className="secondary"
+            <Button
+              variant="secondary"
               disabled={blocked}
               onClick={() => input.current?.click()}
             >
               <ImagePlus size={18} />
               {preview ? "Choose another photo" : "Choose photo"}
-            </button>
+            </Button>
             <small>JPEG, PNG or WebP · Up to 10 MB · Center crop</small>
             {photo.src && draft !== null && (
-              <button
-                className="remove"
+              <Button
+                variant="remove"
                 disabled={blocked}
                 onClick={() => {
                   set(null);
@@ -198,22 +192,18 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
                 }}
               >
                 Remove photo
-              </button>
+              </Button>
             )}
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <button
-          className="primary"
-          disabled={blocked || draft === undefined}
-          onClick={save}
-        >
+        <Button disabled={blocked || draft === undefined} onClick={save}>
           {busy
             ? "Please wait…"
             : draft === null
               ? "Confirm removal"
               : "Save photo"}
-        </button>
+        </Button>
       </div>
     </Sheet>
   );

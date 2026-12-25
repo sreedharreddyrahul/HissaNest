@@ -1,34 +1,23 @@
 .workspace section#availability {
-  display: grid;
+  @apply grid p-0;
   grid-template-columns: minmax(0, 1fr) minmax(264px, 31%);
-  padding: 0;
 }
 .date-editor,
 .date-summary {
-  padding: 24px;
-  min-width: 0;
+  @apply p-6;
 }
 .date-toolbar,
 .date-palette,
 .date-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.date-toolbar {
-  justify-content: space-between;
-  flex-wrap: wrap;
+  @apply gap-3;
 }
 .range-toggle,
 .date-undo {
-  color: var(--accent);
-  font-size: 13px;
-  gap: 6px;
-  min-height: 38px;
+  @apply text-brand text-[13px] gap-1.5 min-h-9.5;
 }
 .range-toggle {
-  border-radius: 10px;
-  border: 1px solid var(--border);
+  @apply rounded-control;
+  border: 1px solid var(--color-line);
   padding: 9px 12px;
 }
 .range-toggle[aria-pressed="true"] {
@@ -39,44 +28,25 @@
   margin: 20px 0 12px;
 }
 .date-palette button {
-  min-width: 0;
-  flex: 1;
-  border-radius: 11px;
-  padding: 12px;
+  @apply min-w-0 flex-1 rounded-xl p-3;
   gap: 7px;
 }
 .date-palette b {
-  margin-left: auto;
-  font-size: 15px;
+  @apply ml-auto text-[15px];
 }
 .date-palette button[aria-pressed="true"] {
   outline-offset: 1px;
 }
-.date-hint {
-  font-size: 13px;
-}
 .date-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  @apply mt-4.5;
   gap: 7px;
-  text-align: center;
-  margin-top: 18px;
 }
 .date-grid small {
-  font-weight: 550;
-  padding-bottom: 4px;
+  @apply font-medium pb-1;
 }
 .date-grid button {
-  height: 54px;
-  border-radius: 10px;
-  position: relative;
+  @apply h-13.5 rounded-control relative text-[15px] tabular-nums;
   gap: 5px;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.date-grid .U {
-  background: #f5f5fa;
-  color: #534e68;
 }
 .date-grid button:disabled,
 .date-palette button:disabled {
@@ -87,95 +57,76 @@
   text-decoration: line-through;
 }
 .date-grid button[aria-current="date"] {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--color-brand);
 }
 .date-grid button[data-start],
 .date-grid button:enabled:hover {
-  background: var(--accent);
-  color: white;
+  @apply bg-brand text-surface;
 }
 #availability button:focus-visible {
   outline: 3px solid #382497;
   outline-offset: 2px;
 }
 .date-summary {
-  background: #faf9fe;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--color-line);
   border-radius: 0 18px 18px 0;
 }
 .date-progress h3 {
-  margin: 0;
+  @apply m-0;
 }
 .date-progress b {
-  color: var(--accent);
+  @apply text-brand;
 }
 .date-progress progress {
-  width: 100%;
-  display: block;
-  appearance: none;
-  border: 0;
+  @apply w-full block appearance-none border-0 h-2 rounded-lg overflow-hidden;
   background: #e8e4f6;
-  height: 8px;
-  border-radius: 8px;
-  overflow: hidden;
   margin: 15px 0 9px;
 }
 .date-progress progress::-webkit-progress-bar {
   background: #e8e4f6;
 }
 .date-progress progress::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: 8px;
+  @apply bg-brand rounded-lg;
 }
 .date-progress progress::-moz-progress-bar {
-  background: var(--accent);
+  @apply bg-brand;
 }
 .date-shortcuts {
-  margin-top: 26px;
-  border-top: 1px solid var(--border);
-  padding-top: 22px;
+  @apply mt-6.5 pt-5.5;
+  border-top: 1px solid var(--color-line);
 }
 .date-shortcuts button {
-  width: 100%;
-  justify-content: start;
-  text-align: left;
-  min-height: 46px;
-  font-size: 13px;
+  @apply w-full justify-start text-left min-h-11.5 text-[13px];
 }
 .date-shortcuts svg {
-  flex-shrink: 0;
+  @apply shrink-0;
 }
 .date-shortcuts svg:last-child {
-  margin-left: auto;
+  @apply ml-auto;
   color: #817a96;
 }
 .date-shortcuts .fill-unknown {
-  color: var(--accent);
+  @apply text-brand;
 }
 .date-footer {
-  grid-column: 1/-1;
-  border-top: 1px solid var(--border);
-  padding: 16px 24px;
-  gap: 20px;
+  @apply col-span-full py-4 px-6 gap-5;
+  border-top: 1px solid var(--color-line);
 }
 .date-footer span {
-  margin-right: auto;
-  color: #69657e;
-  font-size: 13px;
+  @apply mr-auto text-muted text-[13px];
 }
 .date-footer .primary {
-  margin: 0;
-  width: auto;
+  @apply m-0 w-auto;
   padding: 13px 20px;
 }
 @media (max-width: 1100px) {
   .date-editor,
   .date-summary {
-    padding: 18px;
+    @apply p-4.5;
   }
   .date-palette button {
+    @apply text-[13px];
     padding: 11px 8px;
-    font-size: 13px;
   }
 }
 @media (max-width: 1000px) {
@@ -183,42 +134,34 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .date-summary {
-    border: 0;
-    border-top: 1px solid var(--border);
+    @apply border-0;
+    border-top: 1px solid var(--color-line);
     border-radius: 0 0 18px 18px;
   }
   .date-progress {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+    @apply flex items-center gap-3.5;
   }
   .date-progress progress {
-    flex: 1;
-    margin: 0;
+    @apply flex-1 m-0;
   }
   .date-progress h3,
   .date-progress small {
-    display: none;
+    @apply hidden;
   }
   .date-progress b:after {
+    @apply font-medium;
     content: " days marked";
-    font-weight: 500;
   }
   .date-shortcuts {
-    display: flex;
+    @apply flex flex-wrap mt-3 p-0 border-0;
     gap: 6px 16px;
-    flex-wrap: wrap;
-    margin-top: 12px;
-    padding: 0;
-    border: 0;
   }
   .date-shortcuts h3,
   .date-shortcuts svg:last-child {
-    display: none;
+    @apply hidden;
   }
   .date-shortcuts button {
-    width: auto;
-    min-height: 38px;
+    @apply w-auto min-h-9.5;
     gap: 5px;
   }
 }
@@ -226,79 +169,68 @@
   .date-editor,
   .date-summary,
   .date-footer {
-    padding: 14px;
+    @apply p-3.5;
   }
   .date-toolbar {
-    gap: 6px;
+    @apply gap-1.5;
   }
   .range-toggle {
+    @apply text-caption;
     padding: 7px;
-    font-size: 12px;
   }
   .date-palette {
     gap: 7px;
     margin: 15px 0 10px;
   }
   .date-palette button {
-    flex-wrap: wrap;
-    gap: 4px;
+    @apply flex-wrap gap-1 text-caption;
     padding: 9px 0;
-    font-size: 12px;
   }
   .date-palette b {
-    width: 100%;
-    font-size: 17px;
+    @apply w-full text-[17px];
   }
   .date-palette svg {
-    width: 14px;
+    @apply w-3.5;
   }
   .date-grid {
-    gap: 4px;
-    margin-top: 12px;
+    @apply gap-1 mt-3;
   }
   .date-grid button {
-    height: 44px;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 14px;
-    border-radius: 8px;
+    @apply h-11 flex-col gap-0.5 text-body rounded-lg;
   }
   .date-grid button svg {
     width: 11px;
     height: 11px;
   }
   .date-grid small {
-    font-size: 11px;
+    @apply text-[11px];
   }
   .date-shortcuts {
+    @apply justify-between;
     gap: 2px 12px;
-    justify-content: space-between;
     margin: 6px 0 -5px;
   }
   .date-shortcuts button {
-    font-size: 12px;
+    @apply text-caption;
   }
   .date-shortcuts button:not(.fill-unknown) svg {
-    display: none;
+    @apply hidden;
   }
   .date-shortcuts .fill-unknown {
-    width: 100%;
+    @apply w-full;
   }
   .date-footer {
-    flex-wrap: wrap;
+    @apply flex-wrap pt-1.5;
     gap: 6px 10px;
-    padding-top: 6px;
   }
   .date-footer .primary {
-    width: 100%;
+    @apply w-full;
   }
 }
 @media (max-width: 900px) {
   .date-footer[data-dirty="true"] {
-    position: sticky;
+    @apply sticky bg-surface z-1;
     bottom: calc(76px + env(safe-area-inset-bottom));
-    background: white;
-    z-index: 1;
     border-radius: 0 0 18px 18px;
     box-shadow: 0 -6px 16px #28204408;
   }
@@ -308,21 +240,20 @@
 }
 @media (max-width: 600px) {
   .date-footer {
-    display: grid;
+    @apply grid py-2.5;
     grid-template-columns: 1fr auto;
     gap: 0 10px;
-    padding-block: 10px;
   }
   .date-footer span {
-    font-size: 12px;
+    @apply text-caption;
   }
   .date-footer .date-undo {
+    @apply min-h-8;
     justify-self: start;
-    min-height: 32px;
   }
   .date-footer .primary {
+    @apply text-[13px];
     grid-area: 1 / 2 / 3 / 3;
-    font-size: 13px;
     padding: 13px;
   }
 }

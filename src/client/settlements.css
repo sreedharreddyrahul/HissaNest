@@ -1,23 +1,7 @@
-.settlement-history {
-  border-top: 1px solid var(--border);
-  margin-top: 24px;
-  padding-top: 22px;
-}
-.settlements .settlement-record {
-  margin: 10px 0;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  overflow: hidden;
-}
 .settlement-record summary,
 .settlement-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
+  @apply flex items-center gap-3 text-body border-0 tabular-nums;
   padding: 15px;
-  border: 0;
-  font-variant-numeric: tabular-nums;
 }
 .settlement-record summary:hover,
 .settlement-record[open] summary {
@@ -28,23 +12,21 @@
 }
 .settlement-record summary span:not(.split-avatar),
 .settlement-line span:not(.merchant-icon) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  flex: 1;
+  @apply min-w-0 wrap-anywhere flex-1;
 }
 .settlement-record summary svg,
 .settlement-line b,
 .settlement-line .merchant-icon {
-  flex: none;
+  @apply flex-none;
 }
 .settlement-lines {
-  padding: 0 16px;
+  @apply py-0 px-4;
 }
 .expense-sheet .settlement-lines {
-  padding: 0;
+  @apply p-0;
 }
 .settlements .settlement-lines h3 {
-  font-size: 13px;
+  @apply text-[13px];
   color: #6850b5;
   margin: 16px 0 2px;
 }
@@ -52,92 +34,47 @@
   padding: 11px 0;
 }
 .settlement-line + .settlement-line {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--color-line);
 }
 .settlement-line small {
-  font-size: 12px;
+  @apply text-caption;
 }
 .settlement-total {
-  justify-content: space-between;
-  padding: 16px 0;
+  @apply justify-between py-4 px-0;
 }
 .settlements .offset {
-  color: #007451;
+  @apply text-positive;
 }
 @media (max-width: 520px) {
   .settlements {
-    padding: 16px;
+    @apply p-4;
   }
   .settlement-record summary {
+    @apply text-[13px];
     padding: 12px 9px;
     gap: 7px;
-    font-size: 13px;
   }
   .settlement-lines {
-    padding: 0 10px;
+    @apply py-0 px-2.5;
   }
   .settlement-line {
-    font-size: 13px;
-    gap: 8px;
+    @apply text-[13px] gap-2;
   }
 }
-.payment-form {
-  display: grid;
-  gap: 14px;
-  grid-template-columns: minmax(0, 1fr);
-}
+
 .payment-form select,
 .payment-form input:not([type="checkbox"]) {
-  width: 100%;
-  margin-top: 6px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: white;
+  @apply w-full mt-1.5 p-3 rounded-control bg-surface text-inherit;
+  border: 1px solid var(--color-line);
   font: inherit;
-  color: inherit;
-}
-.payment-modes {
-  display: flex;
-  padding: 4px;
-  border-radius: 12px;
-  background: #f1eff9;
-}
-.payment-modes button {
-  flex: 1;
-  justify-content: center;
-  padding: 10px 4px;
-  font-size: 14px;
-}
-.payment-modes button[aria-pressed="true"] {
-  background: white;
-  color: var(--accent);
-  border-radius: 9px;
-}
-.payment-options {
-  max-height: 30dvh;
-  overflow: auto;
 }
 .payment-options input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  flex: none;
-  accent-color: var(--accent);
+  @apply w-4.5 h-4.5 m-0 flex-none accent-brand;
 }
 .payment-options label {
-  cursor: pointer;
-}
-.payment-preview {
-  background: #f6f4ff;
-  border-radius: 14px;
-  padding: 14px;
-}
-.payment-preview small {
-  display: block;
-  margin-top: 6px;
+  @apply cursor-pointer;
 }
 .settlement-record summary strong,
 .settlement-line b {
-  text-align: right;
+  @apply text-right;
 }

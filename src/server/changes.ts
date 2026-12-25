@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { responses, type NestRequest } from "../contracts/nest.ts";
 import {
+  balances,
   categories,
   equal,
   fixed,
@@ -10,7 +11,11 @@ import {
   lastDay,
   type Kind,
 } from "../domain/ledger.ts";
-import { outstanding, splitBreakdown } from "../domain/settlements.ts";
+import {
+  estimatePayments,
+  outstanding,
+  splitBreakdown,
+} from "../domain/settlements.ts";
 import { nestAction } from "./service.ts";
 import type { Query } from "./db.ts";
 
@@ -25,6 +30,11 @@ export const writeScopes = [
   "expenses:write",
   "availability:write",
   "settlements:write",
+  "expenses:delete",
+  "onboarding:write",
+  "members:write",
+  "months:finalize",
+  "settlements:undo",
 ];
 const id = z.uuid(),
   date = z.iso.date().regex(/^20/);
@@ -46,18 +56,18 @@ const bill = {
   participantIds: z.array(id).min(1).max(100).optional(),
 };
 const expenseScopes = ["stays:read", "ledger:read", "expenses:write"];
-const changes = [
+const standard = [
   {
     name: "request_add_expense",
     description:
-      "Propose a bill paid by you. Use list_merchants. Omit participantIds for owner bills, otherwise specify all participants.",
+      "Propose a bill paid by you. Use list_merchants. Omit participantIds for common bills, otherwise specify all participants.",
     permissions: expenseScopes,
     args: z.strictObject(bill),
   },
   {
     name: "request_update_expense",
     description:
-      "Replace your own open-month bill. Supply the full new bill using list_merchants. Omit participantIds only for owner bills.",
+      "Replace your own open-month bill. Supply the full new bill using list_merchants. Omit participantIds only for common bills.",
     permissions: expenseScopes,
     args: z.strictObject({ ...bill, expenseId: id }),
   },
@@ -93,6 +103,82 @@ const changes = [
     }),
   },
 ];
+const intent = { idempotencyKey: id },
+  target = { ...intent, stayId: id },
+  person = z.string().trim().min(1).max(60),
+  role = z.enum(["MEMBER", "GUEST"]);
+const manage = ["stays:read", "members:write"],
+  onboarding = ["onboarding:write"];
+const extra = [
+  {
+    name: "request_create_stay",
+    description:
+      "Create a Nest as admin. Reconnect to grant access to the new Nest.",
+    permissions: onboarding,
+    args: z.strictObject({
+      ...intent,
+      name: person,
+      locality: person,
+      person,
+      date,
+    }),
+  },
+  {
+    name: "request_join_stay",
+    description:
+      "Join a Nest. Enter the private invitation only on the HissaNest review page. Reconnect afterwards.",
+    permissions: onboarding,
+    args: z.strictObject(intent),
+  },
+  {
+    name: "request_add_housemate",
+    description:
+      "Admin invites a member or guest. The private link appears only in HissaNest.",
+    permissions: manage,
+    args: z.strictObject({ ...target, person, role, date }),
+  },
+  {
+    name: "request_invitation",
+    description:
+      "Admin replaces an unclaimed invitation. Only HissaNest shows the new link.",
+    permissions: manage,
+    args: z.strictObject({ ...target, memberId: id }),
+  },
+  {
+    name: "request_change_role",
+    description:
+      "Admin switches a non-admin between guest and member. Existing shares are preserved.",
+    permissions: manage,
+    args: z.strictObject({ ...target, memberId: id, role }),
+  },
+  {
+    name: "request_transfer_admin",
+    description: "Transfer your admin privileges to a linked active member.",
+    permissions: manage,
+    args: z.strictObject({ ...target, memberId: id }),
+  },
+  {
+    name: "request_remove_expense",
+    description: "Remove an expense you paid for in an open month.",
+    permissions: ["ledger:read", "expenses:delete"],
+    args: z.strictObject({ ...base, expenseId: id }),
+  },
+  {
+    name: "request_finalize_month",
+    description:
+      "Admin permanently closes the month on or after the final day in India.",
+    permissions: ["stays:read", "ledger:read", "months:finalize"],
+    args: z.strictObject(base),
+  },
+  {
+    name: "request_undo_settlement",
+    description:
+      "Reverse one of your recorded payments using a reversible paymentId from list_settlements. No funds move.",
+    permissions: ["ledger:read", "settlements:undo"],
+    args: z.strictObject({ ...base, paymentId: id }),
+  },
+] as const;
+const changes = [...standard, ...extra];
 const result = z.strictObject({
   changeId: id,
   status: z.enum(["PENDING", "APPLIED", "REJECTED", "STALE", "EXPIRED"]),
@@ -102,7 +188,7 @@ const result = z.strictObject({
     .strictObject({
       action: z.string(),
       appliedAt: z.iso.datetime(),
-      revision: z.int(),
+      revision: z.int().optional(),
       expenseId: id.optional(),
     })
     .optional(),
@@ -126,7 +212,7 @@ function available(g: Grant) {
           },
         ]
       : []),
-    ...(permitted.some((c) => c.permissions.includes("expenses:write"))
+    ...(permitted.some((c) => c.permissions.some((p) => p === "expenses:write"))
       ? [
           {
             name: merchants,
@@ -155,6 +241,12 @@ export function changeTools(g: Grant) {
         openWorldHint: false,
         idempotentHint: true,
         destructiveHint: [
+          "request_remove_expense",
+          "request_transfer_admin",
+          "request_change_role",
+          "request_invitation",
+          "request_finalize_month",
+          "request_undo_settlement",
           "request_update_expense",
           "request_record_payment",
           "request_availability_update",
@@ -166,12 +258,12 @@ export function changeTools(g: Grant) {
 function requireValue(value: unknown, code = "INVALID_INPUT"): asserts value {
   if (!value) throw new ToolError(code);
 }
-type Args = z.infer<(typeof changes)[number]["args"]>;
+type Args = z.infer<(typeof standard)[number]["args"]>;
 const format = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(
     n / 100,
   );
-async function plan(q: Query, g: Grant, a: Args) {
+async function standardPlan(q: Query, g: Grant, a: Args) {
   const { stayId: stay, month, revision } = a;
   const nest = responses.list
     .parse(await nestAction(q, g.account, { action: "list" }))
@@ -183,7 +275,11 @@ async function plan(q: Query, g: Grant, a: Args) {
   requireValue(view.revision === revision, "STALE_REVISION");
   const { members, expenses, transfers } = view,
     me = nest.me;
-  const member = (id: string) => members.find((m) => m.id === id)?.name ?? id;
+  const participantsForSplit = view.splitParticipants ?? members;
+  const member = (id: string) =>
+    participantsForSplit.find((m) => m.id === id)?.name ??
+    view.relatedNames?.[id] ??
+    id;
   const base = { stay, month, revision };
   const details = [
     nest.name + " · " + month.slice(0, 7),
@@ -240,7 +336,9 @@ async function plan(q: Query, g: Grant, a: Args) {
     requireValue(!view.locked, "MONTH_LOCKED");
     const end = lastDay(month);
     const active = (d: string) =>
-      members.filter((m) => m.start <= d && (!m.end || m.end >= d));
+      participantsForSplit.filter(
+        (m) => m.start <= d && (!m.end || m.end >= d),
+      );
     if ("ranges" in a) {
       title = "Update your availability";
       const marks = new Set(
@@ -274,7 +372,7 @@ async function plan(q: Query, g: Grant, a: Args) {
           r.start +
             (r.start === r.end ? "" : " to " + r.end) +
             " · " +
-            r.status,
+            (r.status === "HOME" ? "In Nest" : r.status),
         );
       }
       action = { ...base, action: "save", days: days.join("") };
@@ -293,7 +391,7 @@ async function plan(q: Query, g: Grant, a: Args) {
       );
       const participants = (
         a.participantIds ??
-        eligible.filter((m) => m.role === "OWNER").map((m) => m.id)
+        eligible.filter((m) => m.role !== "GUEST").map((m) => m.id)
       )
         .slice()
         .sort();
@@ -352,6 +450,203 @@ async function plan(q: Query, g: Grant, a: Args) {
   }
   return { title, details, action, me };
 }
+type Effects = {
+  title: string;
+  details: string[];
+  action: Parameters<typeof nestAction>[2] | { action: "enterInvitation" };
+};
+type LabelArgs<T> = T extends { name: infer N; args: infer S extends z.ZodType }
+  ? z.infer<S> & { tool: N }
+  : never;
+type ChangeArgs = LabelArgs<(typeof changes)[number]>;
+async function plan(
+  q: Query,
+  g: Grant,
+  name: string,
+  parsed: z.infer<(typeof changes)[number]["args"]>,
+): Promise<Effects> {
+  const a = { ...parsed, tool: name } as ChangeArgs;
+  if (a.tool === "request_create_stay" && "locality" in a)
+    return {
+      title: "Create Nest",
+      details: [a.name, a.locality, "Admin · " + a.person + " from " + a.date],
+      action: {
+        action: "create",
+        name: a.name,
+        person: a.person,
+        locality: a.locality,
+        date: a.date,
+      },
+    };
+  if (name === "request_join_stay")
+    return {
+      title: "Join Nest",
+      details: [
+        "Enter the invitation privately to check the Nest and your name. This connection will not gain access.",
+      ],
+      action: { action: "enterInvitation" },
+    };
+  requireValue("stayId" in a && g.stays.includes(a.stayId), "NOT_FOUND");
+  if (standard.some((t) => t.name === name))
+    return standardPlan(q, g, a as Args);
+  const stay = a.stayId;
+  const nest = responses.list
+    .parse(await nestAction(q, g.account, { action: "list" }))
+    .find((n) => n.id === stay);
+  requireValue(nest, "NOT_FOUND");
+  const details = [nest.name + " · " + nest.locality];
+  if ("month" in a) {
+    const { month, revision } = a;
+    const v = responses.read.parse(
+      await nestAction(q, g.account, { action: "read", stay, month }),
+    );
+    requireValue(v.revision === revision, "STALE_REVISION");
+    const who = (id: string) =>
+      v.members.find((m) => m.id === id)?.name ?? v.relatedNames?.[id] ?? id;
+    details.push(month.slice(0, 7), "Account · " + who(nest.me));
+    if ("expenseId" in a) {
+      const e = v.expenses.find((e) => e.id === a.expenseId);
+      requireValue(!v.locked && e && e.payer === nest.me, "FORBIDDEN");
+      details.push(
+        e.date + " · " + e.title + " · " + format(e.amount),
+        ...Object.entries(e.shares).map(
+          ([id, n]) => who(id) + " · " + format(n),
+        ),
+      );
+      return {
+        title: "Remove expense and its shares",
+        details,
+        action: {
+          action: "removeExpense",
+          expense: e.id,
+          stay,
+          month,
+          revision,
+        },
+      };
+    }
+    if ("paymentId" in a) {
+      const [p] = await q(
+        `SELECT "creditorId" AS creditor,("appliedPaise"+surplus)::float8 AS amount,at FROM "Settlement" WHERE "stayId"=$1 AND month=$2 AND "debtorId"=$3 AND id=$4 AND origin IS NULL AND remaining=surplus AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id="Settlement"."creditorId" AND m."accountId" IS NOT NULL)`,
+        [stay, month, nest.me, a.paymentId],
+      );
+      requireValue(v.locked && p, "PRECONDITION_FAILED");
+      details.push(
+        format(p.amount) + " to " + who(p.creditor),
+        new Date(p.at).toISOString(),
+        "Removes the payment record and any unused credit. No funds move.",
+      );
+      return {
+        title: "Undo recorded payment",
+        details,
+        action: {
+          action: "undoPayment",
+          stay,
+          month,
+          revision,
+          payment: a.paymentId,
+        },
+      };
+    }
+    requireValue(
+      name === "request_finalize_month" && nest.isAdmin,
+      "FORBIDDEN",
+    );
+    const net = balances(v.expenses);
+    requireValue(
+      !v.locked &&
+        lastDay(month) <= indiaToday() &&
+        v.expenses.length &&
+        !v.members.some((m) => !m.linked && net.get(m.id)),
+      "PRECONDITION_FAILED",
+    );
+    details.push(
+      "Permanently locks expenses and availability.",
+      ...estimatePayments(net, v.credits).map(
+        (t) =>
+          who(t.from) +
+          " → " +
+          who(t.to) +
+          " · " +
+          format(outstanding(t)) +
+          " after credits",
+      ),
+    );
+    return {
+      title: "Finalize " + month.slice(0, 7),
+      details,
+      action: { action: "finalize", stay, month, revision },
+    };
+  }
+  requireValue(nest.isAdmin, "FORBIDDEN");
+  if ("person" in a) {
+    details.push(
+      a.person + " · " + a.role + " from " + a.date,
+      "Copy the private link after approval. It expires in 48 hours.",
+    );
+    return {
+      title: "Invite to Nest",
+      details,
+      action: {
+        action: "add",
+        stay,
+        person: a.person,
+        date: a.date,
+        role: a.role,
+      },
+    };
+  }
+  requireValue("memberId" in a);
+  const member = a.memberId;
+  const [p] = await q(
+    `SELECT m."displayName" AS name,m."accountId" IS NOT NULL AS linked,p.responsibility AS role,p."startsOn"::text AS start,i.expires::text AS previous
+  FROM "StayMember" m JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id
+  LEFT JOIN "Invite" i ON i."stayId"=m."stayId" AND i."memberId"=m.id
+  WHERE m."stayId"=$1 AND m.id=$2 AND NOT m."isAdmin" AND p."endsOn" IS NULL`,
+    [stay, member],
+  );
+  requireValue(p, "NOT_FOUND");
+  details.push(p.name + " · " + p.role + " since " + p.start);
+  if (name === "request_invitation") {
+    requireValue(!p.linked, "PRECONDITION_FAILED");
+    return {
+      title: "Replace invitation",
+      details: [...details, "The previous link will stop working."],
+      action: { action: "invite", stay, member },
+      ...{ previous: p.previous },
+    };
+  }
+  if ("role" in a) {
+    requireValue(p.role !== a.role, "PRECONDITION_FAILED");
+    details.push(
+      "New role · " + a.role,
+      a.role === "MEMBER"
+        ? "Grants all Nest history and includes them in common bills."
+        : "Limits access to involved bills and excludes them from common bills.",
+      "Existing shares stay unchanged.",
+    );
+    return {
+      title: "Change Nest role",
+      details,
+      action: { action: "changeRole", stay, member, role: a.role },
+    };
+  }
+  requireValue(
+    name === "request_transfer_admin" &&
+      p.linked &&
+      p.role === "MEMBER" &&
+      p.start <= indiaToday(),
+    "PRECONDITION_FAILED",
+  );
+  return {
+    title: "Transfer admin",
+    details: [
+      ...details,
+      "You will lose admin privileges and remain a member.",
+    ],
+    action: { action: "transferAdmin", stay, member },
+  };
+}
 type Row = Record<string, any>;
 function summary(row: Row) {
   const status =
@@ -394,8 +689,8 @@ export async function requestChange(
     );
     return summary(row);
   }
-  requireValue("stayId" in parsed.data);
-  const a = parsed.data as Args;
+  requireValue("idempotencyKey" in parsed.data);
+  const a = parsed.data as { idempotencyKey: string };
   const [prior] = await q(
     "SELECT *,expires<=now() AS expired FROM mcp_change WHERE grant_id=$1 AND intent=$2",
     [g.id, a.idempotencyKey],
@@ -407,7 +702,7 @@ export async function requestChange(
     );
     return summary(prior);
   }
-  const effects = await plan(q, g, a);
+  const effects = await plan(q, g, name, a);
   const [row] = await q(
     `INSERT INTO mcp_change(grant_id,intent,tool,args,effects,expires)
  SELECT id,$2,$3,$4,$5,least(expires,now()+interval '10 minutes') FROM mcp_grant WHERE id=$1 AND expires>now()
@@ -424,9 +719,10 @@ export async function reviewChange(
   resource: string,
   id: string,
   decision: "review" | "approve" | "reject",
+  invitation?: string,
 ) {
   const [row] = await q(
-    `SELECT c.*,c.expires<=now() AS expired,g.scopes,g.stays FROM mcp_change c JOIN mcp_grant g ON g.id=c.grant_id
+    `SELECT c.*,c.expires<=now() AS expired,g.scopes,g.stays,g.client,coalesce((SELECT label FROM mcp_client WHERE id=g.client),g.client) AS app FROM mcp_change c JOIN mcp_grant g ON g.id=c.grant_id
  WHERE c.id=$1 AND g.account=$2 AND g.resource=$3 AND g.access IS NOT NULL AND g.expires>now() FOR UPDATE OF g,c`,
     [id, account, resource],
   );
@@ -438,20 +734,23 @@ export async function reviewChange(
     "FORBIDDEN",
   );
   if (summary(row).status !== "PENDING") return summary(row);
+  let invitationCode: string | undefined;
   if (decision === "review")
     return {
       ...summary(row),
       title: row.effects.title,
-      details: row.effects.details,
+      details: [row.app + " · " + row.client, ...row.effects.details],
+      join: row.tool === "request_join_stay",
     };
   let status = "REJECTED",
     receipt = null;
   if (decision === "approve") {
     const a = tool.args.parse(row.args);
-    await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [a.stayId]);
+    if ("stayId" in a)
+      await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [a.stayId]);
     let current;
     try {
-      current = await plan(q, g, a);
+      current = await plan(q, g, row.tool, a);
     } catch (e) {
       if (!(e instanceof ToolError)) throw e;
     }
@@ -463,11 +762,34 @@ export async function reviewChange(
             ? { id: z.uuid().parse(a.expenseId), edit: true }
             : { id: randomUUID(), edit: false }
           : undefined;
-      await nestAction(q, account, current.action, target);
+      await q("SELECT set_config('hn.source',$1,true)", [
+        "MCP · " + row.app + " · " + row.client,
+      ]);
+      const action =
+        current.action.action === "enterInvitation"
+          ? {
+              action: "join" as const,
+              code: z
+                .string()
+                .regex(/^[\w-]{43}$/)
+                .parse(invitation),
+            }
+          : current.action;
+      const applied = await nestAction(q, account, action, target);
+      if (action.action === "add" || action.action === "invite")
+        invitationCode = responses.invite.parse(applied).code;
       status = "APPLIED";
       receipt = {
         action: row.tool,
-        revision: a.revision + 1,
+        revision:
+          "revision" in a && "stayId" in a && "month" in a
+            ? (
+                await q(
+                  'SELECT revision FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
+                  [a.stayId, a.month],
+                )
+              )[0]?.revision
+            : undefined,
         appliedAt: new Date().toISOString(),
         expenseId: target?.id,
       };
@@ -478,5 +800,5 @@ export async function reviewChange(
     [id, status, receipt ? JSON.stringify(receipt) : null],
   );
   requireValue(saved, "EXPIRED");
-  return summary(saved);
+  return { ...summary(saved), invitationCode };
 }

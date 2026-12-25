@@ -1,3 +1,6 @@
+import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
+import { AvailabilitySummary } from "./availability-summary.tsx";
+import { History } from "./history.tsx";
 import { NestChat } from "./chat.tsx";
 import { PhotoEditor, EditPhoto, type Photo } from "./profile-photo.tsx";
 import {
@@ -20,6 +23,7 @@ import { useState, type ReactNode } from "react";
 import {
   House,
   LayoutDashboard,
+  LogOut,
   ReceiptText,
   RefreshCw,
   CalendarDays,
@@ -54,11 +58,12 @@ import {
   type Expense,
 } from "../domain/ledger.ts";
 
+import { roleLabel } from "../domain/roles.ts";
 export const tabs = [
   "Dashboard",
   "Expenses",
   "Availability",
-  "Housemates",
+  "Nestmates",
   "Settlements",
   "Settings",
 ] as const;
@@ -71,6 +76,37 @@ const icons = [
   ArrowRightLeft,
   Settings,
 ];
+function Metric({
+  icon: Icon,
+  balance,
+  label,
+  value,
+}: {
+  icon: typeof Wallet;
+  balance?: number;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div>
+      <small>
+        <Icon size={17} aria-hidden />
+        {label}
+      </small>
+      <strong
+        className={
+          balance
+            ? balance < 0
+              ? "text-negative"
+              : "text-positive"
+            : undefined
+        }
+      >
+        {value}
+      </strong>
+    </div>
+  );
+}
 const total = (list: Expense[], read: (e: Expense) => number) =>
   list.reduce((s, e) => s + read(e), 0);
 type Props = {
@@ -92,13 +128,14 @@ type Props = {
   post: (data: LedgerCommand, message: string) => Promise<boolean>;
   recovery: ReactNode;
   calendar: ReactNode;
-  housemates: ReactNode;
+  nestmates: ReactNode;
   art: ReactNode;
   feedback: ReactNode;
   overlay?: ReactNode;
 };
 function Entry({
-  members,
+  initial,
+  members: residents,
   nest,
   month,
   busy,
@@ -110,24 +147,32 @@ function Entry({
   Props,
   "members" | "nest" | "month" | "busy" | "post" | "ledger" | "feedback"
 > & {
+  initial?: Expense;
   cancel: () => void;
 }) {
-  const [tag, chooseTag] = useState<Tag>(null);
+  const members = ledger.splitParticipants ?? residents;
+  const [tag, chooseTag] = useState<Tag>(
+    initial?.merchant?.id
+      ? { ...initial.merchant, suggestedKind: initial.kind }
+      : null,
+  );
   const kind = tag?.suggestedKind;
-  const owners = !!kind && fixed(kind);
-  const [note, setNote] = useState(""),
+  const fixedSplit = !!kind && fixed(kind);
+  const [note, setNote] = useState(initial?.title ?? ""),
     [query, search] = useState(""),
     [review, showReview] = useState(false),
-    [value, set] = useState(""),
-    [selected, pick] = useState<string[]>([nest.me]);
+    [value, set] = useState(initial ? String(initial.amount / 100) : ""),
+    [selected, pick] = useState<string[]>(
+      initial ? Object.keys(initial.shares) : [nest.me],
+    );
   const max = [indiaToday(), lastDay(month)].sort()[0];
-  const [date, choose] = useState(max);
+  const [date, choose] = useState(initial?.date ?? max);
   const amount = Math.round(Number(value) * 100);
   const eligible = members.filter(
     (m) => m.start <= date && (!m.end || m.end >= date),
   );
   const group = eligible.filter((m) =>
-    owners ? m.role === "OWNER" : selected.includes(m.id),
+    fixedSplit ? m.role !== "GUEST" : selected.includes(m.id),
   );
   const ids = group.map((m) => m.id);
   const shares = equal(amount, ids);
@@ -141,14 +186,18 @@ function Entry({
     amount >= ids.length &&
     amount <= 100000000;
   return (
-    <Sheet label="Add expense" close={cancel} busy={busy}>
+    <Sheet
+      label={initial ? "Edit expense" : "Add expense"}
+      close={cancel}
+      busy={busy}
+    >
       <div className="entry">
-        <div className="bar">
-          <h2>Add expense</h2>
+        <Row>
+          <h2>{initial ? "Edit expense" : "Add expense"}</h2>
           <button onClick={cancel} disabled={busy}>
             Cancel
           </button>
-        </div>
+        </Row>
         {feedback}
         <form
           onSubmit={(e) => {
@@ -177,7 +226,7 @@ function Entry({
             </label>
             <DateField
               label="Expense date"
-              initial={max}
+              initial={initial?.date ?? max}
               min={month + "-01"}
               max={max}
               onChange={choose}
@@ -194,13 +243,13 @@ function Entry({
           </label>
           <div className="split-heading">
             <h3>
-              {owners
+              {fixedSplit
                 ? "Shared by " +
                   ids.length +
-                  (ids.length === 1 ? " owner" : " owners")
+                  (ids.length === 1 ? " resident" : " residents")
                 : "Split equally · " + ids.length + " of " + eligible.length}
             </h3>
-            {!owners && (
+            {!fixedSplit && (
               <button
                 type="button"
                 onClick={() =>
@@ -217,10 +266,15 @@ function Entry({
               </button>
             )}
           </div>
-          {owners && (
-            <p>All owners on this date share the bill, including those away.</p>
+          {kind && (
+            <p>
+              {fixedSplit
+                ? categories[kind] +
+                  " is a common bill. The admin and members on the expense date split it equally, even when away. Guests are excluded."
+                : "Choose who shares this expense, including any guests. Calendar marks don’t change your selection."}
+            </p>
           )}
-          {!owners && eligible.length > 6 && (
+          {!fixedSplit && eligible.length > 6 && (
             <input
               aria-label="Search people"
               placeholder="Search people"
@@ -229,20 +283,18 @@ function Entry({
             />
           )}
           <div className="split-members">
-            {(owners
+            {(fixedSplit
               ? group
               : eligible.filter((m) =>
                   m.name.toLowerCase().includes(query.trim().toLowerCase()),
                 )
             ).map((m) => (
               <label key={m.id} className="participant">
-                <span className="split-avatar">
-                  {m.name.slice(0, 1).toUpperCase()}
-                </span>
+                <Avatar small name={m.name} />
                 {m.name}
                 {m.id === nest.me ? " (you)" : ""}
                 <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
-                {!owners && (
+                {!fixedSplit && (
                   <input
                     type="checkbox"
                     checked={ids.includes(m.id)}
@@ -259,17 +311,17 @@ function Entry({
             ))}
           </div>
           {!allowed ? (
-            <small>Choose a date when you were a resident.</small>
+            <small>Choose a date when you were part of this Nest.</small>
           ) : !ids.length ? (
             <small>
-              {owners
-                ? "No eligible owners on this date."
+              {fixedSplit
+                ? "No eligible residents on this date."
                 : "Choose at least one person."}
             </small>
           ) : amount > 0 && amount < ids.length ? (
             <small>Each share must be at least one paisa.</small>
           ) : null}
-          {!owners &&
+          {!fixedSplit &&
             selected.some((id) => !eligible.some((m) => m.id === id)) && (
               <small>
                 Excluded for this date:{" "}
@@ -283,9 +335,7 @@ function Entry({
             <small aria-live="polite">
               You pay {money(amount)} · Your share {money(shares[nest.me] ?? 0)}
             </small>
-            <button className="primary" disabled={!valid}>
-              Review split
-            </button>
+            <Button disabled={!valid}>Review split</Button>
           </div>
         </form>
         {review && tag?.id && kind && (
@@ -294,12 +344,12 @@ function Entry({
             busy={busy}
             close={() => showReview(false)}
           >
-            <div className="bar">
+            <Row>
               <h2>Review split</h2>
               <button disabled={busy} onClick={() => showReview(false)}>
                 Back
               </button>
-            </div>
+            </Row>
             <div className="review-merchant">
               <MerchantIcon tag={tag} />
               <div>
@@ -320,8 +370,8 @@ function Entry({
               </div>
             ))}
             {feedback}
-            <button
-              className="primary confirm-split"
+            <Button
+              className="confirm-split"
               disabled={!valid}
               onClick={async () => {
                 if (!tag.id) return;
@@ -329,6 +379,7 @@ function Entry({
                   await post(
                     {
                       action: "expense",
+                      editId: initial?.id,
                       merchant: { id: tag.id },
                       title: note.trim() || tag.name,
                       kind,
@@ -343,7 +394,7 @@ function Entry({
               }}
             >
               Save expense
-            </button>
+            </Button>
           </Sheet>
         )}
       </div>
@@ -380,8 +431,8 @@ export function Workspace(p: Props) {
     }
   }
   const [scope, setScope] = useState<SpendingScope>("Nest");
-  const [trends, showTrends] = useState(false);
-  const [adding, add] = useState(false);
+  const [allMonth, setAllMonth] = useState<string>();
+  const [adding, add] = useState<boolean | Expense>(false);
   const [refreshing, setRefreshing] = useState(false);
   const [preferenceError, setPreferenceError] = useState(false);
   let preferred = "";
@@ -389,20 +440,26 @@ export function Workspace(p: Props) {
     preferred = localStorage.getItem("hn-default") || "";
   } catch {}
   const me = members.find((m) => m.id === nest.me)!;
+  const guest = me.role === "GUEST";
   const name = (id: string) =>
     id === nest.me
       ? "You"
-      : (members.find((m) => m.id === id)?.name ?? "Former resident");
+      : (members.find((m) => m.id === id)?.name ??
+        p.ledger.relatedNames?.[id] ??
+        "Former resident");
   const paid = total(expenses, (e) => (e.payer === nest.me ? e.amount : 0)),
     share = total(expenses, (e) => e.shares[nest.me] ?? 0),
-    spending = nestSpending(expenses);
+    allExpenses = total(expenses, (e) => e.amount),
+    shared = nestSpending(expenses).total;
   const net = balances(expenses),
-    payments = locked ? transfers : estimatePayments(net, p.ledger.credits);
+    payments = locked
+      ? transfers
+      : (p.ledger.personalEstimate ?? estimatePayments(net, p.ledger.credits));
   const debtors = new Map(
     settlementGroups(transfers).map((group) => [group.from, group]),
   );
   const shareLabel = (e: Expense, id: string) =>
-    locked && e.payer !== id && e.shares[id]
+    locked && (!guest || id === nest.me) && e.payer !== id && e.shares[id]
       ? name(id) + " · " + shareStatus(debtors.get(id), e.id)
       : name(id);
   const pending = payments.filter((t) => !t.paid);
@@ -417,7 +474,6 @@ export function Workspace(p: Props) {
     0,
   );
   const unlinked = members.some((m) => !m.linked && net.get(m.id));
-  const counts = ["H", "A", "?"].map((c) => days.split(c).length - 1);
   const label = new Date(month + "-01T12:00Z").toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -428,21 +484,23 @@ export function Workspace(p: Props) {
     month + "-01" <= indiaToday() &&
     me.start <= lastDay(month) &&
     (!me.end || me.end >= month + "-01");
+  const signOut = () => {
+    if (!adding || confirm("Discard this expense draft?")) p.signOut();
+  };
   const navigate = (t: Tab) => {
     if (adding && !confirm("Discard this expense draft?")) return;
     add(false);
-    showTrends(false);
+    setAllMonth(undefined);
     go(t);
   };
   const invite = nest.isAdmin && (
-    <button className="secondary" disabled={busy} onClick={() => open("add")}>
+    <Button variant="secondary" disabled={busy} onClick={() => open("add")}>
       <UserPlus size={17} />
-      Invite housemate
-    </button>
+      Invite to Nest
+    </Button>
   );
   const addButton = canAdd && (
-    <button
-      className="primary"
+    <Button
       disabled={busy}
       onClick={() => {
         go("Expenses");
@@ -451,7 +509,7 @@ export function Workspace(p: Props) {
     >
       <Plus size={18} />
       Add expense
-    </button>
+    </Button>
   );
   const logo = (
     <button
@@ -463,15 +521,21 @@ export function Workspace(p: Props) {
     </button>
   );
   const recentExpenses = (
-    <section className="expense-list">
-      <div className="bar">
+    <Card className="flex flex-1 flex-col">
+      <Row>
         <h2>Recent expenses</h2>
-        <button className="link" onClick={() => go("Expenses")}>
+        <Button
+          variant="link"
+          onClick={() => {
+            setAllMonth(nest.id + month);
+            go("Expenses");
+          }}
+        >
           View all <ArrowRight size={15} />
-        </button>
-      </div>
+        </Button>
+      </Row>
       {!expenses.length ? (
-        <div className="empty">
+        <EmptyState>
           <ReceiptText />
           <h3>No expenses for {label}</h3>
           <p>
@@ -480,8 +544,8 @@ export function Workspace(p: Props) {
               : "There are no entries for this month."}
           </p>
           {canAdd && (
-            <button
-              className="link"
+            <Button
+              variant="link"
               onClick={() => {
                 go("Expenses");
                 add(true);
@@ -489,9 +553,9 @@ export function Workspace(p: Props) {
             >
               <Plus size={16} />
               Add first expense
-            </button>
+            </Button>
           )}
-        </div>
+        </EmptyState>
       ) : (
         expenses.slice(0, 4).map((e) => {
           const Icon =
@@ -527,14 +591,14 @@ export function Workspace(p: Props) {
               <div className="shares">
                 <small>{categories[e.kind]} · Equal split</small>
                 {Object.entries(e.shares).map(([id, amount]) => (
-                  <div key={id} className="bar">
+                  <Row key={id}>
                     {shareLabel(e, id)}
                     <b>{money(amount)}</b>
-                  </div>
+                  </Row>
                 ))}
                 {!locked && e.payer === nest.me && (
-                  <button
-                    className="remove"
+                  <Button
+                    variant="remove"
                     disabled={busy}
                     onClick={() =>
                       confirm("Remove this expense and all its shares?") &&
@@ -546,53 +610,49 @@ export function Workspace(p: Props) {
                   >
                     <Trash2 size={15} />
                     Remove expense
-                  </button>
+                  </Button>
                 )}
               </div>
             </details>
           );
         })
       )}
-    </section>
+    </Card>
   );
   const summary = (
     <section className="summary" aria-label="Monthly balances">
       <div className="summary-metrics">
-        <div>
-          <small>
-            <Wallet size={17} />
-            {due < 0
+        <Metric
+          icon={Wallet}
+          balance={due}
+          label={
+            due < 0
               ? "You owe"
               : due > 0
                 ? "You’re owed"
                 : locked
                   ? "Settled"
-                  : "Your balance"}
-          </small>
-          <strong>{expenses.length ? money(due) : "—"}</strong>
-        </div>
-        <div>
-          <small>
-            <ReceiptText size={17} />
-            You paid
-          </small>
-          <strong>{money(paid)}</strong>
-        </div>
-        <div>
-          <small>
-            <ChartPie size={17} />
-            Your share
-          </small>
-          <strong>{money(share)}</strong>
-        </div>
-        <div>
-          <small>
-            <House size={17} />
-            Nest total
-          </small>
-          <strong>{money(spending.total)}</strong>
-        </div>
+                  : "Your balance"
+          }
+          value={expenses.length ? money(due) : "—"}
+        />
+        <Metric icon={ReceiptText} label="Paid by me" value={money(paid)} />
+        <Metric icon={ChartPie} label="My share" value={money(share)} />
+        {!guest && (
+          <Metric icon={House} label="Nest total" value={money(shared)} />
+        )}
       </div>
+      {!guest && expenses.length > 0 && (
+        <div className="expense-composition">
+          <span>
+            All expenses <b>{money(allExpenses)}</b>
+          </span>
+          <span>
+            Includes <b>{money(allExpenses - shared)}</b> in single-person
+            splits
+          </span>
+        </div>
+      )}
       <button onClick={() => go("Settlements")}>
         {locked
           ? "View settlements"
@@ -606,7 +666,7 @@ export function Workspace(p: Props) {
   );
   return (
     <div className="workspace" data-compact={collapsed}>
-      <div className="rail">
+      <div className="rail fixed z-5 flex flex-col bg-surface">
         <div className="rail-header">
           {logo}
           <button
@@ -626,6 +686,7 @@ export function Workspace(p: Props) {
         </div>
         <nav id="main-navigation" aria-label="Main navigation">
           {tabs.map((t, i) => {
+            if (guest && t === "Nestmates") return null;
             const Icon = icons[i];
             return (
               <button
@@ -635,7 +696,10 @@ export function Workspace(p: Props) {
                 key={t}
                 onClick={() => navigate(t)}
               >
-                <span className="rail-icon" aria-hidden="true">
+                <span
+                  className="rail-icon grid flex-none place-items-center"
+                  aria-hidden="true"
+                >
                   <Icon size={19} />
                 </span>
                 <span className="rail-label">{t}</span>
@@ -643,6 +707,41 @@ export function Workspace(p: Props) {
             );
           })}
         </nav>
+        <div
+          className={`hidden desktop:flex shrink-0 items-center gap-1 border-0 border-t border-solid border-line pt-3 ${collapsed ? "flex-col" : ""}`}
+        >
+          <button
+            type="button"
+            aria-label={"Profile for " + me.name}
+            title={me.name + " · " + roleLabel[me.role]}
+            disabled={busy}
+            onClick={() => navigate("Settings")}
+            className={`flex min-w-0 items-center gap-2.5 rounded-xl p-1 hover:bg-brand-soft ${collapsed ? "" : "flex-1 justify-start"}`}
+          >
+            <Avatar name={me.name} src={p.photo.src} />
+            {!collapsed && (
+              <span className="min-w-0 text-left text-body">
+                <span className="block truncate">{me.name}</span>
+                <small className="font-normal">{roleLabel[me.role]}</small>
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Sign out"
+            disabled={busy}
+            onClick={signOut}
+            className="group relative grid size-10 shrink-0 place-items-center rounded-control text-muted hover:bg-rose-50 hover:text-negative"
+          >
+            <LogOut size={19} aria-hidden />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none invisible absolute z-10 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-caption font-medium text-white shadow-float group-hover:visible group-focus-visible:visible ${collapsed ? "left-full ml-2 top-1/2 -translate-y-1/2" : "bottom-full mb-2 right-0"}`}
+            >
+              Sign out
+            </span>
+          </button>
+        </div>
       </div>
       <div className="panel">
         <div className="top">
@@ -654,7 +753,7 @@ export function Workspace(p: Props) {
                 <select
                   aria-label="Change Nest"
                   value={nest.id}
-                  disabled={busy || adding || !!p.overlay}
+                  disabled={busy || !!adding || !!p.overlay}
                   onChange={(e) => p.change(e.target.value)}
                 >
                   {nests.map((s) => (
@@ -665,10 +764,12 @@ export function Workspace(p: Props) {
                 </select>
               </span>
             </div>
-            <div className="month">
+            <div className="month tabular-nums">
               <button
                 aria-label="Previous month"
-                disabled={busy || adding || !!p.overlay || month === "2000-01"}
+                disabled={
+                  busy || !!adding || !!p.overlay || month === "2000-01"
+                }
                 onClick={() => p.move(-1)}
               >
                 <ChevronLeft size={17} />
@@ -681,7 +782,9 @@ export function Workspace(p: Props) {
               </b>
               <button
                 aria-label="Next month"
-                disabled={busy || adding || !!p.overlay || month === "2099-12"}
+                disabled={
+                  busy || !!adding || !!p.overlay || month === "2099-12"
+                }
                 onClick={() => p.move(1)}
               >
                 <ChevronRight size={17} />
@@ -690,12 +793,9 @@ export function Workspace(p: Props) {
             <Profile
               photo={p.photo.src}
               name={me.name}
-              role={nest.isAdmin ? "Nest admin" : "Resident"}
+              role={roleLabel[me.role]}
               busy={busy}
-              signOut={() => {
-                if (!adding || confirm("Discard this expense draft?"))
-                  p.signOut();
-              }}
+              signOut={signOut}
             />
           </div>
         </div>
@@ -711,9 +811,15 @@ export function Workspace(p: Props) {
                 }
               >
                 <div>
-                  <div className="chat-heading">
-                    <h1>{tab === "Expenses" ? "Shared expenses" : tab}</h1>
-                    {tab === "Dashboard" && (
+                  <div className="flex items-center gap-3.5 flex-wrap max-[540px]:justify-between max-[540px]:gap-1.5">
+                    <h1>
+                      {tab === "Expenses"
+                        ? guest
+                          ? "Your expenses"
+                          : "Expenses"
+                        : tab}
+                    </h1>
+                    {!guest && tab === "Dashboard" && (
                       <NestChat
                         key={nest.id + month}
                         stay={nest.id}
@@ -725,17 +831,20 @@ export function Workspace(p: Props) {
                   </div>
                   <p>
                     {tab === "Dashboard"
-                      ? "Your household overview"
+                      ? guest
+                        ? "Your transactions only"
+                        : "Your Nest overview"
                       : nest.name}{" "}
                     · {locked ? "Finalized" : label}
                   </p>
                 </div>
                 <div className="buttons">
-                  {(tab === "Dashboard" || tab === "Housemates") && invite}
+                  {(tab === "Dashboard" || tab === "Nestmates") && invite}
                   {tab === "Expenses" && !adding && (
-                    <button
+                    <Button
                       type="button"
-                      className="secondary refresh-expenses"
+                      variant="secondary"
+                      className="refresh-expenses"
                       aria-label="Refresh expenses"
                       title="Refresh expenses"
                       disabled={busy}
@@ -751,7 +860,7 @@ export function Workspace(p: Props) {
                     >
                       <RefreshCw size={17} aria-hidden="true" />
                       <span>Refresh</span>
-                    </button>
+                    </Button>
                   )}
                   {(tab === "Dashboard" || tab === "Expenses") &&
                     !adding &&
@@ -761,25 +870,21 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
-                  <Trends
-                    me={nest.me}
-                    scope={scope}
-                    setScope={setScope}
-                    compact
-                    key={nest.id + month}
-                    nest={nest.id}
-                    month={month}
-                    expenses={expenses}
-                    name={name}
-                    expand={() => {
-                      go("Expenses");
-                      showTrends(true);
-                    }}
-                  />
+                  {!guest && (
+                    <Trends
+                      me={nest.me}
+                      scope={scope}
+                      setScope={setScope}
+                      key={nest.id + month}
+                      nest={nest.id}
+                      month={month}
+                      expenses={expenses}
+                    />
+                  )}
                   <div className="overview">
                     <div>
                       {recentExpenses}
-                      <section className="strip">
+                      <Card className="strip">
                         <span className="tile">
                           <ArrowRightLeft size={20} />
                         </span>
@@ -795,131 +900,100 @@ export function Workspace(p: Props) {
                                 : "No shared bills yet"}
                           </small>
                         </div>
-                        <button
-                          className="link"
+                        <Button
+                          variant="link"
                           onClick={() => go("Settlements")}
                         >
                           Review <ArrowRight size={15} />
-                        </button>
-                      </section>
+                        </Button>
+                      </Card>
                     </div>
                     <div>
-                      <section>
-                        <div className="bar">
+                      <Card>
+                        <Row>
                           <h2>My availability</h2>
-                          <button
-                            className="link"
+                          <Button
+                            variant="link"
                             onClick={() => go("Availability")}
                           >
                             {locked ? "View" : "Edit dates"}
                             <ArrowRight size={15} />
-                          </button>
-                        </div>
-                        <div className="bands" aria-hidden="true">
-                          {[...days].map((c, i) => (
-                            <span key={i} className={c === "?" ? "U" : c} />
-                          ))}
-                        </div>
-                        <div className="stats">
-                          {["Home", "Away", "Unknown"].map((x, i) => (
-                            <div key={x}>
-                              <b>{counts[i]}</b>
-                              <small>{x}</small>
+                          </Button>
+                        </Row>
+                        <AvailabilitySummary days={days} />
+                      </Card>
+                      {!guest && (
+                        <Card>
+                          <Row>
+                            <h2>Nestmates</h2>
+                            <Button
+                              variant="link"
+                              onClick={() => go("Nestmates")}
+                            >
+                              View all <ArrowRight size={15} />
+                            </Button>
+                          </Row>
+                          {members.slice(0, 4).map((m) => (
+                            <div key={m.id} className="person">
+                              <Avatar name={m.name} />
+                              <div>
+                                <b>
+                                  {m.name}
+                                  {m.id === nest.me ? " (you)" : ""}
+                                </b>
+                                <small>
+                                  <RoleBadge role={m.role} />
+                                  {m.linked ? "" : " · Invite pending"}
+                                </small>
+                              </div>
                             </div>
                           ))}
-                        </div>
-                      </section>
-                      <section>
-                        <div className="bar">
-                          <h2>Housemates</h2>
-                          <button
-                            className="link"
-                            onClick={() => go("Housemates")}
-                          >
-                            View all <ArrowRight size={15} />
-                          </button>
-                        </div>
-                        {members.slice(0, 4).map((m) => (
-                          <div key={m.id} className="person">
-                            <span>{m.name[0].toUpperCase()}</span>
-                            <div>
-                              <b>
-                                {m.name}
-                                {m.id === nest.me ? " (you)" : ""}
-                              </b>
-                              <small>
-                                {m.role === "OWNER" ? "Owner" : "Member"}
-                                {m.linked ? "" : " · Invite pending"}
-                              </small>
-                            </div>
-                          </div>
-                        ))}
-                        {nest.isAdmin && members.length === 1 && (
-                          <button
-                            className="link first-friend"
-                            onClick={() => open("add")}
-                          >
-                            <UserPlus size={16} />
-                            Invite your first housemate
-                          </button>
-                        )}
-                      </section>
+                          {nest.isAdmin && members.length === 1 && (
+                            <Button
+                              variant="link"
+                              className="first-friend"
+                              onClick={() => open("add")}
+                            >
+                              <UserPlus size={16} />
+                              Invite someone to your Nest
+                            </Button>
+                          )}
+                        </Card>
+                      )}
                     </div>
                   </div>
                 </>
               )}
               {tab === "Availability" && p.calendar}
-              {tab === "Housemates" && p.housemates}
+              {!guest && tab === "Nestmates" && p.nestmates}
               {tab === "Expenses" && (
                 <>
-                  <div className="trend-switch expense-modes">
-                    <button
-                      aria-pressed={!trends}
-                      onClick={() => showTrends(false)}
-                    >
-                      Transactions
-                    </button>
-                    <button
-                      aria-pressed={trends}
-                      onClick={() => showTrends(true)}
-                    >
-                      Spending
-                    </button>
-                  </div>
-                  {trends && (
-                    <Trends
-                      me={nest.me}
-                      scope={scope}
-                      setScope={setScope}
-                      key={nest.id + month}
-                      nest={nest.id}
-                      month={month}
-                      expenses={expenses}
-                      name={name}
+                  <Expenses
+                    guest={guest}
+                    initialAll={allMonth === nest.id + month}
+                    onEdit={add}
+                    key={nest.id + month + String(adding)}
+                    expenses={expenses}
+                    me={nest.me}
+                    name={name}
+                    busy={busy}
+                    locked={locked}
+                    shareLabel={shareLabel}
+                    post={post}
+                  />
+                  {adding && (
+                    <Entry
+                      initial={typeof adding === "object" ? adding : undefined}
+                      {...p}
+                      cancel={() => add(false)}
                     />
                   )}
-                  <div hidden={trends}>
-                    <Expenses
-                      key={nest.id + month + String(adding)}
-                      expenses={expenses}
-                      me={nest.me}
-                      name={name}
-                      busy={busy}
-                      locked={locked}
-                      shareLabel={shareLabel}
-                      due={due}
-                      paid={paid}
-                      share={share}
-                      balances={() => go("Settlements")}
-                      post={post}
-                    />
-                  </div>
-                  {adding && <Entry {...p} cancel={() => add(false)} />}
                 </>
               )}
               {tab === "Settlements" && (
-                <section className="settlements">
+                <Card className="settlements">
                   <Settlements
+                    guest={guest}
                     key={nest.id + month}
                     payments={payments}
                     expenses={expenses}
@@ -933,10 +1007,10 @@ export function Workspace(p: Props) {
                     credits={p.ledger.credits ?? []}
                     settle={(data) => post(data, "Payment recorded")}
                   />
-                  {!locked && expenses.length > 0 && (
+                  {!guest && !locked && expenses.length > 0 && (
                     <p className="info">
                       {unlinked
-                        ? "Housemates with balances need to join before finalization."
+                        ? "People with balances need to join before finalization."
                         : lastDay(month) > indiaToday()
                           ? "Finalization opens on " +
                             displayDate(lastDay(month)) +
@@ -951,9 +1025,9 @@ export function Workspace(p: Props) {
                     nest.isAdmin &&
                     !unlinked &&
                     lastDay(month) <= indiaToday() && (
-                      <button
+                      <Button
                         disabled={busy}
-                        className="primary"
+
                         onClick={() =>
                           confirm(
                             "Finalize " +
@@ -964,34 +1038,24 @@ export function Workspace(p: Props) {
                         }
                       >
                         Finalize month
-                      </button>
+                      </Button>
                     )}
-                </section>
+                </Card>
               )}
               {tab === "Settings" && (
-                <section className="settings">
+                <Card className="settings">
                   <h2>Nest settings</h2>
+                  <History key={nest.id} stay={nest.id} />
                   {p.photo.editing && <PhotoEditor photo={p.photo} />}
                   {location.origin === "https://hissanest-dev.vercel.app" && (
                     <a href="/connected-apps">Connected apps</a>
                   )}
                   <div className="person">
-                    <span>
-                      {p.photo.src ? (
-                        <img
-                          className="account-photo"
-                          src={p.photo.src}
-                          alt=""
-                        />
-                      ) : (
-                        me.name[0]
-                      )}
-                    </span>
+                    <Avatar name={me.name} src={p.photo.src ?? undefined} />
                     <div>
                       <b>{me.name}</b>
                       <small>
-                        {nest.isAdmin ? "Nest admin" : "Resident"} ·{" "}
-                        {me.role === "OWNER" ? "Owner" : "Member"}
+                        <RoleBadge role={me.role} />
                       </small>
                     </div>
                     <EditPhoto photo={p.photo} busy={busy} />
@@ -1038,23 +1102,20 @@ export function Workspace(p: Props) {
                   <p>{nest.locality} · INR · India Standard Time</p>
                   <p>
                     Rent, society maintenance, electricity, Wi-Fi, maid and cook
-                    costs are split equally among owners on the bill date, even
-                    while away. Choose participants for other purchases.
+                    costs are split equally among residents on the bill date,
+                    even while away. Choose participants for other purchases.
                   </p>
                   <div className="buttons">
-                    <button
-                      className="secondary"
-                      onClick={() => open("create")}
-                    >
+                    <Button variant="secondary" onClick={() => open("create")}>
                       <Plus size={16} />
                       New Nest
-                    </button>
-                    <button className="secondary" onClick={() => open("join")}>
+                    </Button>
+                    <Button variant="secondary" onClick={() => open("join")}>
                       Join Nest
-                    </button>
+                    </Button>
                   </div>
                   {p.recovery}
-                </section>
+                </Card>
               )}
             </>
           )}
