@@ -55,6 +55,18 @@ export async function mutate(
     [...args, b.revision],
   );
   check(lock.length, 409);
+  // An edit or deletion must never reopen a removed participant’s balance.
+  const replacing =
+    b.action === "removeExpense" ? b.expense : target?.edit ? target.id : null;
+  if (replacing) {
+    const archived = await q(
+      `SELECT 1 FROM "ExpenseShare" s JOIN "MembershipPeriod" p USING ("stayId","memberId")
+      JOIN "StayMember" m ON m."stayId"=s."stayId" AND m.id=s."memberId"
+      WHERE s."stayId"=$1 AND s.month=$2 AND s."expenseId"=$3 AND m."accountId" IS NULL AND p."endsOn" IS NOT NULL LIMIT 1`,
+      [...args, replacing],
+    );
+    check(!archived.length, 409);
+  }
   const merchantId = "merchant" in b ? b.merchant.id : null;
   if (b.action === "expense" || b.action === "setExpenseMerchant") {
     const [listed] = await q(
@@ -80,7 +92,7 @@ export async function mutate(
       400,
     );
     const eligible = await q(
-      `SELECT "memberId" AS id,responsibility FROM "MembershipPeriod" WHERE "stayId"=$1 AND "startsOn"<=$2 AND ("endsOn" IS NULL OR "endsOn">=$2)`,
+      `SELECT "memberId" AS id,responsibility FROM "MembershipPeriod" p WHERE "stayId"=$1 AND "startsOn"<=$2 AND ("endsOn" IS NULL OR ("endsOn">=$2 AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id=p."memberId" AND m."accountId" IS NOT NULL)))`,
       [b.stay, b.date],
     );
     const ids = [...new Set(b.participants)].sort();
@@ -94,7 +106,7 @@ export async function mutate(
       check(
         ids.join() ===
           eligible
-            .filter((p) => p.responsibility === "OWNER")
+            .filter((p) => p.responsibility !== "GUEST")
             .map((p) => p.id)
             .sort()
             .join(),

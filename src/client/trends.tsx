@@ -1,20 +1,16 @@
+import { Button, Card, Row, Segments } from "./ui.tsx";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChartNoAxesCombined, ArrowUpRight } from "lucide-react";
+import { ChevronDown, CircleHelp } from "lucide-react";
 import { indiaToday, type Expense } from "../domain/ledger.ts";
 import {
   previousMonth,
   projectionExpenses,
   type SpendingScope,
-  type ProjectionExpense,
   spendingTrend,
-  spendGroups,
-  type Metric,
 } from "../domain/trends.ts";
 import { displayDate } from "../shared/dates.ts";
 import { api } from "./api.ts";
 import { money } from "./money.ts";
-import { MerchantIcon } from "./merchants.tsx";
-import "./trends.css";
 
 type Props = {
   me: string;
@@ -23,9 +19,6 @@ type Props = {
   month: string;
   nest: string;
   expenses: Expense[];
-  name: (id: string) => string;
-  compact?: boolean;
-  expand?: () => void;
 };
 const compactAmount = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -41,8 +34,43 @@ const monthName = (month: string) =>
   });
 type Trend = ReturnType<typeof spendingTrend>;
 
+function Metric({
+  label,
+  amount,
+  help,
+}: {
+  label: string;
+  amount: number | null;
+  help: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        className="group flex items-center gap-1 text-muted text-body hover:text-brand"
+        aria-label={label + " information"}
+        aria-description={help}
+      >
+        {label}
+        <CircleHelp size={15} />
+        <span
+          role="tooltip"
+          className="invisible pointer-events-none absolute left-0 top-full z-10 mt-1 max-w-72 rounded-control border border-solid border-line bg-surface p-3 text-left text-caption text-ink shadow-float group-hover:visible group-focus:visible"
+        >
+          {help}
+        </span>
+      </button>
+      <b className="block mt-1 text-2xl font-semibold tracking-tight wrap-anywhere max-[560px]:text-heading">
+        {amount === null ? "—" : money(amount)}
+      </b>
+    </div>
+  );
+}
+
 function Chart({ data: t, month }: { data: Trend; month: string }) {
-  const [cursor, inspect] = useState<number>();
+  const [selected, inspect] = useState<number>();
+  const [hover, preview] = useState<number>();
+  const cursor = hover ?? selected;
   const prior = t.previous[t.priorDays];
   const high = Math.max(t.spent, prior, t.forecast ?? 0, 100);
   const span = prior ? Math.max(t.days, t.priorDays) : t.days;
@@ -74,42 +102,62 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
     (day > t.elapsed ? "Projected " : "Spent ") +
     (value === null ? "—" : money(value));
   return (
-    <div className="trend-chart">
-      <div className="trend-key">
-        <span>Spent</span>
-        {t.forecast !== null && <span className="projection">Projected</span>}
+    <div className="min-w-0">
+      <div className="mt-3 flex flex-wrap justify-end items-center gap-3.5 text-caption text-muted max-[760px]:justify-center max-[760px]:gap-2.5 max-[760px]:text-[11px] [&>span]:flex [&>span]:items-center [&>span]:gap-1.5">
+        <span>
+          <i className="h-0.5 w-4 bg-brand" />
+          Spent
+        </span>
+        {t.forecast !== null && (
+          <span>
+            <i className="w-4 border-0 border-t-2 border-dashed border-brand" />
+            Projected
+          </span>
+        )}
         {prior > 0 && (
-          <span className="baseline">{monthName(previousMonth(month))}</span>
+          <span>
+            <i className="h-0.5 w-4 bg-comparison" />
+            {monthName(previousMonth(month))}
+          </span>
         )}
       </div>
-      <div className="trend-plot">
-        <div className="trend-scale" aria-hidden="true">
+      <div className="mt-2.5 mr-2.5 mb-5 flex h-48 gap-2.5 text-[11px] text-muted max-[760px]:h-36">
+        <div
+          className="flex flex-col justify-between pt-1 text-right translate-y-[3px]"
+          aria-hidden="true"
+        >
           <span>{compactAmount(high)}</span>
           <span>{compactAmount(high / 2)}</span>
           <span>₹0</span>
         </div>
-        <div className="trend-graph">
+        <div className="relative flex-1 min-w-0 has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-brand has-focus-visible:outline-offset-4">
           <svg
             aria-hidden="true"
+            className="h-full w-full overflow-visible fill-none [&_path]:[vector-effect:non-scaling-stroke] [&_path]:[stroke-linejoin:round]"
             viewBox="0 0 600 150"
             preserveAspectRatio="none"
           >
             {[10, 79, 148].map((v) => (
-              <path key={v} d={"M0 " + v + "H600"} stroke="#e6e5f1" />
+              <path
+                key={v}
+                d={"M0 " + v + "H600"}
+                className="stroke-line"
+                strokeDasharray="4 4"
+              />
             ))}
             {prior > 0 && (
               <path
                 d={path(t.previous, t.priorDays)}
-                stroke="#9a9ab3"
+                className="stroke-comparison"
                 strokeWidth="2"
               />
             )}
             <path
               d={actual + " L" + x(t.elapsed) + " 148 H0 Z"}
-              fill="#7557ef"
-              opacity=".09"
+              className="fill-brand"
+              opacity=".05"
             />
-            <path d={actual} stroke="#6440dc" strokeWidth="3" />
+            <path d={actual} className="stroke-brand" strokeWidth="3" />
             {t.forecast !== null && (
               <path
                 d={
@@ -122,7 +170,7 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
                   " " +
                   y(t.forecast)
                 }
-                stroke="#00866d"
+                className="stroke-brand"
                 strokeWidth="3"
                 strokeDasharray="6 6"
               />
@@ -130,21 +178,48 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
           </svg>
           {value !== null && (
             <i
-              className="trend-marker"
+              className="pointer-events-none absolute size-3 -translate-1/2 rounded-full border-2 border-solid border-white shadow-sm"
               style={{
                 left: x(day) / 6 + "%",
                 top: y(value) / 1.5 + "%",
-                background: day > t.elapsed ? "#00866d" : "#6440dc",
+                background: "var(--color-brand)",
               }}
             />
           )}
+          {cursor !== undefined && (
+            <span
+              aria-hidden="true"
+              className="absolute pointer-events-none rounded-lg bg-ink px-2.5 py-1.5 text-caption text-white shadow-float -translate-x-1/2 whitespace-nowrap"
+              style={{
+                left: "clamp(65px, " + x(day) / 6 + "%, 100% - 65px)",
+                top: value !== null && y(value) < 50 ? "60%" : "8%",
+              }}
+            >
+              {day > t.elapsed ? "Projected" : "Spent"} ·{" "}
+              {value === null ? "—" : money(value)}
+            </span>
+          )}
           <input
+            className="absolute inset-0 size-full cursor-crosshair m-0 p-0 opacity-0"
             aria-label="Inspect cumulative spending by day"
             type="range"
             min={0}
             max={span}
             value={day}
             aria-valuetext={reading}
+            onPointerMove={(e) => {
+              if (e.pointerType !== "mouse" || e.buttons) return;
+              const box = e.currentTarget.getBoundingClientRect();
+              preview(
+                Math.max(
+                  1,
+                  Math.round(((e.clientX - box.left) / box.width) * span),
+                ),
+              );
+            }}
+            onPointerLeave={() => preview(undefined)}
+            onPointerDown={() => preview(undefined)}
+            onKeyDown={() => preview(undefined)}
             onChange={(e) =>
               inspect(
                 Math.min(
@@ -154,7 +229,7 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
               )
             }
           />
-          <div className="trend-ticks">
+          <div className="[&>span]:absolute [&>span]:top-[calc(100%+4px)] [&>span]:-translate-x-1/2">
             {[1, 8, 15, 22, t.days].map((d) => (
               <span key={d} style={{ left: x(d) / 6 + "%" }}>
                 {d}
@@ -163,59 +238,14 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
           </div>
         </div>
       </div>
-      <div className="trend-reading">
+      <div className="flex flex-wrap items-center justify-center min-h-8 gap-2 text-caption text-muted">
         {reading}
-        {cursor !== undefined && (
-          <button className="link" onClick={() => inspect(undefined)}>
+        {selected !== undefined && (
+          <Button variant="link" onClick={() => inspect(undefined)}>
             Reset
-          </button>
+          </Button>
         )}
       </div>
-    </div>
-  );
-}
-
-function Breakdown({
-  metric,
-  expenses,
-  name,
-  total,
-}: {
-  metric: Metric;
-  expenses: ProjectionExpense[];
-  name: Props["name"];
-  total: number;
-}) {
-  const rows = spendGroups(expenses, metric);
-  return (
-    <div className="trend-groups" key={metric}>
-      {rows.map(({ key, amount, rows }) => (
-        <details key={key}>
-          <summary>
-            <span>{metric === "category" ? key : name(key)}</span>
-            <small>{Math.round((amount / total) * 100)}%</small>
-            <b>{money(amount)}</b>
-            <ChevronDown size={15} />
-            <span className="trend-track">
-              <i style={{ width: (100 * amount) / total + "%" }} />
-            </span>
-          </summary>
-          {rows.map(({ expense: e, amount }) => (
-            <div className="trend-item" key={e.id}>
-              <MerchantIcon tag={e.merchant} />
-              <span>
-                {e.title}
-                <small>
-                  {displayDate(e.date)} · {name(e.payer)} paid{" "}
-                  {money(e.billAmount ?? e.amount)}
-                </small>
-              </span>
-              <b>{money(amount)}</b>
-            </div>
-          ))}
-        </details>
-      ))}
-      {!rows.length && <small>No spending recorded for this month.</small>}
     </div>
   );
 }
@@ -227,13 +257,9 @@ export function Trends({
   month,
   nest,
   expenses,
-  name,
-  compact,
-  expand,
 }: Props) {
   const [prior, load] = useState<Expense[] | null>(),
-    [retry, again] = useState(0),
-    [metric, choose] = useState<"share" | "paid">("share");
+    [retry, again] = useState(0);
   const before = previousMonth(month);
   const today = indiaToday();
   const future = month > today.slice(0, 7);
@@ -268,184 +294,116 @@ export function Trends({
   const diff = (t.forecast ?? t.spent) - baseline;
   const open = t.days > t.elapsed;
   return (
-    <div className="trends">
-      <section className="trend-panel">
-        <div className="bar">
+    <div className="min-w-0 tabular-nums mt-5">
+      <Card className="trend-panel [&_p]:mt-3 [&_p]:text-[13px]">
+        <Row>
           <h2>
-            <ChartNoAxesCombined size={20} />
             {t.forecast !== null ? "Projected spending" : "Spending overview"}
           </h2>
-          <div
-            className="trend-switch projection-toggle"
-            role="group"
-            aria-label="Spending scope"
-          >
-            {(["Nest", "Personal"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={scope === option}
-                onClick={() => setScope(option)}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="bar projection-caption">
-          <small className="trend-scope">
-            {personal
-              ? "Your share of shared bills plus your own expenses"
-              : "Full value of bills shared by two or more people"}
-          </small>
-          {compact && (
-            <button className="link" onClick={expand}>
-              View breakdown <ArrowUpRight size={16} />
-            </button>
-          )}
-        </div>
+          <Segments
+            label="Spending scope"
+            options={["Nest", "Personal"] as const}
+            value={scope}
+            onChange={setScope}
+          />
+        </Row>
         {future ? (
           <p>Spending will appear when this month starts.</p>
         ) : (
           <>
-            <div className="trend-body">
-              <div className="trend-numbers">
-                <div>
-                  <small>{open ? "Spent so far" : "Total spent"}</small>
-                  <b>{money(t.spent)}</b>
-                </div>
-                {open && (
-                  <div>
-                    <small>
-                      {t.usePace && t.forecast !== null
-                        ? "At current pace"
-                        : "By month end"}
-                    </small>
-                    <b className="trend-green">
-                      {t.forecast === null ? "—" : money(t.forecast)}
-                    </b>
-                  </div>
-                )}
-                {baseline > 0 && (
-                  <div>
-                    <small>{monthName(before)} total</small>
-                    <b>{money(baseline)}</b>
-                  </div>
-                )}
-                {baseline > 0 && (
-                  <small className="trend-change">
-                    {diff === 0
-                      ? "Same as"
-                      : Math.abs((diff / baseline) * 100).toFixed(1) +
-                        "% " +
-                        (diff > 0 ? "above" : "below")}{" "}
-                    {monthName(before)}{" "}
-                    <span className="trend-mobile-total">
-                      ({money(baseline)})
-                    </span>
-                    {open ? " at month end" : ""}
-                  </small>
-                )}
-              </div>
-              {t.spent || baseline ? (
-                <Chart key={scope} data={t} month={month} />
-              ) : (
-                <p>
-                  No {personal ? "personal spending" : "shared bills"} recorded
-                  yet.
-                </p>
+            <div className="relative mt-3 flex flex-wrap gap-x-10 gap-y-2 max-[560px]:gap-x-4">
+              <Metric
+                label={open ? "Spent so far" : "Total spent"}
+                amount={t.spent}
+                help={
+                  personal
+                    ? "Your share of shared bills plus your own expenses."
+                    : "Full value of bills shared by two or more people. Each bill counts once."
+                }
+              />
+              {open && (
+                <Metric
+                  label="Projected total"
+                  amount={t.forecast}
+                  help={
+                    t.usePace
+                      ? "Month-end estimate using this month’s daily average for variable expenses."
+                      : "Month-end estimate including spending so far, expected variable expenses and fixed bills from last month that haven’t appeared yet."
+                  }
+                />
+              )}
+              {!open && baseline > 0 && (
+                <Metric
+                  label={monthName(before)}
+                  amount={baseline}
+                  help="Total spending for the previous month in the same scope."
+                />
               )}
             </div>
-            {prior === null ? (
-              <div className="trend-note">
-                Previous month unavailable.{" "}
-                <button className="link" onClick={() => again(retry + 1)}>
-                  Retry
-                </button>
-              </div>
-            ) : prior === undefined ? (
-              <small>Loading comparison…</small>
-            ) : t.forecast !== null ? (
-              <details className="trend-note">
-                <summary>
-                  How the projection works <ChevronDown size={15} />
-                </summary>
-                {t.usePace ? (
-                  <p>
-                    There was no {personal ? "personal" : "shared"} spending
-                    last month. We add {money(t.expectedVariable)} for the
-                    remaining {t.days - t.elapsed} days at this month’s daily
-                    average for variable expenses. This estimate excludes future
-                    fixed bills.
-                  </p>
-                ) : (
-                  <p>
-                    We add {money(t.expectedVariable)} for the remaining{" "}
-                    {t.days - t.elapsed} days at last month’s average daily
-                    spend on variable expenses, plus {money(t.bills)} for last
-                    month’s fixed bills that haven’t appeared yet. The dashed
-                    line spreads this estimate across the remaining days.
-                  </p>
-                )}
-              </details>
-            ) : (
-              open && (
-                <small>
-                  A projection needs last month’s spending or at least seven
-                  days of this month and a recorded variable expense.
-                </small>
-              )
+            {baseline > 0 && (
+              <small className="mt-2 font-medium text-brand-hover">
+                {diff === 0
+                  ? "Same as"
+                  : Math.abs((diff / baseline) * 100).toFixed(1) +
+                    "% " +
+                    (diff > 0 ? "above" : "below")}{" "}
+                {monthName(before)} {open && "(" + money(baseline) + ")"}
+                {t.forecast !== null ? " at month end" : open ? " so far" : ""}
+              </small>
             )}
+            {t.spent || baseline ? (
+              <Chart key={scope} data={t} month={month} />
+            ) : (
+              <p>
+                No {personal ? "personal spending" : "shared bills"} recorded
+                yet.
+              </p>
+            )}
+            <Row className="mt-3 border-0 border-t border-solid border-line pt-4 empty:hidden">
+              {prior === null ? (
+                <div className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
+                  Previous month unavailable.{" "}
+                  <Button variant="link" onClick={() => again(retry + 1)}>
+                    Retry
+                  </Button>
+                </div>
+              ) : prior === undefined ? (
+                <small>Loading comparison…</small>
+              ) : t.forecast !== null ? (
+                <details className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
+                  <summary>
+                    How the projection works <ChevronDown size={15} />
+                  </summary>
+                  {t.usePace ? (
+                    <p>
+                      There was no {personal ? "personal" : "shared"} spending
+                      last month. We add {money(t.expectedVariable)} for the
+                      remaining {t.days - t.elapsed} days at this month’s daily
+                      average for variable expenses. This estimate excludes
+                      future fixed bills.
+                    </p>
+                  ) : (
+                    <p>
+                      We add {money(t.expectedVariable)} for the remaining{" "}
+                      {t.days - t.elapsed} days at last month’s average daily
+                      spend on variable expenses, plus {money(t.bills)} for last
+                      month’s fixed bills that haven’t appeared yet. The dashed
+                      line spreads this estimate across the remaining days.
+                    </p>
+                  )}
+                </details>
+              ) : (
+                open && (
+                  <small>
+                    A projection needs last month’s spending or at least seven
+                    days of this month and a recorded variable expense.
+                  </small>
+                )
+              )}
+            </Row>
           </>
         )}
-      </section>
-      {!compact && (
-        <div className="trend-breakdowns" key={scope}>
-          <section>
-            <h2>By category</h2>
-            <small>
-              {personal ? "Share of your spending" : "Share of Nest spending"}
-            </small>
-            <Breakdown
-              expenses={current}
-              metric="category"
-              total={t.spent}
-              name={name}
-            />
-          </section>
-          <section>
-            <div className="bar">
-              <h2>{personal ? "By payer" : "By person"}</h2>
-              {!personal && (
-                <div className="trend-switch">
-                  {(["share", "paid"] as const).map((m) => (
-                    <button
-                      key={m}
-                      aria-pressed={metric === m}
-                      onClick={() => choose(m)}
-                    >
-                      {m === "share" ? "Share" : "Paid"}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <small>
-              {personal
-                ? "Your share grouped by who paid upfront"
-                : metric === "share"
-                  ? "Each person’s portion of the bills"
-                  : "How much each person paid upfront"}
-            </small>
-            <Breakdown
-              expenses={current}
-              metric={personal ? "paid" : metric}
-              total={t.spent}
-              name={name}
-            />
-          </section>
-        </div>
-      )}
+      </Card>
     </div>
   );
 }

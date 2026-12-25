@@ -1,3 +1,4 @@
+import { execute } from "../../src/server/tools.ts";
 import sharp from "sharp";
 import {
   responses,
@@ -30,6 +31,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "008_profile_photos",
       "009_entertainment_kinds",
       "010_entertainment_merchants",
+      "012_nest_roles",
+      "013_history",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -74,7 +77,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       else assert.deepEqual(failure.parse(body), { error: expected });
       return body;
     }
-    for (const actor of ["admin", "guest", "other"]) {
+    for (const actor of ["admin", "guest", "other", "visitor"]) {
       await tx((q) =>
         q(
           `WITH a AS (INSERT INTO "Account" (subject) VALUES ($1) RETURNING id) INSERT INTO "Session" SELECT $2,id,now()+interval '1 day' FROM a`,
@@ -149,7 +152,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("admin", "list");
     const month = "2028-02-01",
       fields = { stay, month };
-    const add = { stay, person: "Dev", role: "OWNER", date: "2028-02-16" };
+    const add = { stay, person: "Dev", role: "MEMBER", date: "2028-02-16" };
     const original = await call("admin", "add", add);
     const pending = (await call("admin", "read", fields)).members[1];
     const expired = await call("admin", "invite", { stay, member: pending.id });
@@ -460,6 +463,137 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       (await call("guest", "read", august)).transfers,
       rolled.transfers,
     );
+    // The original "guest" fixture is a resident. "visitor" joins as a visitor.
+    const scope = { stay, month: "2025-11-01" };
+    const visitor = await call("admin", "add", {
+      stay,
+      person: "Visitor",
+      role: "GUEST",
+      date: scope.month,
+    });
+    const visitorId = (await call("admin", "read", scope)).members.find(
+      (m: { role: string }) => m.role === "GUEST",
+    ).id;
+    await call("visitor", "join", visitor);
+    await call("admin", "transferAdmin", { stay, member: visitorId }, 403);
+    await call("guest", "transferAdmin", { stay, member: people[0] }, 403);
+    await call("admin", "transferAdmin", { stay, member: people[1] });
+    await call("admin", "add", add, 403);
+    const roles = (await call("guest", "read", scope)).members;
+    assert.equal(
+      roles.filter((m: { role: string }) => m.role === "ADMIN").length,
+      1,
+    );
+    assert.equal(roles[0].id, people[1]);
+    await call("guest", "transferAdmin", { stay, member: people[0] });
+    await call("admin", "save", {
+      ...scope,
+      revision: 0,
+      days: "A".repeat(30),
+    });
+    const rent = { ...bill, ...scope, date: scope.month, revision: 1 };
+    await call("admin", "expense", { ...rent, participants: [people[0]] }, 409);
+    await call("admin", "expense", rent);
+    const meal = {
+      ...rent,
+      revision: 2,
+      kind: "FOOD",
+      merchant: { id: "swiggy" },
+      title: "Dinner",
+      amount: 2000,
+      participants: [people[0], visitorId],
+    };
+    await call(
+      "visitor",
+      "expense",
+      { ...meal, date: "2025-10-01", month: "2025-10-01", revision: 0 },
+      403,
+    );
+    const ownMonth = { stay, month: "2025-12-01" };
+    await call("visitor", "expense", {
+      ...meal,
+      ...ownMonth,
+      date: ownMonth.month,
+      revision: 0,
+      participants: [people[0]],
+    });
+    const paidByGuest = await call("visitor", "read", ownMonth);
+    assert.equal(paidByGuest.expenses[0].payer, visitorId);
+    assert.equal(paidByGuest.splitParticipants.length, 3);
+    for (const m of paidByGuest.splitParticipants)
+      assert.deepEqual(Object.keys(m).sort(), [
+        "end",
+        "id",
+        "name",
+        "role",
+        "start",
+      ]);
+    const edit = {
+      ...meal,
+      ...ownMonth,
+      date: ownMonth.month,
+      revision: 1,
+      editId: paidByGuest.expenses[0].id,
+      title: "Edited",
+    };
+    await call("admin", "expense", edit, 403);
+    await call("visitor", "expense", edit);
+    await call("visitor", "removeExpense", {
+      ...ownMonth,
+      revision: 2,
+      expense: edit.editId,
+    });
+    assert.equal((await call("visitor", "read", ownMonth)).expenses.length, 0);
+    const changes = await call("visitor", "history", { stay });
+    assert.ok(
+      changes.some(
+        (r: any) =>
+          r.operation === "editExpense" && r.after?.title === "Edited",
+      ),
+    );
+    assert.ok(!JSON.stringify(changes).includes("Rent"));
+    await call("admin", "expense", meal);
+    const open = await call("visitor", "read", scope);
+    assert.deepEqual(
+      open.expenses.map((e: { title: string }) => e.title),
+      ["Dinner"],
+    );
+    assert.equal(open.members.length, 1);
+    assert.equal(open.personalEstimate.length, 1);
+    assert.equal(open.personalEstimate[0].amount, 1000);
+    const resident = await call("guest", "read", scope);
+    assert.equal(resident.expenses.length, 2);
+    const [account] = await tx((q) =>
+      q('SELECT id FROM "Account" WHERE subject=$1', ["visitor"]),
+    );
+    const grant = {
+      account: account.id,
+      id: stay,
+      stays: [stay],
+      scopes: ["ledger:read", "stays:read"],
+    };
+    const tool = (name: string, extra = {}) =>
+      tx((q) =>
+        execute(q, grant, name, { stayId: stay, month: scope.month, ...extra }),
+      ) as Promise<any>;
+    assert.equal((await tool("list_expenses")).expenses.length, 1);
+    assert.equal((await tool("get_balances")).balances.length, 1);
+    assert.equal((await tool("list_settlements")).transfers.length, 1);
+    await assert.rejects(
+      tool("get_expense", {
+        expenseId: resident.expenses.find(
+          (e: { kind: string }) => e.kind === "RENT",
+        ).id,
+      }),
+      /NOT_FOUND/,
+    );
+    await call("admin", "finalize", { ...scope, revision: 3 });
+    await call("guest", "settle", { ...scope, revision: 4 });
+    const privateHistory = await call("visitor", "read", scope);
+    assert.equal(privateHistory.transfers.length, 1);
+    assert.equal(privateHistory.transfers[0].from, visitorId);
+    assert.equal(privateHistory.transfers[0].receipts.length, 0);
+    assert.equal((await call("admin", "read", scope)).transfers.length, 2);
     await tx((q) =>
       q(
         'UPDATE "MembershipPeriod" SET "startsOn"=$1 WHERE "stayId"=$2 AND "memberId"=$3',
@@ -510,6 +644,107 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.equal(full.members[0].dates.split(",").length, 31);
     await tx((q) => q(`UPDATE "StayMonth" SET status='FINALIZED'`));
     await call("guest", "save", { ...data, revision: 2 }, 409);
+    // Opposite pending amounts in separate months must never cancel.
+    const nest2 = (
+      await call("admin", "create", {
+        name: "Archive",
+        person: "A",
+        locality: "Test",
+        date: "2024-01-01",
+      })
+    ).id;
+    const firstMonth = { stay: nest2, month: "2024-01-01" };
+    const secondMonth = { stay: nest2, month: "2024-02-01" };
+    const ticket = await call("admin", "add", {
+      ...add,
+      stay: nest2,
+      date: firstMonth.month,
+    });
+    await call("other", "join", ticket);
+    const [owner, leaver] = (await call("admin", "read", firstMonth)).members;
+    const remove = { stay: nest2, member: leaver.id };
+    await call("admin", "removeMember", { stay: nest2, member: owner.id }, 403);
+    await call("other", "removeMember", { stay: nest2, member: owner.id }, 403);
+    await call("admin", "expense", {
+      ...meal,
+      ...firstMonth,
+      date: firstMonth.month,
+      revision: 0,
+      participants: [leaver.id],
+    });
+    await call("admin", "removeMember", remove, 422);
+    await call("other", "expense", {
+      ...meal,
+      ...secondMonth,
+      date: secondMonth.month,
+      revision: 0,
+      participants: [owner.id],
+    });
+    await call("admin", "removeMember", remove, 422);
+    await call("admin", "finalize", { ...firstMonth, revision: 1 });
+    await call("admin", "finalize", { ...secondMonth, revision: 1 });
+    await call("admin", "removeMember", remove, 422);
+    await call("other", "settle", { ...firstMonth, revision: 2 });
+    await call("admin", "removeMember", remove, 422);
+    await call("admin", "settle", { ...secondMonth, revision: 2 });
+    await call("admin", "removeMember", remove);
+    await call("other", "read", firstMonth, 403);
+    assert.equal((await call("other", "list")).length, 0);
+    const archived = await call("admin", "read", firstMonth);
+    assert.equal(archived.members.length, 1);
+    assert.equal(archived.relatedNames[leaver.id], "Dev");
+    assert.equal(archived.transfers[0].paid, true);
+    assert.equal(archived.expenses[0].shares[leaver.id], meal.amount);
+    await call("admin", "invite", remove, 403);
+    const pendingLink = await call("admin", "add", {
+      ...add,
+      stay: nest2,
+      role: "GUEST",
+    });
+    const pendingPerson = (await call("admin", "read", firstMonth)).members[1];
+    await call("admin", "removeMember", {
+      stay: nest2,
+      member: pendingPerson.id,
+    });
+    await call("other", "join", pendingLink, 403);
+    await call("admin", "expense", {
+      ...bill,
+      stay: nest2,
+      participants: [owner.id],
+      revision: 0,
+    });
+    const history = await call("admin", "history", { stay: nest2 });
+    assert.ok(history.some((entry: any) => entry.operation === "removeMember"));
+    const returnLink = await call("admin", "add", {
+      ...add,
+      stay: nest2,
+      role: "GUEST",
+      date: firstMonth.month,
+    });
+    await call("other", "join", returnLink);
+    const may = { stay: nest2, month: "2025-05-01" };
+    const current = (await call("admin", "read", may)).members[1];
+    await call("admin", "expense", {
+      ...meal,
+      ...may,
+      date: may.month,
+      revision: 0,
+      participants: [current.id],
+    });
+    await call("admin", "finalize", { ...may, revision: 1 });
+    await call("other", "recordPayment", {
+      ...may,
+      to: owner.id,
+      revision: 2,
+      amount: meal.amount + 1,
+      expenses: [],
+    });
+    await call(
+      "admin",
+      "removeMember",
+      { stay: nest2, member: current.id },
+      422,
+    );
     await call("guest", "logout");
     await call("guest", "list", {}, 401);
   } finally {

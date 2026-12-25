@@ -110,10 +110,10 @@ const tools = [
         object({
           memberId: id,
           name: z.string(),
-          role: z.enum(["OWNER", "MEMBER"]),
+          role: z.enum(["ADMIN", "MEMBER", "GUEST"]),
           start: date,
           end: date.nullable(),
-          linked: z.boolean(),
+          linked: z.boolean().optional(),
         }),
       ),
     },
@@ -204,6 +204,16 @@ const tools = [
     [ledger],
     month,
     {
+      reversiblePayments: z
+        .array(
+          object({
+            paymentId: id,
+            toMemberId: id,
+            amountPaise: money,
+            at: z.string(),
+          }),
+        )
+        .optional(),
       phase: z.enum(["FINALIZED", "ESTIMATED"]),
       transfers: z.array(
         object({
@@ -305,16 +315,29 @@ export async function execute(
   }
   const { stayId, month } = a;
   const me = accessible.find((s) => s.id === stayId)?.me ?? fail("NOT_FOUND");
-  const { locked, revision, expenses, members, transfers, credits } =
-    responses.read.parse(
-      await nestAction(q, g.account, { action: "read", stay: stayId, month }),
-    );
+  const {
+    locked,
+    revision,
+    expenses,
+    members,
+    transfers,
+    credits,
+    personalEstimate,
+    splitParticipants,
+  } = responses.read.parse(
+    await nestAction(q, g.account, { action: "read", stay: stayId, month }),
+  );
+  const guest = members.find((m) => m.id === me)?.role === "GUEST";
   const result = (out: object) =>
     t.result.parse({ stayId, month, locked, revision, ...out });
   const end = lastDay(month);
   const roster = members
     .filter((m) => m.start <= end && (!m.end || m.end >= month))
     .sort((a, b) => a.id.localeCompare(b.id) || a.start.localeCompare(b.start));
+  const splitRoster =
+    splitParticipants?.sort(
+      (a, b) => a.id.localeCompare(b.id) || a.start.localeCompare(b.start),
+    ) ?? roster;
   const active = (d: string) =>
     roster.filter((m) => m.start <= d && (!m.end || m.end >= d));
   const days = Array.from(
@@ -345,7 +368,12 @@ export async function execute(
   const net = balances(expenses);
   switch (name) {
     case "list_housemates": {
-      const { items, nextCursor } = page(roster);
+      const { items, nextCursor } = page(
+        splitRoster.map((m) => ({
+          ...m,
+          linked: "linked" in m ? m.linked : undefined,
+        })),
+      );
       return result({
         members: items.map(({ name, id, role, start, end, linked }) => ({
           name,
@@ -394,7 +422,10 @@ export async function execute(
     }
     case "get_expense": {
       const e = expenses.find((e) => e.id === a.expenseId) ?? fail("NOT_FOUND");
-      return result({ expense: wire(e), canRemove: !locked && e.payer === me });
+      return result({
+        expense: wire(e),
+        canRemove: !locked && e.payer === me,
+      });
     }
     case "get_month_summary": {
       const totalsByKind: Record<string, number> = {};
@@ -415,37 +446,49 @@ export async function execute(
     }
     case "get_balances":
       return result({
-        balances: [...new Set([...people.map((m) => m.id), ...net.keys()])].map(
-          (memberId) => {
-            const paidPaise = expenses.reduce(
-                (s, e) => s + (e.payer === memberId ? e.amount : 0),
-                0,
-              ),
-              netPaise = net.get(memberId) ?? 0;
-            return {
-              memberId,
-              paidPaise,
-              netPaise,
-              sharePaise: paidPaise - netPaise,
-            };
-          },
-        ),
+        balances: (guest
+          ? [me]
+          : [...new Set([...people.map((m) => m.id), ...net.keys()])]
+        ).map((memberId) => {
+          const paidPaise = expenses.reduce(
+              (s, e) => s + (e.payer === memberId ? e.amount : 0),
+              0,
+            ),
+            netPaise = net.get(memberId) ?? 0;
+          return {
+            memberId,
+            paidPaise,
+            netPaise,
+            sharePaise: paidPaise - netPaise,
+          };
+        }),
       });
     case "list_settlements":
       return result({
+        ...(locked && g.scopes.includes("settlements:undo")
+          ? {
+              reversiblePayments: await q(
+                `SELECT id AS "paymentId","creditorId" AS "toMemberId",("appliedPaise"+surplus)::float8 AS "amountPaise",to_char(at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at FROM "Settlement" WHERE "stayId"=$1 AND month=$2 AND "debtorId"=$3 AND origin IS NULL AND surplus=remaining AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id="Settlement"."creditorId" AND m."accountId" IS NOT NULL) ORDER BY at,id`,
+                [stayId, month, me],
+              ),
+            }
+          : {}),
         phase: locked ? "FINALIZED" : "ESTIMATED",
-        transfers: (locked ? transfers : estimatePayments(net, credits)).map(
-          (t) => ({
-            fromMemberId: t.from,
-            toMemberId: t.to,
-            amountPaise: t.amount,
-            paid: t.paid,
-            pendingPaise: outstanding(t),
-          }),
-        ),
+        transfers: (locked
+          ? transfers
+          : (personalEstimate ?? estimatePayments(net, credits))
+        ).map((t) => ({
+          fromMemberId: t.from,
+          toMemberId: t.to,
+          amountPaise: t.amount,
+          paid: t.paid,
+          pendingPaise: outstanding(t),
+        })),
       });
     case "preview_expense_split": {
-      const eligible = active(a.date),
+      const eligible = splitRoster.filter(
+          (m) => m.start <= a.date && (!m.end || m.end >= a.date),
+        ),
         owners = fixed(a.kind);
       if (
         a.date < month ||
@@ -456,7 +499,7 @@ export async function execute(
       )
         fail();
       const ids: string[] = owners
-        ? eligible.filter((m) => m.role === "OWNER").map((m) => m.id)
+        ? eligible.filter((m) => m.role !== "GUEST").map((m) => m.id)
         : a.participantIds;
       if (
         !ids.length ||

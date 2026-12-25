@@ -28,6 +28,7 @@ const mutations = [
   z.object({
     ...base,
     action: z.literal("expense"),
+    editId: z.uuid().optional(),
     merchant: selection,
     title: z.string().trim().min(1).max(80),
     kind: z.enum(categoriesAsKeys()),
@@ -60,6 +61,28 @@ const name = z.string().trim().min(1).max(60),
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  z.strictObject({ action: z.literal("removeMember"), stay, member: stay }),
+  z.strictObject({
+    action: z.literal("history"),
+    stay,
+    before: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .optional(),
+  }),
+  z.strictObject({
+    action: z.literal("changeRole"),
+    stay,
+    member: stay,
+    role: z.enum(["MEMBER", "GUEST"]),
+  }),
+  z.strictObject({
+    action: z.literal("undoPayment"),
+    stay,
+    month,
+    revision: z.int().nonnegative(),
+    payment: stay,
+  }),
   z.strictObject({ action: z.literal("getProfilePhoto") }),
   z.strictObject({
     action: z.literal("setProfilePhoto"),
@@ -96,8 +119,9 @@ export const nestRequest = z.discriminatedUnion("action", [
     stay,
     person: name,
     date,
-    role: z.enum(["OWNER", "MEMBER"]),
+    role: z.enum(["MEMBER", "GUEST"]),
   }),
+  z.strictObject({ action: z.literal("transferAdmin"), stay, member: stay }),
   z.object({ action: z.literal("invite"), stay, member: stay }),
   z.object({
     action: z.literal("join"),
@@ -119,7 +143,7 @@ const member = {
   name: z.string(),
   start: z.iso.date(),
   end: z.iso.date().nullable(),
-  role: z.enum(["OWNER", "MEMBER"]),
+  role: z.enum(["ADMIN", "MEMBER", "GUEST"]),
   linked: z.boolean(),
 };
 // Only the caller gets individual dates. Other members expose totals.
@@ -211,9 +235,48 @@ export const responses = {
   create: identifier,
   join: identifier,
   add: invitation,
+  removeMember: empty,
+  transferAdmin: empty,
+  changeRole: empty,
+  undoPayment: empty,
+  history: z.array(
+    z.strictObject({
+      id: z.string(),
+      at: z.string(),
+      actor: z.string(),
+      source: z.string(),
+      operation: z.string(),
+      entity: z.string(),
+      before: z.record(z.string(), z.unknown()).nullable(),
+      after: z.record(z.string(), z.unknown()).nullable(),
+    }),
+  ),
   invite: invitation,
   read: z.strictObject({
     members: z.array(resident),
+    splitParticipants: z
+      .array(
+        z.strictObject({
+          id: member.id,
+          name: member.name,
+          role: member.role,
+          start: member.start,
+          end: member.end,
+        }),
+      )
+      .optional(),
+    relatedNames: z.record(stay, z.string()).optional(),
+    personalEstimate: z
+      .array(
+        z.strictObject({
+          from: stay,
+          to: stay,
+          amount: z.int().positive(),
+          paid: z.boolean(),
+          estimatedCredit: z.int().nonnegative(),
+        }),
+      )
+      .optional(),
     revision: z.int().nonnegative(),
     locked: z.boolean(),
     expenses: z.array(expense),

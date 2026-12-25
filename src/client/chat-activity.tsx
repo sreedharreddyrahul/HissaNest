@@ -7,7 +7,6 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ToolResult, TraceRow } from "../contracts/chat.ts";
-import "./chat-activity.css";
 
 export type Step = {
   step: number;
@@ -21,7 +20,7 @@ const titles: Record<string, [string, string]> = {
   get_expense: ["Reading bill", "Read bill"],
   list_merchants: ["Searching merchants", "Searched merchants"],
   list_stays: ["Checking Nest", "Checked Nest"],
-  list_housemates: ["Checking housemates", "Checked housemates"],
+  list_housemates: ["Checking Nest members", "Checked Nest members"],
   get_balances: ["Checking balances", "Checked balances"],
   list_settlements: ["Checking settlements", "Checked settlements"],
   get_my_availability: ["Reading your calendar", "Read your calendar"],

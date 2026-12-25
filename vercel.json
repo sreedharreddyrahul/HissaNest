@@ -42,6 +42,10 @@
       "destination": "/api/connected"
     },
     {
+      "source": "/oauth/register",
+      "destination": "/api/connected"
+    },
+    {
       "source": "/oauth/token",
       "destination": "/api/connected"
     },

@@ -1,282 +1,85 @@
-.expense-view {
-  display: grid;
-  grid-template-columns: minmax(0, 1.73fr) minmax(330px, 1fr);
-  gap: 22px;
-  align-items: start;
-  font-variant-numeric: tabular-nums;
-}
-.expense-feed,
-.spend {
+.expense-feed {
+  @apply min-w-0;
   padding: 23px;
-  min-width: 0;
 }
-.feed-tools,
-.feed-tools label,
-.feed-tabs,
 .feed-date,
-.balance-metrics,
 .feed-filters,
 .merchant-select,
 .merchant-label,
 .expense-sheet .bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.feed-tools label {
-  flex: 1;
-  min-width: 0;
-  background: #f6f7fb;
-  border-radius: 12px;
-  padding: 0 12px;
-  color: #74738c;
-}
-.feed-tools input {
-  border: 0;
-  min-width: 0;
-  background: transparent;
-  padding: 13px 0;
-  font-size: 14px;
-  font-weight: 450;
-}
-.feed-tools label:focus-within {
-  outline: 2px solid var(--accent);
-}
-.feed-tools input:focus {
-  outline: none;
+  @apply flex items-center gap-2.5;
 }
 .feed-tools svg,
 .expense-feed summary svg {
-  flex: none;
+  @apply flex-none;
 }
 .merchant-filter,
 .merchant-select button:first-child,
 .merchant-quick button {
-  border: 1px solid #e0deeb;
-  border-radius: 11px;
-  font-size: 13px;
-  min-height: 44px;
+  @apply rounded-xl text-[13px] min-h-11;
+  border: 1px solid var(--color-line);
   padding: 9px 13px;
 }
-.feed-tabs {
-  margin: 10px 0 2px;
-  border-bottom: 1px solid #e5e4ed;
-  gap: 20px;
-}
-.feed-tabs button {
-  min-height: 46px;
-  font-size: 13px;
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-  color: #706e85;
-}
-.feed-tabs button[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: currentColor;
-  outline: none;
-}
-.feed-tabs button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.feed-tabs small {
-  margin-left: auto;
-  font-size: 12px;
-}
+
 .feed-date,
 .feed-filters,
-.expense-sheet .bar,
-.spend h2 {
-  justify-content: space-between;
+.expense-sheet .bar {
+  @apply justify-between;
 }
 .feed-date {
+  @apply text-caption text-muted font-medium;
   padding: 21px 0 4px;
-  font-size: 12px;
-  color: #6c6a82;
-  font-weight: 550;
 }
 .feed-filters {
-  margin-top: 12px;
-  flex-wrap: wrap;
-  font-size: 13px;
+  @apply mt-3 flex-wrap text-[13px];
 }
 .feed-filters button {
-  background: #f1edff;
+  @apply bg-brand-soft rounded-3xl text-brand max-w-full wrap-anywhere;
   padding: 7px 10px;
-  border-radius: 24px;
-  color: var(--accent);
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .expense-feed details:first-of-type {
-  margin-top: 0;
+  @apply mt-0;
 }
 .expense-feed summary {
-  border: none;
-  min-height: 78px;
-  font-size: 15px;
-  font-weight: 620;
+  @apply border-0 min-h-19.5 text-[15px] font-semibold;
   letter-spacing: -0.25px;
   padding: 13px 0;
 }
-.expense-feed details + details {
+.expense-row + .expense-row {
   border-top: 1px solid #eeeef5;
 }
 .expense-feed summary small {
-  font-weight: 450;
-  color: #706c86;
+  @apply font-normal text-muted;
   margin-top: 3px;
   letter-spacing: 0;
 }
 .expense-feed summary strong {
-  text-align: right;
-  font-weight: 650;
+  @apply text-right font-semibold;
 }
 .expense-feed summary .credit {
-  color: #007b61;
+  @apply text-positive;
   font-weight: 520;
 }
 .expense-feed summary:hover,
 .merchant-options button:hover {
-  color: var(--accent);
+  @apply text-brand;
 }
 .expense-feed .shares .bar {
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 .merchant-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  object-fit: cover;
-  width: 42px;
-  height: 42px;
+  @apply grid place-items-center flex-none object-cover w-10.5 h-10.5 bg-brand-soft;
   border-radius: 13px;
-  background: #f2effb;
   color: #745ba8;
 }
-.expense-side {
-  min-width: 0;
-  display: grid;
-  gap: 20px;
-}
-.balance-card {
-  background: #1d1a3b;
-  color: white;
-  border-radius: 20px;
-  overflow: hidden;
-}
-.balance-copy {
-  background:
-    linear-gradient(90deg, #29235290, transparent 60%),
-    url("/expense-hills.svg") right bottom / min(100%, 400px) auto no-repeat,
-    linear-gradient(110deg, #302865, #5d4caf);
-  padding: 24px;
-  min-height: 172px;
-  color: #e2dffc;
-  font-weight: 500;
-}
-.balance-copy strong {
-  display: block;
-  font-size: clamp(23px, 2.7vw, 36px);
-  color: white;
-  letter-spacing: -1px;
-  margin: 6px 0 8px;
-  overflow-wrap: anywhere;
-  text-shadow: 0 1px 4px #302865;
-}
-.balance-copy button {
-  font-size: 12px;
-  min-height: 32px;
-  color: white;
-  text-shadow: 0 1px 4px #262144;
-  gap: 4px;
-}
-.balance-copy button:hover {
-  text-decoration: underline;
-}
-.balance-metrics {
-  padding: 18px 23px;
-  color: #bdbbd7;
-  font-size: 12px;
-}
-.balance-metrics div {
-  flex: 1;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.balance-metrics div + div {
-  padding-left: 18px;
-  border-left: 1px solid #ffffff29;
-}
-.balance-metrics b {
-  display: block;
-  color: white;
-  font-size: 17px;
-  letter-spacing: -0.5px;
-  margin-top: 4px;
-}
-.spend h2 small {
-  display: none;
-}
-.ring {
-  display: grid;
-  place-items: center;
-  width: 156px;
-  height: 156px;
-  border-radius: 50%;
-  margin: 25px auto 18px;
-}
-.ring div {
-  display: grid;
-  text-align: center;
-  align-content: center;
-  border-radius: 50%;
-  width: 132px;
-  height: 132px;
-  background: white;
-}
-.ring b {
-  font-size: 18px;
-  letter-spacing: -0.7px;
-  overflow-wrap: anywhere;
-  padding: 0 3px;
-}
-.legend button {
-  width: 100%;
-  border-radius: 10px;
-  padding: 8px 6px;
-  font-size: 13px;
-  min-height: 42px;
-  font-weight: 500;
-}
-.legend button:hover,
-.legend button[aria-pressed="true"],
 .merchant-quick button:hover {
-  background: #f2eeff;
-  color: var(--accent);
-}
-.legend i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.legend b {
-  margin-left: auto;
-  font-weight: 620;
-}
-.legend small {
-  width: 34px;
-  text-align: right;
-  font-size: 12px;
+  @apply bg-brand-soft text-brand;
 }
 .expense-sheet {
-  border: 0;
+  @apply border-0 rounded-card bg-surface text-inherit;
   max-height: 90dvh;
   max-width: 96%;
   width: 485px;
-  border-radius: 20px;
-  background: white;
-  color: inherit;
   padding: 23px;
   box-shadow: 0 12px 40px #27204622;
 }
@@ -285,114 +88,89 @@
   backdrop-filter: blur(5px);
 }
 body:has(.expense-sheet[open]) {
-  overflow: hidden;
+  @apply overflow-hidden;
 }
 .expense-sheet > .bar {
-  margin-bottom: 16px;
+  @apply mb-4;
 }
 .expense-sheet form {
-  gap: 14px;
+  @apply gap-3.5;
 }
 .expense-sheet form p {
-  font-size: 12px;
+  @apply text-caption;
 }
 .expense-sheet small {
-  font-size: 12px;
+  @apply text-caption;
 }
 .merchant-label {
   font-weight: 560;
   margin: 0 0 7px;
 }
 .merchant-label small {
-  font-weight: 400;
+  @apply font-normal;
 }
 .merchant-select button:first-child {
-  justify-content: flex-start;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: left;
+  @apply justify-start flex-1 min-w-0 wrap-anywhere text-left;
   color: #605b75;
 }
 .merchant-quick,
 .split-members {
-  display: grid;
+  @apply grid;
   gap: 7px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: 9px;
 }
 .merchant-quick button {
-  font-size: 11px;
-  flex-direction: column;
-  gap: 6px;
+  @apply text-[11px] flex-col gap-1.5 wrap-anywhere min-w-0;
   padding: 9px 1px;
-  overflow-wrap: anywhere;
-  min-width: 0;
 }
 .merchant-quick .merchant-icon,
 .merchant-select .merchant-icon {
+  @apply rounded-lg;
   width: 31px;
   height: 31px;
-  border-radius: 9px;
 }
 .merchant-options {
-  margin-top: 8px;
-  overflow: auto;
+  @apply mt-2 overflow-auto;
   max-height: 55dvh;
 }
 .merchant-options button {
-  text-align: left;
-  justify-content: flex-start;
-  padding: 8px;
-  width: 100%;
-  min-height: 44px;
-  overflow-wrap: anywhere;
+  @apply text-left justify-start p-2 w-full min-h-11 wrap-anywhere;
 }
 .merchant-options button:hover {
   background: #f7f6fc;
 }
-.service-icon,
-.split-avatar {
+.service-icon {
+  @apply text-brand;
   background: #efebff;
-  color: #6440dc;
 }
 .merchant-category {
+  @apply my-2.5 mx-0;
   width: fit-content;
-  margin: 10px 0;
 }
 .merchant-category select {
-  font-size: 13px;
-  min-height: 36px;
+  @apply text-[13px] min-h-9;
 }
 .split-heading,
 .review-row,
 .review-merchant {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  @apply flex items-center justify-between gap-2.5;
 }
 .entry .split-heading h3 {
-  margin: 0;
-  font-size: 15px;
+  @apply m-0 text-[15px];
 }
 .split-heading button {
-  color: var(--accent);
-  font-size: 13px;
+  @apply text-brand text-[13px];
 }
 .entry .split-members {
+  @apply m-0 overflow-auto;
   grid-template-columns: minmax(0, 1fr);
-  margin: 0;
   max-height: 32dvh;
-  overflow: auto;
 }
 .split-members .participant {
-  gap: 10px;
+  @apply gap-2.5 text-body rounded-xl min-w-0;
   padding: 9px 12px;
-  font-size: 14px;
   border: 1px solid #e4e1ed;
-  border-radius: 12px;
-  min-width: 0;
 }
 .split-members .participant:has(:checked) {
   background: #f6f3ff;
@@ -400,149 +178,51 @@ body:has(.expense-sheet[open]) {
   color: #5633bf;
 }
 .split-members .participant:not(:has(input)) {
-  cursor: default;
-}
-.split-avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
-  font-weight: 650;
+  @apply cursor-default;
 }
 .split-footer {
-  display: grid;
-  gap: 8px;
-  background: white;
-  position: sticky;
-  bottom: 0;
-  padding-top: 8px;
-  text-align: center;
+  @apply grid gap-2 bg-surface sticky bottom-0 pt-2 text-center;
 }
 .review-merchant {
+  @apply rounded-xl;
   padding: 13px;
   background: #f7f6fc;
-  border-radius: 14px;
 }
 .review-merchant b {
-  margin-left: auto;
+  @apply ml-auto;
 }
 .review-merchant small {
-  display: block;
+  @apply block;
 }
 .review-row {
-  padding: 12px 0;
-  border-bottom: 1px solid #ebe8f5;
+  @apply py-3 px-0;
+  border-bottom: 1px solid var(--color-line);
 }
 .review-row,
 .review-note {
-  overflow-wrap: anywhere;
+  @apply wrap-anywhere;
 }
 .confirm-split {
-  margin-top: 18px;
-  width: 100%;
+  @apply mt-4.5 w-full;
 }
-@media (max-width: 1080px) {
-  .expense-view {
-    grid-template-columns: 100%;
-    gap: 15px;
-  }
-  .expense-side {
-    grid-row: 1;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-  }
-  .balance-copy {
-    min-height: 145px;
-  }
-  .ring {
-    display: none;
-  }
-  .spend h2 small {
-    display: block;
-  }
-  .legend {
-    margin-top: 10px;
-  }
-  .balance-card {
-    align-self: start;
-  }
-}
+
 @media (max-width: 680px) {
-  .expense-side {
-    display: block;
-  }
-  .balance-copy {
-    min-height: 133px;
-    padding: 18px 20px;
-    background-size:
-      auto,
-      min(100%, 304px) auto,
-      auto;
-  }
-  .balance-copy strong {
-    font-size: 29px;
-    margin: 2px 0;
-  }
-  .balance-metrics {
-    padding: 13px 20px;
-  }
-  .balance-metrics b {
-    font-size: 16px;
-  }
-  .workspace .expense-view section.spend {
-    padding: 12px 14px;
-    margin-top: 10px;
-  }
-  .workspace .spend h2 {
-    font-size: 14px;
-  }
-  .legend {
-    display: flex;
-    overflow: auto;
-    gap: 6px;
-  }
-  .legend button {
-    white-space: nowrap;
-    width: auto;
-    flex: none;
-    background: #f6f7fb;
-    font-size: 12px;
-    min-height: 38px;
-  }
-  .legend small,
-  .feed-tabs small,
   .merchant-filter span,
   .expense-feed summary > svg {
-    display: none;
-  }
-  .feed-tabs {
-    gap: 14px;
-    margin-top: 4px;
-  }
-  .feed-tabs button {
-    font-size: 12px;
-  }
-  .feed-tools input {
-    font-size: 13px;
+    @apply hidden;
   }
   .expense-feed summary {
+    @apply text-[13px] min-h-17.5;
     gap: 9px;
-    font-size: 13px;
-    min-height: 70px;
   }
   .expense-feed summary small {
-    font-size: 11px;
+    @apply text-[11px];
   }
   .merchant-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
+    @apply w-9 h-9 rounded-xl;
   }
   .expense-sheet {
-    width: 100%;
-    max-width: 100%;
+    @apply w-full max-w-full;
     margin: auto auto 0;
     padding: 17px 17px max(17px, env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0;
@@ -550,7 +230,7 @@ body:has(.expense-sheet[open]) {
 }
 
 .expense-heading .buttons {
-  flex-wrap: nowrap;
+  @apply flex-nowrap;
 }
 @keyframes refresh-expenses {
   to {
@@ -564,59 +244,45 @@ body:has(.expense-sheet[open]) {
 }
 @media (max-width: 720px) {
   .expense-heading .buttons {
-    gap: 6px;
+    @apply gap-1.5;
   }
   .expense-heading .refresh-expenses {
-    flex: none;
-    width: 42px;
-    min-height: 42px;
-    padding: 0;
+    @apply flex-none w-10.5 min-h-10.5 p-0;
   }
   .refresh-expenses span {
-    display: none;
+    @apply hidden;
   }
   .workspace .expense-heading {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
+    @apply flex-row items-center gap-1.5;
   }
   .workspace .expense-heading h1 {
     font-size: clamp(18px, 5.4vw, 24px);
     letter-spacing: -0.65px;
   }
   .workspace .expense-heading p {
-    font-size: 12px;
+    @apply text-caption;
   }
   .expense-heading button.primary {
-    min-height: 42px;
-    padding: 10px;
+    @apply min-h-10.5 p-2.5;
     gap: 3px;
   }
 }
 .expense-feed summary strong {
+  @apply whitespace-normal wrap-anywhere;
   max-width: 52%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .expense-feed summary > span {
-  min-width: 0;
+  @apply min-w-0;
 }
 .expense-feed summary > svg {
-  flex: none;
+  @apply flex-none;
 }
 .workspace .merchant-options h3 {
-  position: sticky;
-  top: 0;
-  margin: 0;
+  @apply sticky top-0 m-0 text-caption font-semibold bg-canvas text-brand-hover rounded-lg;
   padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 650;
-  background: #f6f4fd;
-  color: #57478a;
-  border-radius: 8px;
 }
 .merchant-options [role="group"] + [role="group"] {
-  margin-top: 8px;
+  @apply mt-2;
 }
 .merchant-options button {
   scroll-margin-top: 35px;
@@ -624,11 +290,11 @@ body:has(.expense-sheet[open]) {
 
 @media (min-width: 360px) {
   .entry .fields {
+    @apply gap-2.5;
     grid-template-columns: minmax(0, 1fr) minmax(196px, 1.25fr);
-    gap: 10px;
   }
   .entry .date-field label {
-    font-size: 12px;
+    @apply text-caption;
   }
   .entry .date-field > div {
     margin-top: 9px;
@@ -636,4 +302,81 @@ body:has(.expense-sheet[open]) {
 }
 .entry form:has(input:invalid) .split-footer button {
   opacity: 0.5;
+}
+
+.expense-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #c7c1df transparent;
+}
+.expense-row .row-actions {
+  margin-top: 19px;
+}
+.expense-row .row-actions > button {
+  @apply w-8.5;
+}
+.expense-row:has(.row-actions) summary > svg {
+  @apply hidden;
+}
+.expense-feed .expense-row:not(:has(.row-actions)) summary > svg {
+  @apply block w-8.5;
+  padding: 0 9px;
+  margin-left: -7px;
+  color: #77738c;
+}
+.expense-row details[open] summary > svg,
+.people-spend details[open] summary svg {
+  transform: rotate(180deg);
+}
+.expense-row .shares {
+  @apply mb-2.5;
+}
+.people-spend .person-line {
+  @apply grid gap-1.5 text-right items-center wrap-anywhere;
+  grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+  border-top: 0;
+}
+.person-line > :not(:first-child) {
+  @apply font-normal;
+}
+.person-line > :first-child {
+  @apply text-left;
+}
+.person-line span svg {
+  @apply mr-1.5;
+  vertical-align: middle;
+}
+@container (max-width:530px) {
+  .expense-feed summary {
+    @apply text-body;
+    gap: 7px;
+  }
+  .expense-row summary > svg {
+    @apply hidden;
+  }
+}
+@media (max-width: 680px) {
+  .expense-row .row-actions {
+    margin-top: 15px;
+  }
+  .expense-row summary {
+    @apply text-[13px];
+  }
+  .expense-row summary strong {
+    @apply text-[13px];
+  }
+}
+
+/* Use the space left below the toolbar. Only the lists scroll on desktop. */
+@media (min-width: 901px) {
+  .workspace main.frame:has(.expense-layout) {
+    @apply flex flex-col pb-5;
+    height: calc(100dvh - var(--header-height) - var(--panel-inset));
+    min-height: 595px;
+  }
+  .expense-layout {
+    @apply flex-1 min-h-0 grid-rows-1;
+  }
+  .expense-feed > :not(.expense-scroll) {
+    flex-shrink: 0;
+  }
 }

@@ -17,10 +17,10 @@ const random = () => randomBytes(32).toString("base64url");
 const opaque = z.string().regex(/^[\w-]{43}$/);
 const auth = (supported: string[]) =>
   z.object({
-    client_id: z.literal(client),
-    redirect_uri: z.string().refine((s) => redirects.includes(s)),
+    client_id: z.string().min(1).max(100),
+    redirect_uri: z.string().max(512),
     response_type: z.literal("code"),
-    resource: z.literal(resource),
+    resource: z.literal(resource).default(resource),
     state: z.string().min(1).max(512),
     code_challenge_method: z.literal("S256"),
     code_challenge: opaque,
@@ -38,21 +38,129 @@ function fields(params: URLSearchParams) {
   if (new Set(params.keys()).size !== params.size) throw new SyntaxError();
   return Object.fromEntries(params);
 }
+const callback = z
+  .string()
+  .max(512)
+  .refine((s) => {
+    if (s === "https://claude.ai/api/mcp/auth_callback") return true;
+    if (
+      !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):[0-9]{1,5}(?:\/[A-Za-z0-9_./~-]*)?$/.test(
+        s,
+      )
+    )
+      return false;
+    try {
+      const u = new URL(s);
+      return Number(u.port) >= 1024 && (u.href === s || u.href === s + "/");
+    } catch {
+      return false;
+    }
+  });
+const registration = z.object({
+  client_name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{C}]+$/u)
+    .default("MCP client"),
+  redirect_uris: z.array(callback).min(1).max(8),
+  token_endpoint_auth_method: z.literal("none").default("none"),
+  grant_types: z
+    .array(z.enum(["authorization_code", "refresh_token"]))
+    .refine((xs) => xs.includes("authorization_code"))
+    .default(["authorization_code", "refresh_token"]),
+  response_types: z.array(z.literal("code")).min(1).default(["code"]),
+});
+async function register(q: Query, input: unknown) {
+  const parsed = registration.safeParse(input);
+  if (!parsed.success) return bad(400, "invalid_client_metadata");
+  const data = parsed.data;
+  const [limit] = await q(
+    `INSERT INTO "Throttle" VALUES ('oauth-register',1,now()+interval '1 minute') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END RETURNING hits`,
+  );
+  if (limit.hits > 60) return bad(429);
+  const client_id = "hn-" + random();
+  await q(
+    "INSERT INTO mcp_client(id,label,redirects,can_refresh) VALUES($1,$2,$3,$4)",
+    [
+      client_id,
+      data.client_name,
+      data.redirect_uris,
+      data.grant_types.includes("refresh_token"),
+    ],
+  );
+  return reply({ ...data, client_id }, 201);
+}
+async function registrationFor(q: Query, id: string) {
+  if (id === client)
+    return { label: "MCP Inspector", redirects, can_refresh: true };
+  const [row] = await q(
+    "SELECT label,redirects,can_refresh FROM mcp_client WHERE id=$1",
+    [id],
+  );
+  return row;
+}
+async function issue(q: Query, row: Record<string, any>, access: string) {
+  const refresh = row.refresh_until ? random() : undefined;
+  const [current] = await q(
+    `UPDATE mcp_grant SET access=$2,refresh_hash=$3,expires=least(now()+interval '10 minutes',coalesce(refresh_until,'infinity'::timestamptz)) WHERE id=$1 RETURNING floor(extract(epoch from expires-now()))::int AS lifetime`,
+    [row.id, hash(access), refresh ? hash(refresh) : null],
+  );
+  return reply({
+    access_token: access,
+    refresh_token: refresh,
+    token_type: "Bearer",
+    expires_in: current.lifetime,
+    scope: row.scopes.join(" "),
+  });
+}
+async function rotate(q: Query, b: Record<string, string>) {
+  if (
+    !b.client_id ||
+    !opaque.safeParse(b.refresh_token).success ||
+    (b.resource !== undefined && b.resource !== resource)
+  )
+    return bad();
+  const digest = hash(b.refresh_token);
+  const [row] = await q(
+    "SELECT * FROM mcp_grant WHERE refresh_hash=$1 AND client=$2 AND resource=$3 AND refresh_until>now() FOR UPDATE",
+    [digest, b.client_id, resource],
+  );
+  if (!row) {
+    // Reuse of an already exchanged credential invalidates its entire grant.
+    await q(
+      "DELETE FROM mcp_grant g USING mcp_spent s WHERE s.grant_id=g.id AND s.digest=$1 AND g.client=$2 AND g.resource=$3",
+      [digest, b.client_id, resource],
+    );
+    return bad(400, "invalid_grant");
+  }
+  if (b.scope && b.scope !== row.scopes.join(" "))
+    return bad(400, "invalid_scope");
+  await q("INSERT INTO mcp_spent VALUES ($1,$2)", [digest, row.id]);
+  await q("DELETE FROM mcp_ticket WHERE grant_id=$1", [row.id]);
+  return issue(q, row, random());
+}
 async function redeem(q: Query, b: Record<string, string>) {
+  if (b.grant_type === "refresh_token") return rotate(q, b);
+  const client = b.client_id;
+  if (!client) return bad();
+  const registered = await registrationFor(q, client);
+  if (!registered) return bad(400, "invalid_client");
+  const redirects: string[] = registered.redirects;
   if (
     b.grant_type !== "authorization_code" ||
-    b.client_id !== client ||
-    b.resource !== resource ||
+    (b.resource !== undefined && b.resource !== resource) ||
     !redirects.includes(b.redirect_uri) ||
     !opaque.safeParse(b.code).success ||
-    !b.code_verifier
+    !/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier ?? "")
   )
     return bad();
   const [row] = await q(
     "UPDATE mcp_grant SET code=NULL WHERE code=$1 AND resource=$2 AND client=$3 AND expires>now() RETURNING *",
     [hash(b.code), resource, client],
   );
-  if (!row) return bad(400, "invalid_grant");
+  if (!row || row.redirect !== b.redirect_uri) return bad(400, "invalid_grant");
   const model: OAuth.AuthorizationCodeModel = {
     async getClient() {
       return {
@@ -109,16 +217,7 @@ async function redeem(q: Query, b: Record<string, string>) {
     .token(request, new OAuth.Response())
     .catch(() => null);
   if (!token) return bad(400, "invalid_grant");
-  await q(
-    "UPDATE mcp_grant SET access=$2,expires=now()+interval '10 minutes' WHERE id=$1",
-    [row.id, hash(token.accessToken)],
-  );
-  return reply({
-    access_token: token.accessToken,
-    token_type: "Bearer",
-    expires_in: 600,
-    scope: row.scopes.join(" "),
-  });
+  return issue(q, row, token.accessToken);
 }
 export function issuer(
   tx: Transaction,
@@ -143,12 +242,14 @@ export function issuer(
       )
         return reply({
           issuer: origin,
+          authorization_response_iss_parameter_supported: true,
           authorization_endpoint: origin + "/oauth/authorize",
+          registration_endpoint: origin + "/oauth/register",
           token_endpoint: origin + "/oauth/token",
           revocation_endpoint: origin + "/oauth/revoke",
           scopes_supported: supported,
           code_challenge_methods_supported: ["S256"],
-          grant_types_supported: ["authorization_code"],
+          grant_types_supported: ["authorization_code", "refresh_token"],
           response_types_supported: ["code"],
           token_endpoint_auth_methods_supported: ["none"],
         });
@@ -160,17 +261,18 @@ export function issuer(
         if (type !== "application/x-www-form-urlencoded") return bad();
         const b = fields(new URLSearchParams(raw));
         if (path === "/oauth/token") return await tx((q) => redeem(q, b));
-        if (b.client_id !== client || !b.token) return bad();
+        if (!b.client_id || !b.token) return bad();
         await tx((q) =>
           q(
-            "DELETE FROM mcp_grant WHERE access=$1 AND client=$2 AND resource=$3",
-            [hash(b.token), client, resource],
+            "DELETE FROM mcp_grant WHERE (access=$1 OR refresh_hash=$1) AND client=$2 AND resource=$3",
+            [hash(b.token), b.client_id, resource],
           ),
         );
         return reply({});
       }
       if (type !== "application/json") return bad();
       const b = JSON.parse(raw);
+      if (path === "/oauth/register") return await tx((q) => register(q, b));
       if (path === "/oauth/exchange" || path === "/api/internal/mcp/v1") {
         const secret = req.headers
           .get("authorization")
@@ -267,7 +369,9 @@ export function issuer(
           [hash(origin + "|" + sid)],
         );
         if (!user) return bad(401);
-        await q("DELETE FROM mcp_grant WHERE expires<now()");
+        await q(
+          "DELETE FROM mcp_grant WHERE expires<now() AND (access IS NULL OR coalesce(refresh_until,expires)<now())",
+        );
         await q("DELETE FROM mcp_ticket WHERE expires<now()");
         if (writes && ["review", "approve", "reject"].includes(b.action))
           return reply(
@@ -277,8 +381,24 @@ export function issuer(
               resource,
               z.uuid().parse(b.id),
               b.action,
+              b.invitation,
             ),
           );
+        if (b.action === "restrict") {
+          const id = z.uuid().parse(b.id);
+          const reduced = z
+            .array(z.string())
+            .min(1)
+            .max(supported.length)
+            .parse(b.scopes);
+          const [changed] = await q(
+            "UPDATE mcp_grant SET scopes=$3 WHERE id=$1 AND account=$2 AND $3::text[] <@ scopes AND access IS NOT NULL RETURNING id",
+            [id, user.account, [...new Set(reduced)]],
+          );
+          if (!changed) return bad(403);
+          await q("DELETE FROM mcp_ticket WHERE grant_id=$1", [id]);
+          return reply({});
+        }
         if (b.action === "disconnect") {
           await q("DELETE FROM mcp_grant WHERE account=$1 AND id=$2", [
             user.account,
@@ -289,13 +409,16 @@ export function issuer(
         if (b.action === "connections")
           return reply(
             await q(
-              "SELECT id,client,scopes,stays,expires,last_used FROM mcp_grant WHERE account=$1 AND resource=$2 AND access IS NOT NULL",
-              [user.account,resource],
+              "SELECT id,client,scopes,stays,coalesce(refresh_until,expires) AS expires,last_used,redirect,(SELECT label FROM mcp_client c WHERE c.id=mcp_grant.client) AS label FROM mcp_grant WHERE account=$1 AND resource=$2 AND access IS NOT NULL",
+              [user.account, resource],
             ),
           );
         const params = auth(supported).parse(
           fields(new URLSearchParams(z.string().parse(b.query))),
         );
+        const registered = await registrationFor(q, params.client_id);
+        if (!registered || !registered.redirects.includes(params.redirect_uri))
+          return bad(400, "invalid_client");
         const choices = await q(
           'SELECT s.id,s.name,m."displayName" AS resident FROM "Stay" s JOIN "StayMember" m ON m."stayId"=s.id WHERE m."accountId"=$1',
           [user.account],
@@ -303,30 +426,47 @@ export function issuer(
         if (b.action === "preview")
           return reply({
             choices,
+            client: params.client_id,
+            label: registered.label,
+            refresh: registered.can_refresh,
             scopes: params.scope,
             redirect: params.redirect_uri,
           });
         const redirect = new URL(params.redirect_uri);
+        redirect.searchParams.set("iss", origin);
         redirect.searchParams.set("state", params.state);
         if (b.action === "deny")
           redirect.searchParams.set("error", "access_denied");
         else {
           if (b.action !== "allow") return bad();
-          const selected = z.array(z.uuid()).min(1).parse(b.stays);
+          const allowed = z
+            .array(z.string())
+            .min(1)
+            .max(supported.length)
+            .parse(b.scopes ?? params.scope);
+          if (
+            !allowed.every((s) => params.scope.includes(s)) ||
+            new Set(allowed).size !== allowed.length
+          )
+            return bad(403);
+          const selected = z.array(z.uuid()).parse(b.stays);
+          if (!selected.length && !allowed.includes("onboarding:write"))
+            return bad(403);
           if (!selected.every((id) => choices.some((c) => c.id === id)))
             return bad(403);
           const code = random();
           await q(
-            "INSERT INTO mcp_grant(account,client,resource,scopes,stays,challenge,redirect,code,expires) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '60 seconds')",
+            "INSERT INTO mcp_grant(account,client,resource,scopes,stays,challenge,redirect,code,expires,refresh_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '60 seconds',CASE WHEN $9 THEN now()+interval '30 days' END)",
             [
               user.account,
-              client,
+              params.client_id,
               resource,
-              params.scope,
+              allowed,
               selected,
               params.code_challenge,
               params.redirect_uri,
               hash(code),
+              b.refresh === true && registered.can_refresh,
             ],
           );
           redirect.searchParams.set("code", code);

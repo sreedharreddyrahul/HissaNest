@@ -1,3 +1,7 @@
+import { Nestmates } from "./nestmates.tsx";
+import { Button, Card } from "./ui.tsx";
+import "./tailwind.generated.css";
+import { NestmateActions } from "./nestmate-actions.tsx";
 import { useProfilePhoto } from "./profile-photo.tsx";
 import { DateField } from "./date-field.tsx";
 import { AvailabilityCalendar } from "./availability-calendar.tsx";
@@ -23,7 +27,7 @@ import {
   ShieldCheck,
   CircleCheck,
 } from "lucide-react";
-import "./style.css";
+import { roleLabel } from "../domain/roles.ts";
 const today = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Kolkata",
 }).format(new Date());
@@ -80,7 +84,6 @@ function daysFor(p: Resident, m: string) {
     days[Number(x.slice(0, -1)) - 1] = x.slice(-1);
   return days.join("");
 }
-const count = (s: string, x: string) => s.split(x).length - 1;
 function App() {
   const [incoming, setIncoming] = useState<
     Result<"preview"> & { code: string }
@@ -141,12 +144,11 @@ function App() {
   }
   async function load(s: Nest, m: string) {
     const v: View = await api({ action: "read", stay: s.id, month: m + "-01" });
-    const mine = daysFor(
-      v.members.find((x) => x.id === s.me)!,
-      m,
-    );
+    const self = v.members.find((x) => x.id === s.me)!;
+    const mine = daysFor(self, m);
     setView(v);
-    setNest(s);
+    setNest({ ...s, isAdmin: self.role === "ADMIN" });
+    if (self.role === "GUEST" && tab === "Nestmates") setTab("Dashboard");
     setMonth(m);
     edit(mine);
     baseline(mine);
@@ -329,13 +331,13 @@ function App() {
         Verify your old passkey once to connect your existing Nest to this
         Google account.
       </p>
-      <button
-        className="secondary"
+      <Button
+        variant="secondary"
         disabled={pending}
         onClick={() => void run(restore)}
       >
         Restore my Nest
-      </button>
+      </Button>
     </>
   ) : null;
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -351,8 +353,7 @@ function App() {
         await showInvitation(field("code"));
       } else if (page === "add" && nest) {
         const role = field("role");
-        if (role !== "OWNER" && role !== "MEMBER")
-          throw Error("Choose a responsibility");
+        if (role !== "GUEST" && role !== "MEMBER") throw Error("Choose a role");
         const result = await api({
           action: "add",
           stay: nest.id,
@@ -361,7 +362,7 @@ function App() {
           role,
         });
         await load(nest, month);
-        setTab("Housemates");
+        setTab("Nestmates");
         invite(result.code);
       } else if (page === "create") {
         const result = await api({
@@ -388,7 +389,7 @@ function App() {
     login: "Welcome to HissaNest",
     create: "Create a Nest",
     join: "Join a Nest",
-    add: "Invite housemate",
+    add: "Invite to Nest",
   };
   const signOut = () =>
     leave() &&
@@ -400,16 +401,18 @@ function App() {
   if (page === "loading" && !error) return null;
   const form =
     page !== "loading" && page !== "home" ? (
-      <div className="welcome">
+      <div className="welcome grid grid-cols-2 max-[851px]:grid-cols-1 max-[851px]:max-w-135 overflow-hidden max-w-242.5">
         <aside>
-          <span className="eyebrow">SHARED LIVING</span>
+          <span className="text-caption font-bold text-brand-hover tracking-[.125rem]">
+            SHARED LIVING
+          </span>
           <h1>
-            One home.
+            One Nest.
             <br />
             Fair shares.
           </h1>
           <p>
-            Track who’s home, share household bills and settle up together each
+            Track availability, share Nest bills and settle up together each
             month.
           </p>
           <Illustration />
@@ -437,8 +440,8 @@ function App() {
           )}
           {page === "add" && nest && (
             <p>
-              Create a private link for {nest.name}. Your housemate can sign in
-              or register when they open it.
+              Create a private link for {nest.name}. Your invitee can sign in or
+              register when they open it.
             </p>
           )}
           {auth ? (
@@ -461,7 +464,7 @@ function App() {
                 name="code"
                 required
                 autoComplete="off"
-                placeholder="Paste the link from your housemate"
+                placeholder="Paste the link from your Nest admin"
               />
             </label>
           ) : (
@@ -489,31 +492,35 @@ function App() {
                 </>
               )}
               <label>
-                {page === "add" ? "Housemate’s name" : "Your name"}
+                {page === "add" ? "Invitee’s name" : "Your name"}
                 <input name="person" required maxLength={60} />
               </label>
               <DateField label="Member since" initial={month + "-01"} />
               {page === "add" && (
                 <label>
-                  Responsibility
+                  Nest role
                   <span className="select-box">
                     <select name="role">
-                      <option value="OWNER">Owner · shares common bills</option>
-                      <option value="MEMBER">Member · selected expenses</option>
+                      <option value="MEMBER">
+                        Member · shares common bills
+                      </option>
+                      <option value="GUEST">
+                        Guest · only their own transactions
+                      </option>
                     </select>
                   </span>
                 </label>
               )}
               <small>
-                Owners share rent, electricity, Wi-Fi, maid and cook costs even
-                while away.
+                Residents share rent, maintenance, electricity, Wi-Fi, maid and
+                cook costs even while away.
               </small>
             </>
           )}
           {auth ? (
             googleButton(true)
           ) : (
-            <button className="primary" disabled={pending}>
+            <Button disabled={pending}>
               {pending
                 ? "Please wait…"
                 : page === "add"
@@ -524,12 +531,12 @@ function App() {
                       ? "Review invitation"
                       : titles[page]}
               <ArrowRight size={17} />
-            </button>
+            </Button>
           )}
           {incoming && (
-            <button
+            <Button
               type="button"
-              className="link"
+              variant="link"
               disabled={pending}
               onClick={() => {
                 clearInvitation();
@@ -539,12 +546,12 @@ function App() {
               }}
             >
               Decline for now
-            </button>
+            </Button>
           )}
           {page === "accept" && (
-            <button
+            <Button
               type="button"
-              className="link"
+              variant="link"
               disabled={pending}
               onClick={() =>
                 void run(async () => {
@@ -557,22 +564,22 @@ function App() {
               }
             >
               Switch account
-            </button>
+            </Button>
           )}
           {(page === "create" || page === "join") && (
-            <button
+            <Button
               type="button"
               disabled={pending}
-              className="link"
+              variant="link"
               onClick={() => nav(page === "join" ? "create" : "join")}
             >
               {page === "join"
                 ? "Create a Nest instead"
                 : "Have an invitation? Join a Nest"}
-            </button>
+            </Button>
           )}
           {auth && (
-            <small className="secure">
+            <small className="secure justify-center mt-2 pt-6 text-caption border-0 border-t border-solid border-line">
               <ShieldCheck size={17} />
               {local
                 ? prismaPreview
@@ -588,11 +595,11 @@ function App() {
     <>
       {error && <p role="alert">{error}</p>}
       {code && (
-        <section className="invite">
+        <Card className="invite">
           <b>Single-use invitation · valid for 48 hours</b>
           <p>
-            Share this link privately with your housemate. Anyone with the link
-            can claim their place.
+            Share this link privately with the person you invited. Anyone with
+            the link can claim their place.
           </p>
           <code>{invitationURL(location.origin, code)}</code>
           <button
@@ -609,11 +616,11 @@ function App() {
             Copy invitation link
           </button>
           <button onClick={() => invite("")}>Dismiss</button>
-        </section>
+        </Card>
       )}
       <div role="status" aria-atomic="true">
         {note && (
-          <div className="success-toast">
+          <div className="success-toast fixed z-10 flex items-center gap-2.5 w-max max-w-[calc(100vw-32px)] rounded-xl bg-ink px-4.5 py-3 text-body font-medium text-surface pointer-events-none shadow-float">
             <CircleCheck size={18} aria-hidden="true" />
             {note}
           </div>
@@ -625,7 +632,7 @@ function App() {
     return (
       <>
         <header>
-          <div className="wrap bar">
+          <div className="wrap flex items-center justify-between gap-2.5 h-19 max-[720px]:h-16">
             <div className="logo">
               <Logo />
             </div>
@@ -637,9 +644,7 @@ function App() {
         <main className="wrap" aria-busy={pending}>
           {feedback}
           {nests && !incoming && recoveryActions && (
-            <section className="settings restore-nest">
-              {recoveryActions}
-            </section>
+            <Card className="settings restore-nest">{recoveryActions}</Card>
           )}
           {form}
           {error && page === "loading" && (
@@ -737,63 +742,92 @@ function App() {
     />
   );
 
-  const housemates = (
-    <section id="housemates">
-      {nest.isAdmin && view.members.length === 1 && (
-        <p className="only-person">
-          You’re the first resident. Use <b>Invite housemate</b> to create a
-          link for someone else.
-        </p>
-      )}
-      {view.members.map((m) => {
-        const d = m.id === nest.me ? days : daysFor(m, month);
-        return (
-          <div className="person" key={m.id}>
-            <span>{m.name[0].toUpperCase()}</span>
-            <div>
-              <b>
-                {m.name}
-                {m.id === nest.me ? " (you)" : ""}
-              </b>
-              <small>
-                {m.role === "OWNER" ? "Owner" : "Member"} ·{" "}
-                {m.home ?? count(d, "H")} home · {m.away ?? count(d, "A")} away
-                · {count(d, "?") - (m.home ?? 0) - (m.away ?? 0)} unknown
-              </small>
-              {!m.linked && nest.isAdmin && (
-                <button
-                  className="link"
-                  disabled={pending}
-                  onClick={() =>
-                    run(async () =>
-                      invite(
-                        (
-                          await api({
-                            action: "invite",
-                            stay: nest.id,
-                            member: m.id,
-                          })
-                        ).code,
-                      ),
-                    )
+  const nestmates = (
+    <Nestmates
+      key={nest.id}
+      nest={nest}
+      members={view.members}
+      expenses={view.expenses}
+      photo={photo.src}
+      daysForMember={(m) => (m.id === nest.me ? days : daysFor(m, month))}
+      actions={(m) =>
+        nest.isAdmin &&
+        m.role !== "ADMIN" &&
+        !m.end && (
+          <NestmateActions
+            person={m}
+            busy={pending}
+            choose={(action) => {
+              const role = m.role === "GUEST" ? "MEMBER" : "GUEST";
+              const prompts = {
+                changeRole:
+                  "Make " +
+                  m.name +
+                  " a " +
+                  roleLabel[role] +
+                  "? " +
+                  (role === "MEMBER"
+                    ? "They will see all Nest history and share common bills."
+                    : "They will see only their own transactions and stop sharing automatic bills.") +
+                  " Existing splits stay unchanged.",
+                transferAdmin:
+                  "Make " +
+                  m.name +
+                  " the Nest admin? You’ll remain a member and lose admin privileges.",
+                removeMember:
+                  "Remove " +
+                  m.name +
+                  " from " +
+                  nest.name +
+                  "? They will lose access and their past transactions will stay in the Nest.",
+                invite:
+                  "Replace the invitation for " +
+                  m.name +
+                  "? Their old link will stop working.",
+              };
+              if (!confirm(prompts[action])) return;
+              void run(async () => {
+                const target = { stay: nest.id, member: m.id };
+                if (action === "invite") {
+                  invite((await api({ action, ...target })).code);
+                  return;
+                }
+                if (action === "transferAdmin") {
+                  await api({ action, ...target });
+                  await refresh(nest.id);
+                  setTab("Nestmates");
+                  notice(m.name + " is now the Nest admin.");
+                  return;
+                }
+                if (action === "removeMember") {
+                  try {
+                    await api({ action, ...target });
+                  } catch (err) {
+                    if (err instanceof RequestFailure && err.status === 422)
+                      throw Error(
+                        m.name +
+                          " still has an outstanding amount in the Nest. Settle all amounts they owe or are owed before removing them.",
+                      );
+                    throw err;
                   }
-                >
-                  Replace invitation
-                </button>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      <p className="info">
-        Owners share rent, electricity, Wi-Fi, maid and cook costs even when
-        away. Unknown days remain unconfirmed.
-      </p>
-    </section>
+                } else await api({ action, ...target, role });
+                await load(nest, month);
+                notice(
+                  action === "removeMember"
+                    ? m.name + " was removed from the Nest."
+                    : "Role changed",
+                );
+              });
+            }}
+          />
+        )
+      }
+    />
   );
 
   return (
     <Workspace
+      key={nest.id}
       photo={photo}
       nest={nest}
       nests={nests}
@@ -825,7 +859,7 @@ function App() {
       recovery={recoveryActions}
       signOut={signOut}
       calendar={calendar}
-      housemates={housemates}
+      nestmates={nestmates}
       art={<Illustration />}
       feedback={feedback}
       overlay={form}

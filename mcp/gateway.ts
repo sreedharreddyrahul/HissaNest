@@ -16,7 +16,16 @@ export function gateway(
     metadata = base + "/.well-known/oauth-protected-resource/mcp";
   const scopes = ["stays:read", "ledger:read", "availability:read"];
   if (process.env.MCP_WRITES_ENABLED === "true")
-    scopes.push("expenses:write", "availability:write", "settlements:write");
+    scopes.push(
+      "expenses:write",
+      "availability:write",
+      "settlements:write",
+      "expenses:delete",
+      "onboarding:write",
+      "members:write",
+      "months:finalize",
+      "settlements:undo",
+    );
   const error = (status: number) =>
     new Response(null, {
       status,
@@ -46,7 +55,13 @@ export function gateway(
       return error(403);
     if (url.pathname === "/healthz" && req.method === "GET")
       return Response.json({ ok: true, version: 1 });
-    if (url.pathname === new URL(metadata).pathname && req.method === "GET")
+    if (
+      [
+        new URL(metadata).pathname,
+        "/.well-known/oauth-protected-resource",
+      ].includes(url.pathname) &&
+      req.method === "GET"
+    )
       return Response.json({
         resource,
         authorization_servers: [issuer],

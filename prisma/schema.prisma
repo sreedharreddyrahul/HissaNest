@@ -5,7 +5,7 @@ datasource db {
 }
 
 enum Responsibility {
-  OWNER
+  GUEST
   MEMBER
   @@schema("hissanest")
 }

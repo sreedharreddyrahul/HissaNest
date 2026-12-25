@@ -1,31 +1,21 @@
 /* This sibling of the React root is visible from first paint through account loading. */
 .nest-loader {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  align-content: center;
+  @apply fixed inset-0 z-10 grid place-items-center content-center pointer-events-none;
   background:
     radial-gradient(ellipse at 38% 36%, #ece7ff 0%, transparent 46%),
     radial-gradient(ellipse at 69% 64%, #e4f9f4 0%, transparent 40%), #fafaff;
-  pointer-events: none;
 }
 #root:not(:empty) + .nest-loader {
+  @apply invisible hidden;
   opacity: 0;
-  visibility: hidden;
-  display: none;
 }
 .nest-emblem {
+  @apply aspect-square grid place-items-center mb-3;
   width: clamp(152px, 26vmin, 204px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  margin-bottom: 12px;
 }
 .nest-house {
+  @apply overflow-visible;
   width: 54%;
-  overflow: visible;
   filter: drop-shadow(0 5px 6px #4424961c);
 }
 .nest-loader strong {
@@ -34,10 +24,8 @@
   font-weight: 800;
 }
 .nest-loader span {
-  margin-top: 8px;
+  @apply mt-2 text-body font-medium;
   color: #655e80;
-  font-size: 14px;
-  font-weight: 500;
 }
 @media (prefers-reduced-motion: no-preference) {
   #root:not(:empty) + .nest-loader {

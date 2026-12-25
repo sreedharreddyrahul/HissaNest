@@ -1,6 +1,14 @@
+import { Button, Card, EmptyState, Row, Tabs } from "./ui.tsx";
+import {
+  CategoryDonut,
+  MerchantBreakdown,
+  PersonList,
+} from "./expense-breakdown.tsx";
+import { RowActions } from "./row-actions.tsx";
+import { nestSpending, projectionExpenses } from "../domain/trends.ts";
 import { displayDate } from "../shared/dates.ts";
 import { useState } from "react";
-import { ArrowUpRight, ChevronDown, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, Search, Trash2, X, Pencil, Store } from "lucide-react";
 import { categories, type Expense, type Kind } from "../domain/ledger.ts";
 import {
   MerchantPicker,
@@ -10,7 +18,6 @@ import {
   type Tag,
 } from "./merchants.tsx";
 import type { LedgerCommand } from "./api.ts";
-import "./expenses.css";
 
 const money = (n: number) =>
   "₹" +
@@ -18,44 +25,34 @@ const money = (n: number) =>
     minimumFractionDigits: n % 100 ? 2 : 0,
     maximumFractionDigits: 2,
   });
-const palette = [
-  "#7454ef",
-  "#24ac94",
-  "#ffa453",
-  "#a9b8d2",
-  "#d06bb1",
-  "#4482dc",
-  "#9276aa",
-  "#789437",
-];
-const views = ["All expenses", "Paid by me", "My share"] as const;
+const views = ["My share", "Paid by me", "All expenses", "By person"] as const;
 type Props = {
+  guest: boolean;
+  initialAll: boolean;
+  onEdit: (e: Expense) => void;
   expenses: Expense[];
   me: string;
   name: (id: string) => string;
   busy: boolean;
   locked: boolean;
-  due: number;
   shareLabel: (expense: Expense, id: string) => string;
-  paid: number;
-  share: number;
-  balances: () => void;
   post: (data: LedgerCommand, message: string) => Promise<boolean>;
 };
 export function Expenses({
+  guest,
+  initialAll,
+  onEdit,
   expenses,
   me,
   name,
   busy,
   locked,
   shareLabel,
-  due,
-  paid,
-  share,
-  balances,
   post,
 }: Props) {
-  const [view, tab] = useState<(typeof views)[number]>(views[0]),
+  const [view, tab] = useState<(typeof views)[number]>(
+      initialAll ? "All expenses" : views[0],
+    ),
     [query, search] = useState(""),
     [filter, setFilter] = useState<Tag>(null),
     [kind, category] = useState<Kind>(),
@@ -64,9 +61,10 @@ export function Expenses({
     [failed, fail] = useState(false);
   const q = query.trim().toLowerCase().replace(/[₹,]/g, "");
   const mine = view === "My share";
-  const visible = expenses.filter(
+  const byPerson = view === "By person" && !guest;
+  const source = byPerson ? nestSpending(expenses).shared : expenses;
+  const matches = source.filter(
     (e) =>
-      (!filter || tagKey(e.merchant) === tagKey(filter)) &&
       (!kind || e.kind === kind) &&
       (view !== "Paid by me" || e.payer === me) &&
       (!mine || e.shares[me]) &&
@@ -76,11 +74,15 @@ export function Expenses({
         e.amount / 100,
         categories[e.kind],
         name(e.payer),
+        ...(byPerson ? Object.keys(e.shares).map(name) : []),
       ]
         .join(" ")
         .toLowerCase()
         .includes(q),
   );
+  const visible = filter
+    ? matches.filter((e) => tagKey(e.merchant) === tagKey(filter))
+    : matches;
   const days = new Map<string, Expense[]>();
   for (const e of visible) {
     if (!days.has(e.date)) days.set(e.date, []);
@@ -88,33 +90,22 @@ export function Expenses({
   }
   const subtotal = (list: Expense[]) =>
     money(list.reduce((s, e) => s + (mine ? e.shares[me] : e.amount), 0));
-  const total = expenses.reduce((s, e) => s + e.amount, 0);
-  const amounts = new Map<Kind, number>();
-  for (const e of expenses)
-    amounts.set(e.kind, (amounts.get(e.kind) ?? 0) + e.amount);
-  let offset = 0;
-  const breakdown = [...amounts]
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, value], i) => {
-      const start = offset,
-        pct = (100 * value) / total;
-      offset += pct;
-      return {
-        key,
-        value,
-        pct,
-        color: palette[i % palette.length],
-        stop: palette[i % palette.length] + " " + start + "% " + offset + "%",
-      };
-    });
-  const active = q || filter || kind || view !== views[0];
+  const active = q || filter || kind;
+  const viewKey = JSON.stringify([view, q, kind, tagKey(filter)]);
   return (
-    <div className="expense-view">
-      <section className="expense-feed">
-        <div className="feed-tools">
-          <label>
+    <div className="expense-layout grid gap-3.5 desktop:grid-cols-[minmax(0,1fr)_clamp(310px,35%,395px)] desktop:gap-4.5">
+      <Card className="expense-feed @container tabular-nums flex flex-col min-h-0">
+        <Tabs
+          label="Monthly expenses"
+          options={views.filter((v) => !guest || v !== "By person")}
+          value={view}
+          onChange={tab}
+        />
+        <div className="feed-tools flex items-center gap-2.5 @max-[530px]:flex-wrap @max-[530px]:gap-2">
+          <label className="flex items-center gap-2.5 flex-1 min-w-0 bg-canvas rounded-xl px-3 text-muted @max-[530px]:basis-full focus-within:outline-solid focus-within:outline-2 focus-within:outline-brand">
             <Search size={18} />
             <input
+              className="border-0 bg-transparent px-0 py-3 font-normal text-body focus:outline-none"
               type="search"
               aria-label="Search expenses"
               value={query}
@@ -128,16 +119,28 @@ export function Expenses({
             tag={filter}
             choose={setFilter}
           />
-        </div>
-        <div className="feed-tabs">
-          {views.map((v) => (
-            <button key={v} aria-pressed={view === v} onClick={() => tab(v)}>
-              {v}
-            </button>
-          ))}
-          <small>
-            {visible.length} expense{visible.length === 1 ? "" : "s"}
-          </small>
+          <div className="relative w-39 min-w-0 @max-[530px]:flex-1">
+            <select
+              className="w-full appearance-none text-ellipsis rounded-xl py-2 pl-3 pr-9 text-[13px] min-h-11"
+              aria-label="Filter by category"
+              value={kind ?? ""}
+              onChange={(e) => category((e.target.value as Kind) || undefined)}
+            >
+              <option value="">All categories</option>
+              {[...new Set(expenses.map((e) => e.kind))]
+                .sort((a, b) => categories[a].localeCompare(categories[b]))
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {categories[k]}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown
+              className="absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none text-muted"
+              size={16}
+              aria-hidden
+            />
+          </div>
         </div>
         {active && (
           <div className="feed-filters" aria-live="polite">
@@ -151,234 +154,229 @@ export function Expenses({
                 {categories[kind]} <X size={14} />
               </button>
             )}
+            <span>
+              {visible.length} matching{" "}
+              {visible.length === 1 ? "expense" : "expenses"}
+            </span>
             <b>
               {mine ? "Your share" : "Total"} · {subtotal(visible)}
             </b>
           </div>
         )}
-        {!visible.length && (
-          <div className="empty">
-            <h3>
-              {active ? "No matching expenses" : "No expenses this month"}
-            </h3>
-            {active ? (
-              <button
-                className="link"
-                onClick={() => {
-                  search("");
-                  setFilter(null);
-                  category(undefined);
-                  tab(views[0]);
-                }}
-              >
-                Clear filters
+        <div
+          className="expense-scroll overflow-y-auto pr-1 -mr-1 max-h-[clamp(220px,32dvh,410px)] desktop:max-h-none desktop:flex-1"
+          role="region"
+          aria-label={view + " list"}
+          tabIndex={0}
+          key={viewKey}
+          onScroll={(e) =>
+            e.currentTarget
+              .querySelector<HTMLElement>(".row-options:popover-open")
+              ?.hidePopover()
+          }
+        >
+          {!visible.length && (
+            <EmptyState>
+              <h3>
+                {active
+                  ? "No matching expenses"
+                  : !expenses.length
+                    ? "No expenses this month"
+                    : mine
+                      ? "No shares this month"
+                      : byPerson
+                        ? "No shared bills this month"
+                        : "No expenses paid by you"}
+              </h3>
+              {active ? (
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    search("");
+                    setFilter(null);
+                    category(undefined);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : !expenses.length ? (
+                <p>
+                  {locked
+                    ? "This month is finalized."
+                    : "Shared purchases will appear here."}
+                </p>
+              ) : null}
+            </EmptyState>
+          )}
+          {byPerson
+            ? visible.length > 0 && (
+                <PersonList expenses={visible} name={name} />
+              )
+            : [...days].map(([date, list]) => (
+                <div key={date}>
+                  <div className="feed-date">
+                    {displayDate(date)}
+                    <b>{subtotal(list)}</b>
+                  </div>
+                  {list.map((e) => {
+                    const own = e.payer === me,
+                      part = e.shares[me] ?? 0,
+                      lent = own && e.amount > part;
+                    return (
+                      <div
+                        className="expense-row flex items-start [&>details]:min-w-0 [&>details]:flex-1"
+                        key={e.id}
+                      >
+                        <details>
+                          <summary>
+                            <MerchantIcon tag={e.merchant} />
+                            <span>
+                              {e.merchant?.name || e.title}
+                              <small>
+                                {e.merchant && e.title !== e.merchant.name
+                                  ? e.title
+                                  : categories[e.kind]}{" "}
+                                · {name(e.payer)} paid
+                              </small>
+                            </span>
+                            <strong>
+                              {money(mine ? part : e.amount)}
+                              <small className={!mine && lent ? "credit" : ""}>
+                                {mine
+                                  ? "of " + money(e.amount)
+                                  : lent
+                                    ? "You lent " + money(e.amount - part)
+                                    : part
+                                      ? "Your share " + money(part)
+                                      : "Not included"}
+                              </small>
+                            </strong>
+                            <ChevronDown size={15} />
+                          </summary>
+                          <div className="shares">
+                            <small>
+                              {categories[e.kind]} · {name(e.payer)} paid{" "}
+                              {money(e.amount)} · Equal split
+                            </small>
+                            {Object.entries(e.shares).map(([id, value]) => (
+                              <Row key={id}>
+                                {shareLabel(e, id)}
+                                <b>{money(value)}</b>
+                              </Row>
+                            ))}
+                          </div>
+                        </details>
+                        {!locked && own && (
+                          <RowActions label={e.title} busy={busy}>
+                            <button onClick={() => onEdit(e)}>
+                              <Pencil size={16} />
+                              Edit expense
+                            </button>
+                            <button
+                              onClick={() => {
+                                fail(false);
+                                choose(e.merchant ?? null);
+                                setEdit(e);
+                              }}
+                            >
+                              <Store size={16} />
+                              {e.merchant ? "Change merchant" : "Add merchant"}
+                            </button>
+                            <button
+                              className="destructive"
+                              onClick={() =>
+                                confirm(
+                                  "Remove this expense and all its shares?",
+                                ) &&
+                                void post(
+                                  { action: "removeExpense", expense: e.id },
+                                  "Expense removed",
+                                )
+                              }
+                            >
+                              <Trash2 size={16} />
+                              Remove expense
+                            </button>
+                          </RowActions>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+        </div>
+        {edit && (
+          <Sheet
+            label="Edit merchant"
+            busy={busy}
+            close={() => setEdit(undefined)}
+          >
+            <Row>
+              <h2>Edit merchant</h2>
+              <button disabled={busy} onClick={() => setEdit(undefined)}>
+                Cancel
               </button>
-            ) : (
-              <p>
-                {locked
-                  ? "This month is finalized."
-                  : "Shared purchases will appear here."}
+            </Row>
+            <p>
+              {edit.title} · {money(edit.amount)}
+            </p>
+            <MerchantPicker
+              expenses={expenses}
+              tag={tag}
+              choose={choose}
+              onlyKind={edit.kind}
+            />
+            {failed && (
+              <p role="alert">
+                Could not save. Refresh the month and check the current expense.
               </p>
             )}
-          </div>
-        )}
-        {[...days].map(([date, list]) => (
-          <div key={date}>
-            <div className="feed-date">
-              {displayDate(date)}
-              <b>{subtotal(list)}</b>
-            </div>
-            {list.map((e) => {
-              const own = e.payer === me,
-                part = e.shares[me] ?? 0,
-                lent = own && e.amount > part;
-              return (
-                <details key={e.id}>
-                  <summary>
-                    <MerchantIcon tag={e.merchant} />
-                    <span>
-                      {e.merchant?.name || e.title}
-                      <small>
-                        {e.merchant && e.title !== e.merchant.name
-                          ? e.title
-                          : categories[e.kind]}{" "}
-                        · {name(e.payer)} paid
-                      </small>
-                    </span>
-                    <strong>
-                      {money(mine ? part : e.amount)}
-                      <small className={!mine && lent ? "credit" : ""}>
-                        {mine
-                          ? "of " + money(e.amount)
-                          : lent
-                            ? "You lent " + money(e.amount - part)
-                            : part
-                              ? "Your share " + money(part)
-                              : "Not included"}
-                      </small>
-                    </strong>
-                    <ChevronDown size={15} />
-                  </summary>
-                  <div className="shares">
-                    <small>
-                      {categories[e.kind]} · {name(e.payer)} paid{" "}
-                      {money(e.amount)} · Equal split
-                    </small>
-                    {Object.entries(e.shares).map(([id, value]) => (
-                      <div className="bar" key={id}>
-                        {shareLabel(e, id)}
-                        <b>{money(value)}</b>
-                      </div>
-                    ))}
-                    {!locked && own && (
-                      <div className="bar">
-                        <button
-                          className="link"
-                          disabled={busy}
-                          onClick={() => {
-                            fail(false);
-                            choose(e.merchant ?? null);
-                            setEdit(e);
-                          }}
-                        >
-                          {e.merchant ? "Change merchant" : "Add merchant"}
-                        </button>
-                        <button
-                          className="remove"
-                          disabled={busy}
-                          onClick={() =>
-                            confirm(
-                              "Remove this expense and all its shares?",
-                            ) &&
-                            void post(
-                              { action: "removeExpense", expense: e.id },
-                              "Expense removed",
-                            )
-                          }
-                        >
-                          <Trash2 size={15} />
-                          Remove expense
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </details>
-              );
-            })}
-          </div>
-        ))}
-      </section>
-      <div className="expense-side">
-        <div className="balance-card">
-          <div className="balance-copy">
-            {due > 0
-              ? "You’re owed"
-              : due < 0
-                ? "You owe"
-                : expenses.length
-                  ? "You’re settled up"
-                  : "Your balance"}
-            <strong>{money(Math.abs(due))}</strong>
-            <button onClick={balances} disabled={busy}>
-              View balances <ArrowUpRight size={16} />
-            </button>
-          </div>
-          <div className="balance-metrics">
-            <div>
-              You paid<b>{money(paid)}</b>
-            </div>
-            <div>
-              Your share<b>{money(share)}</b>
-            </div>
-          </div>
-        </div>
-        <section className="spend">
-          <h2>
-            Group spending <small>{money(total)}</small>
-          </h2>
-          {total > 0 && (
-            <>
-              <div
-                className="ring"
-                style={{
-                  background:
-                    "conic-gradient(" +
-                    breakdown.map((b) => b.stop).join(",") +
-                    ")",
-                }}
-              >
-                <div>
-                  <small>Total spent</small>
-                  <b>{money(total)}</b>
-                </div>
-              </div>
-              <div className="legend">
-                {breakdown.map((b) => (
-                  <button
-                    key={b.key}
-                    aria-pressed={kind === b.key}
-                    onClick={() => category(kind === b.key ? undefined : b.key)}
-                  >
-                    <i style={{ background: b.color }} />
-                    {categories[b.key]}
-                    <b>{money(b.value)}</b>
-                    <small>{Math.round(b.pct)}%</small>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-      {edit && (
-        <Sheet
-          label="Edit merchant"
-          busy={busy}
-          close={() => setEdit(undefined)}
-        >
-          <div className="bar">
-            <h2>Edit merchant</h2>
-            <button disabled={busy} onClick={() => setEdit(undefined)}>
-              Cancel
-            </button>
-          </div>
-          <p>
-            {edit.title} · {money(edit.amount)}
-          </p>
-          <MerchantPicker
-            expenses={expenses}
-            tag={tag}
-            choose={choose}
-            onlyKind={edit.kind}
-          />
-          {failed && (
-            <p role="alert">
-              Could not save. Refresh the month and check the current expense.
-            </p>
-          )}
-          <button
-            className="primary"
-            disabled={busy || !tag?.id || tag.id === edit.merchant?.id}
-            onClick={async () => {
-              if (!tag?.id) return;
-              if (
-                await post(
-                  {
-                    action: "setExpenseMerchant",
-                    expense: edit.id,
-                    merchant: { id: tag.id },
-                  },
-                  "Merchant updated",
+            <Button
+              disabled={busy || !tag?.id || tag.id === edit.merchant?.id}
+              onClick={async () => {
+                if (!tag?.id) return;
+                if (
+                  await post(
+                    {
+                      action: "setExpenseMerchant",
+                      expense: edit.id,
+                      merchant: { id: tag.id },
+                    },
+                    "Merchant updated",
+                  )
                 )
-              )
-                setEdit(undefined);
-              else fail(true);
-            }}
-          >
-            Save merchant
-          </button>
-        </Sheet>
-      )}
+                  setEdit(undefined);
+                else fail(true);
+              }}
+            >
+              Save merchant
+            </Button>
+          </Sheet>
+        )}
+      </Card>
+      <div className="flex flex-col gap-4 min-h-0 min-w-0">
+        <CategoryDonut
+          key={viewKey}
+          expenses={
+            mine ? projectionExpenses(visible, "Personal", me) : visible
+          }
+          scope={
+            (byPerson
+              ? "Shared bills"
+              : guest && view === "All expenses"
+                ? "Your transactions"
+                : view) + (active ? " · Filtered" : "")
+          }
+          filtered={!!kind}
+          select={category}
+        />
+        <MerchantBreakdown
+          expenses={matches}
+          shareOf={mine ? me : undefined}
+          selected={filter}
+          select={setFilter}
+        />
+      </div>
     </div>
   );
 }

@@ -14,7 +14,6 @@ import {
   CalendarDays,
 } from "lucide-react";
 import type { ChatRequest } from "../contracts/chat.ts";
-import "./chat.css";
 
 type Props = {
   stay: string;
@@ -39,7 +38,7 @@ const errors: Record<number, string> = {
   403: "Access denied. Check your Nest and try again.",
   409: "The month changed. Refresh before trying again.",
   413: "That request is too large. Try a shorter question.",
-  424: "Private free models are busy or unavailable. The suggested questions still work. For this message, you can retry with a free provider that may retain your messages and Nest data.",
+  424: "Free models are busy. Try again or use a suggested question.",
   422: "I couldn’t complete that request. Try one specific bill, date or person.",
   429: "Chat limit reached. Please try again later.",
   502: "The model is unavailable. Please try again later.",
@@ -66,8 +65,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
       steps.map((s) => (s.result || s.error ? s : { ...s, error })),
     );
   }
-  const [standardOnce, setStandardOnce] = useState(false);
-  const [retry, setRetry] = useState<ChatRequest>();
+
   const dialog = useRef<HTMLDialogElement>(null),
     area = useRef<HTMLTextAreaElement>(null),
     log = useRef<HTMLDivElement>(null),
@@ -94,39 +92,31 @@ export function NestChat({ stay, month, name, disabled }: Props) {
   const current = latest?.role === "user" ? latest.steps?.at(-1) : undefined;
   if (!config?.enabled) return null;
   function clear() {
-    setStandardOnce(false);
-    setRetry(undefined);
     setLines([]);
     setInput("");
     setError("");
   }
-  async function submit(standard = false) {
-    if (controller.current || (standard ? !retry : !input.trim())) return;
+  async function submit() {
+    if (controller.current || !input.trim()) return;
     const ac = new AbortController();
     controller.current = ac;
     follow.current = true;
     setBusy(true);
     setError("");
     const context = { stay, month: month + "-01" };
-    const request: ChatRequest = standard
-      ? { ...retry!, standardRoute: true }
-      : {
-          ...context,
-          ...(standardOnce && { standardRoute: true }),
-          action: "ask",
-          turn: crypto.randomUUID(),
-          message: input.trim(),
-          history: lines.slice(-6).map(({ role, content }) => ({
-            role,
-            content: content.slice(0, 2500),
-          })),
-        };
-    setRetry(undefined);
-    setStandardOnce(false);
-    if (!standard) {
-      setLines((prev) => [...prev, { role: "user", content: input.trim() }]);
-      setInput("");
-    }
+    const request: ChatRequest = {
+      ...context,
+      standardRoute: true,
+      action: "ask",
+      turn: crypto.randomUUID(),
+      message: input.trim(),
+      history: lines.slice(-6).map(({ role, content }) => ({
+        role,
+        content: content.slice(0, 2500),
+      })),
+    };
+    setLines((prev) => [...prev, { role: "user", content: input.trim() }]);
+    setInput("");
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -157,7 +147,6 @@ export function NestChat({ stay, month, name, disabled }: Props) {
       ac.signal.throwIfAborted();
       if (event.type === "error") {
         interrupt("Failed");
-        if (event.status === 424) setRetry(request);
         setError(
           errors[event.status] ?? "Ask Nest is unavailable. Try again later.",
         );
@@ -187,7 +176,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
     <>
       <button
         type="button"
-        className="ask-nest"
+        className="inline-flex items-center rounded-full px-3.5 py-2.5 text-brand-hover font-semibold whitespace-nowrap gap-1.5 bg-linear-to-r from-brand-soft to-emerald-50 border border-solid border-violet-200 hover:border-violet-400 hover:shadow-sm"
         disabled={disabled}
         onClick={() => {
           dialog.current?.showModal();
@@ -198,14 +187,9 @@ export function NestChat({ stay, month, name, disabled }: Props) {
         Ask Nest
       </button>
       {createPortal(
-        <dialog
-          onClose={() => setStandardOnce(false)}
-          className="nest-chat"
-          ref={dialog}
-          aria-labelledby="chat-title"
-        >
-          <div className="chat-head">
-            <span className="chat-star">
+        <dialog className="nest-chat" ref={dialog} aria-labelledby="chat-title">
+          <div className="chat-head flex items-center gap-2.5 border-0 border-b border-solid border-line [&>div]:min-w-0 [&>div]:flex-1 [&_small]:truncate">
+            <span className="chat-star bg-linear-to-br from-violet-400 to-brand-hover">
               <Sparkles size={22} />
             </span>
             <div>
@@ -234,7 +218,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
             </button>
           </div>
           <div
-            className="chat-log"
+            className="chat-log overflow-y-auto overscroll-contain bg-linear-to-b from-violet-50 to-white wrap-anywhere leading-normal"
             ref={log}
             onScroll={(e) => {
               const el = e.currentTarget;
@@ -249,7 +233,7 @@ export function NestChat({ stay, month, name, disabled }: Props) {
             aria-label="Conversation"
           >
             {!lines.length && (
-              <div className="chat-welcome">
+              <div className="chat-welcome pt-[6%] px-[2%]">
                 <h3>
                   What would you like
                   <br />
@@ -317,17 +301,12 @@ export function NestChat({ stay, month, name, disabled }: Props) {
                 </p>
               )}
             {error && (
-              <p className="chat-error" role="alert">
+              <p className="chat-error mt-2.5 text-negative" role="alert">
                 {error}
               </p>
             )}
-            {retry && (
-              <button className="chat-fallback" onClick={() => submit(true)}>
-                Use standard free routing for this message
-              </button>
-            )}
           </div>
-          <div className="chat-foot">
+          <div className="chat-foot px-4 pt-3 pb-4">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -371,21 +350,9 @@ export function NestChat({ stay, month, name, disabled }: Props) {
                 </button>
               )}
             </form>
-            <label className="chat-routing">
-              <input
-                type="checkbox"
-                checked={standardOnce}
-                disabled={busy}
-                onChange={(event) => setStandardOnce(event.target.checked)}
-              />
-              <small>
-                Use standard free routing for this message. Providers may retain
-                messages and Nest data.
-              </small>
-            </label>
             <small>
-              AI questions send recent messages and relevant Nest data to
-              OpenRouter and its provider.
+              Ask Nest uses free models through OpenRouter. Providers may retain
+              recent messages and relevant Nest data.
             </small>
           </div>
         </dialog>,

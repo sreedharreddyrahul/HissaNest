@@ -24,6 +24,16 @@ const issuer = await (
   await check(app + "/.well-known/oauth-authorization-server", 200)
 ).json();
 assert.equal(issuer.issuer, app);
+assert.equal(issuer.registration_endpoint, app + "/oauth/register");
+assert.ok(issuer.grant_types_supported.includes("refresh_token"));
+assert.deepEqual(
+  [...resource.scopes_supported].sort(),
+  [...issuer.scopes_supported].sort(),
+);
+assert.ok(resource.scopes_supported.includes("settlements:undo"));
+await check(issuer.registration_endpoint, 400, {
+  redirect_uris: ["https://example.invalid/"],
+});
 await check(issuer.authorization_endpoint, 200);
 const call = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 assert.ok(

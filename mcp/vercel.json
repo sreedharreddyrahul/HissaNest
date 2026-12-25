@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/index" },
     { "source": "/mcp", "destination": "/api/index" },
     { "source": "/healthz", "destination": "/api/index" },
     {

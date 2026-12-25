@@ -49,7 +49,7 @@ export function Profile({ photo, name, role, busy, signOut }: Props) {
       <button
         type="button"
         ref={trigger}
-        className="profile-trigger"
+        className="profile-trigger has-[img]:p-0 [&_img]:size-full [&_img]:rounded-full [&_img]:object-cover"
         aria-label={name ? "Profile for " + name : "Profile"}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -62,7 +62,10 @@ export function Profile({ photo, name, role, busy, signOut }: Props) {
         )}
       </button>
       {open && (
-        <div className="profile-card" id={id}>
+        <div
+          className="absolute right-0 top-[calc(100%+10px)] z-6 w-[min(224px,88vw)] rounded-2xl border border-solid border-line bg-surface p-1.5 shadow-float [&>div]:wrap-anywhere [&>div]:p-3 [&>small]:mt-1 [&>button]:w-full [&>button]:text-negative [&>button]:rounded-control [&>button]:justify-start [&>button]:p-3 [&>button:hover]:bg-rose-50"
+          id={id}
+        >
           <div>
             <b>{name || "My account"}</b>
             {role && <small>{role}</small>}

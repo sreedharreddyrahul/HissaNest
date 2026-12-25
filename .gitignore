@@ -166,3 +166,4 @@ demo/public/app.*
 demo/public/*.woff2
 .vercel/
 .DS_Store
+src/client/tailwind.generated.css

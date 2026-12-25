@@ -1,3 +1,4 @@
+import { Row } from "./ui.tsx";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
   Search,
@@ -162,7 +163,7 @@ export function MerchantPicker({
     const item = items?.find((m) => m.id === merchant.id);
     const group = item
       ? ["RENT", "SOCIETY_MAINTENANCE"].includes(item.suggestedKind)
-        ? "Housing"
+        ? "Nest"
         : categories[item.suggestedKind]
       : merchant.id
         ? "Other"
@@ -257,7 +258,7 @@ export function MerchantPicker({
       )}
       {open && (
         <Sheet label={label} close={() => show(false)}>
-          <div className="bar">
+          <Row>
             <h2>{label}</h2>
             <button
               type="button"
@@ -266,7 +267,7 @@ export function MerchantPicker({
             >
               <X />
             </button>
-          </div>
+          </Row>
           <input
             autoFocus
             aria-label="Search merchants"
