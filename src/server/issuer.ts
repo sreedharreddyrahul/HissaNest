@@ -4,8 +4,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Transaction, Query } from "./db.ts";
 import { execute, scopes, ToolError } from "./tools.ts";
-const client = "hissanest-inspector-dev",
-  resource = "https://hissanest-mcp-dev.vercel.app/mcp";
+export const mcpOrigins = new Map([
+  [
+    "https://hissanest-dev.vercel.app",
+    "https://hissanest-mcp-dev.vercel.app/mcp",
+  ],
+  ["https://hissanest.vercel.app", "https://hissanest-mcp.vercel.app/mcp"],
+]);
 const redirects = [
   "http://localhost:6274/oauth/callback",
   "http://localhost:6274/oauth/callback/debug",
@@ -15,7 +20,7 @@ const redirects = [
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const random = () => randomBytes(32).toString("base64url");
 const opaque = z.string().regex(/^[\w-]{43}$/);
-const auth = (supported: string[]) =>
+const auth = (supported: string[], resource: string) =>
   z.object({
     client_id: z.string().min(1).max(100),
     redirect_uri: z.string().max(512),
@@ -92,8 +97,13 @@ async function register(q: Query, input: unknown) {
   );
   return reply({ ...data, client_id }, 201);
 }
-async function registrationFor(q: Query, id: string) {
-  if (id === client)
+async function registrationFor(q: Query, id: string, resource: string) {
+  if (
+    id ===
+    (resource === "https://hissanest-mcp.vercel.app/mcp"
+      ? "hissanest-inspector"
+      : "hissanest-inspector-dev")
+  )
     return { label: "MCP Inspector", redirects, can_refresh: true };
   const [row] = await q(
     "SELECT label,redirects,can_refresh FROM mcp_client WHERE id=$1",
@@ -115,7 +125,7 @@ async function issue(q: Query, row: Record<string, any>, access: string) {
     scope: row.scopes.join(" "),
   });
 }
-async function rotate(q: Query, b: Record<string, string>) {
+async function rotate(q: Query, b: Record<string, string>, resource: string) {
   if (
     !b.client_id ||
     !opaque.safeParse(b.refresh_token).success ||
@@ -141,11 +151,11 @@ async function rotate(q: Query, b: Record<string, string>) {
   await q("DELETE FROM mcp_ticket WHERE grant_id=$1", [row.id]);
   return issue(q, row, random());
 }
-async function redeem(q: Query, b: Record<string, string>) {
-  if (b.grant_type === "refresh_token") return rotate(q, b);
+async function redeem(q: Query, b: Record<string, string>, resource: string) {
+  if (b.grant_type === "refresh_token") return rotate(q, b, resource);
   const client = b.client_id;
   if (!client) return bad();
-  const registered = await registrationFor(q, client);
+  const registered = await registrationFor(q, client, resource);
   if (!registered) return bad(400, "invalid_client");
   const redirects: string[] = registered.redirects;
   if (
@@ -225,6 +235,7 @@ export function issuer(
   verifier: string,
   writes = process.env.MCP_WRITES_ENABLED === "true",
 ) {
+  const resource = mcpOrigins.get(origin);
   const reads = [...scopes, "reports:read", "history:read", "budgets:read"];
   const supported = writes ? [...reads, ...writeScopes] : reads;
   return async (req: Request) => {
@@ -232,7 +243,7 @@ export function issuer(
       const url = new URL(req.url),
         path = url.pathname;
       if (
-        origin !== "https://hissanest-dev.vercel.app" ||
+        !resource ||
         url.origin !== origin ||
         !/^[a-f0-9]{64}$/.test(verifier)
       )
@@ -261,7 +272,8 @@ export function issuer(
       if (path === "/oauth/token" || path === "/oauth/revoke") {
         if (type !== "application/x-www-form-urlencoded") return bad();
         const b = fields(new URLSearchParams(raw));
-        if (path === "/oauth/token") return await tx((q) => redeem(q, b));
+        if (path === "/oauth/token")
+          return await tx((q) => redeem(q, b, resource));
         if (!b.client_id || !b.token) return bad();
         await tx((q) =>
           q(
@@ -340,7 +352,7 @@ export function issuer(
                 },
                 operation.name,
                 operation.args,
-                writes,
+                writes ? origin : false,
               ),
             );
           } catch (e) {
@@ -380,6 +392,7 @@ export function issuer(
               q,
               user.account,
               resource,
+              origin,
               z.uuid().parse(b.id),
               b.action,
               b.invitation,
@@ -393,18 +406,18 @@ export function issuer(
             .max(supported.length)
             .parse(b.scopes);
           const [changed] = await q(
-            "UPDATE mcp_grant SET scopes=$3 WHERE id=$1 AND account=$2 AND $3::text[] <@ scopes AND access IS NOT NULL RETURNING id",
-            [id, user.account, [...new Set(reduced)]],
+            "UPDATE mcp_grant SET scopes=$3 WHERE id=$1 AND account=$2 AND $3::text[] <@ scopes AND access IS NOT NULL AND resource=$4 RETURNING id",
+            [id, user.account, [...new Set(reduced)], resource],
           );
           if (!changed) return bad(403);
           await q("DELETE FROM mcp_ticket WHERE grant_id=$1", [id]);
           return reply({});
         }
         if (b.action === "disconnect") {
-          await q("DELETE FROM mcp_grant WHERE account=$1 AND id=$2", [
-            user.account,
-            z.uuid().parse(b.id),
-          ]);
+          await q(
+            "DELETE FROM mcp_grant WHERE account=$1 AND id=$2 AND resource=$3",
+            [user.account, z.uuid().parse(b.id), resource],
+          );
           return reply({});
         }
         if (b.action === "connections")
@@ -414,10 +427,10 @@ export function issuer(
               [user.account, resource],
             ),
           );
-        const params = auth(supported).parse(
+        const params = auth(supported, resource).parse(
           fields(new URLSearchParams(z.string().parse(b.query))),
         );
-        const registered = await registrationFor(q, params.client_id);
+        const registered = await registrationFor(q, params.client_id, resource);
         if (!registered || !registered.redirects.includes(params.redirect_uri))
           return bad(400, "invalid_client");
         const choices = await q(

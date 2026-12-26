@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
-const app = "https://hissanest-dev.vercel.app",
-  server = "https://hissanest-mcp-dev.vercel.app";
+const production = process.argv.includes("--production");
+const app = production
+    ? "https://hissanest.vercel.app"
+    : "https://hissanest-dev.vercel.app",
+  server = production
+    ? "https://hissanest-mcp.vercel.app"
+    : "https://hissanest-mcp-dev.vercel.app";
 async function check(path, status, body, headers = {}) {
   const r = await fetch(path, {
     redirect: "error",

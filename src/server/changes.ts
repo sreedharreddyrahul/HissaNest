@@ -733,7 +733,7 @@ async function plan(
   };
 }
 type Row = Record<string, any>;
-function summary(row: Row) {
+function summary(row: Row, origin: string) {
   const status =
     row.status === "PENDING" && row.expired ? "EXPIRED" : row.status;
   return result.parse({
@@ -742,8 +742,7 @@ function summary(row: Row) {
     expiresAt: new Date(row.expires).toISOString(),
     ...(status === "PENDING"
       ? {
-          reviewUrl:
-            "https://hissanest-dev.vercel.app/connected-apps?review=" + row.id,
+          reviewUrl: origin + "/connected-apps?review=" + row.id,
         }
       : {}),
     ...(row.receipt ? { receipt: row.receipt } : {}),
@@ -754,6 +753,7 @@ export async function requestChange(
   g: Grant,
   name: string,
   input: unknown,
+  origin: string,
 ) {
   const tool = available(g).find((t) => t.name === name);
   requireValue(tool, "FORBIDDEN");
@@ -768,7 +768,7 @@ export async function requestChange(
       row && available(g).some((t) => t.name === row.tool),
       "NOT_FOUND",
     );
-    return summary(row);
+    return summary(row, origin);
   }
   requireValue("idempotencyKey" in parsed.data);
   const a = parsed.data as { idempotencyKey: string };
@@ -781,7 +781,7 @@ export async function requestChange(
       prior.tool === name && isDeepStrictEqual(prior.args, a),
       "KEY_CONFLICT",
     );
-    return summary(prior);
+    return summary(prior, origin);
   }
   const effects = await plan(q, g, name, a);
   const [row] = await q(
@@ -791,13 +791,14 @@ export async function requestChange(
     [g.id, a.idempotencyKey, name, JSON.stringify(a), JSON.stringify(effects)],
   );
   requireValue(row, "UNAVAILABLE");
-  return summary(row);
+  return summary(row, origin);
 }
 
 export async function reviewChange(
   q: Query,
   account: string,
   resource: string,
+  origin: string,
   id: string,
   decision: "review" | "approve" | "reject",
   invitation?: string,
@@ -814,11 +815,11 @@ export async function reviewChange(
     tool && tool.permissions.every((p) => g.scopes.includes(p)),
     "FORBIDDEN",
   );
-  if (summary(row).status !== "PENDING") return summary(row);
+  if (summary(row, origin).status !== "PENDING") return summary(row, origin);
   let invitationCode: string | undefined;
   if (decision === "review")
     return {
-      ...summary(row),
+      ...summary(row, origin),
       title: row.effects.title,
       details: [row.app + " · " + row.client, ...row.effects.details],
       join: row.tool === "request_join_stay",
@@ -881,5 +882,5 @@ export async function reviewChange(
     [id, status, receipt ? JSON.stringify(receipt) : null],
   );
   requireValue(saved, "EXPIRED");
-  return { ...summary(saved), invitationCode };
+  return { ...summary(saved, origin), invitationCode };
 }

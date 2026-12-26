@@ -445,7 +445,7 @@ export async function execute(
   g: Grant,
   name: string,
   input: unknown,
-  writes = false,
+  writes: false | string = false,
 ) {
   const allowed = tools.filter(
     (t) =>
@@ -460,7 +460,7 @@ export async function execute(
       ],
     };
   const t = allowed.find((x) => x.definition.name === name);
-  if (!t && writes) return requestChange(q, g, name, input);
+  if (!t && writes) return requestChange(q, g, name, input, writes);
   if (!t) throw new ToolError("FORBIDDEN");
   const parsed = t.args.safeParse(input);
   if (!parsed.success) throw new ToolError("INVALID_INPUT");

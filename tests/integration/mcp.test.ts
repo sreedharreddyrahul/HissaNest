@@ -7,7 +7,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { issuer } from "../../src/server/issuer.ts";
 import { gateway } from "../../mcp/gateway.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", async () => {
+for (const production of [false, true])
+  test(`MCP ${production ? "production" : "dev"} consent, PKCE, scoped reads, reviewed changes and disconnect`, () =>
+    exerciseMcp(production));
+async function exerciseMcp(production: boolean) {
   const db = new PGlite();
   try {
     for (const name of [
@@ -37,8 +40,12 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       db.transaction((t) =>
         work(async (s, v) => (await t.query<Record<string, any>>(s, v)).rows),
       );
-    const origin = "https://hissanest-dev.vercel.app",
-      resource = "https://hissanest-mcp-dev.vercel.app/mcp",
+    const origin = production
+        ? "https://hissanest.vercel.app"
+        : "https://hissanest-dev.vercel.app",
+      resource = production
+        ? "https://hissanest-mcp.vercel.app/mcp"
+        : "https://hissanest-mcp-dev.vercel.app/mcp",
       secret = "s".repeat(48);
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
     const app = issuer(tx, origin, hash(secret), true);
@@ -95,7 +102,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       other = await create("Other");
     const verifier = "x".repeat(64);
     const params = {
-      client_id: "hissanest-inspector-dev",
+      client_id: production ? "hissanest-inspector" : "hissanest-inspector-dev",
       redirect_uri: "http://localhost:6274/oauth/callback",
       response_type: "code",
       resource,
@@ -103,6 +110,32 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     };
+    const wrongResource = production
+      ? "https://hissanest-mcp-dev.vercel.app/mcp"
+      : "https://hissanest-mcp.vercel.app/mcp";
+    const wrongOrigin = production
+      ? "https://hissanest-dev.vercel.app"
+      : "https://hissanest.vercel.app";
+    assert.equal(
+      (
+        await app(
+          new Request(wrongOrigin + "/.well-known/oauth-authorization-server"),
+        )
+      ).status,
+      503,
+    );
+    assert.equal(
+      (
+        await post("/oauth/consent", {
+          action: "preview",
+          query: new URLSearchParams({
+            ...params,
+            resource: wrongResource,
+          }).toString(),
+        })
+      ).status,
+      400,
+    );
     async function grant(scope?: string, selected = stayId) {
       const query = new URLSearchParams({
         ...params,
@@ -137,6 +170,21 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     const response = await redeem();
     assert.equal(response.status, 200);
     const token = (await response.json()).access_token;
+    const otherGateway = gateway(wrongResource, origin, secret, (req) =>
+      app(req),
+    );
+    const cross = await otherGateway(
+      new Request(wrongResource, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    assert.equal(cross.status, 401);
     await verifyClient(resource, token, mcp);
     assert.equal((await redeem()).status, 400);
     const list = await rpc(token, "tools/list");
@@ -353,6 +401,14 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     );
     const pending = await propose(add);
     assert.equal(pending.status, "PENDING", JSON.stringify(pending));
+    assert.equal(
+      pending.reviewUrl,
+      origin + "/connected-apps?review=" + pending.changeId,
+    );
+    assert.equal(
+      (await decide("review", pending.changeId)).reviewUrl,
+      pending.reviewUrl,
+    );
     assert.equal(
       (await decide("review", pending.changeId)).title,
       "Add expense",
@@ -1026,4 +1082,4 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
   } finally {
     await db.close();
   }
-});
+}

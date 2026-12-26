@@ -1,6 +1,6 @@
 # ADR 11 — Connected apps, reviewed actions and Nest history
 
-**Proposed · 2026-12-24 · Implemented in dev**
+**Proposed · 2026-12-24 · Implemented in Dev and production**
 
 ## Context
 
@@ -38,6 +38,6 @@ Invitation hashes, photos, account subjects, session data, passkeys and OAuth cr
 
 ## Rollout and verification
 
-Apply 012, 013 and 014 in order after the existing pilot migrations. Keep the two dev projects separate. For rollback, disable writes and restore compatible deployments. Retain history and invalidate grants before reverting to software with different authorization rules. The old role names have different semantics.
+Apply 012, 013 and 014 in order after the existing pilot migrations. Keep each gateway paired with its own issuer, secret and database. The configured app origin selects a fixed resource and review URL. See the [environment guide](../docs/mcp-dev.md). For rollback, disable writes and restore compatible deployments. Retain history and invalidate grants before reverting to software with different authorization rules. The old role names have different semantics.
 
-Run [MCP integration tests](../tests/integration/mcp.test.ts), [app tests](../tests/integration/service.test.ts), and the [dev smoke checks](../scripts/smoke-mcp-dev.mjs). Use a synthetic Nest for client sign-in checks. Never use a real payment to test reversal.
+Run [MCP integration tests](../tests/integration/mcp.test.ts), [app tests](../tests/integration/service.test.ts), and the [smoke checks for each environment](../scripts/smoke-mcp-dev.mjs). Use a synthetic Nest for client sign-in checks. Never use a real payment to test reversal.

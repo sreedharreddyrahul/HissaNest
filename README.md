@@ -1,6 +1,8 @@
 # HissaNest
 Split expenses with the people in your Nest.
 
+Connect an MCP client at `https://hissanest-mcp.vercel.app/mcp` with OAuth. Manage access in Settings → Connected apps. Every external write requires a separate browser approval. See the [connection guide](docs/mcp-dev.md) and [tool catalogue](docs/mcp-tools.md).
+
 Dashboard opens for existing Nest members. On desktop, use the panel button at the top of the sidebar to collapse or expand the floating sidebar. This device remembers your choice. Phones use the bottom bar. Find Join Nest, New Nest and the default Nest preference under Settings. Open your profile at the top right to sign out.
 
 Use Nest settings to add, replace or remove a private account photo. Choose a JPEG, PNG or WebP up to 10 MB. Check the circular preview before saving. Only the cropped thumbnail is uploaded.

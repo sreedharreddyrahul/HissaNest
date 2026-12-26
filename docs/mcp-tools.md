@@ -1,8 +1,8 @@
 # HissaNest MCP tool contracts v1
 
-See the [dev pilot](mcp-dev.md) for available tools. See [ADR 11](../adr/adr_011_connections_and_history.md) for access and review decisions. The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, transferring money are outside the current ledger.
+See the [connection guide](mcp-dev.md) for available tools. See [ADR 11](../adr/adr_011_connections_and_history.md) for access and review decisions. The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, transferring money are outside the current ledger.
 
-## Implemented dev write tools
+## Reviewed write tools
 
 Every request requires a unique idempotencyKey. The first four and all rows with V require stayId, month and revision. The signed-in user confirms in HissaNest. Reviews expire after at most ten minutes or when access expires. Disconnect deletes pending reviews and receipts but keeps audit history. Deduplication and status checks are limited to the original grant. Review links use `/connected-apps?review=<changeId>`.
 

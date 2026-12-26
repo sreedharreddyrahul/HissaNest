@@ -176,7 +176,10 @@ export function SettingsPage({
               expenses.
             </div>
           </Card>
-          {location.origin === "https://hissanest-dev.vercel.app" && (
+          {[
+            "https://hissanest-dev.vercel.app",
+            "https://hissanest.vercel.app",
+          ].includes(location.origin) && (
             <Card className="py-1">
               <a
                 href="/connected-apps"

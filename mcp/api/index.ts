@@ -1,8 +1,13 @@
 import { gateway } from "../gateway.js";
 export default {
   async fetch(req: Request) {
+    const production = process.env.MCP_ENVIRONMENT === "production";
+    const base = production
+      ? "https://hissanest-mcp.vercel.app"
+      : "https://hissanest-mcp-dev.vercel.app";
     const secret = process.env.MCP_SERVICE_SECRET;
     if (
+      new URL(req.url).origin !== base ||
       !secret ||
       secret.length < 43 ||
       process.env.VERCEL_ENV !== "production"
@@ -16,8 +21,10 @@ export default {
       browser && req.method === "OPTIONS"
         ? new Response(null, { status: 204 })
         : await gateway(
-            "https://hissanest-mcp-dev.vercel.app/mcp",
-            "https://hissanest-dev.vercel.app",
+            base + "/mcp",
+            production
+              ? "https://hissanest.vercel.app"
+              : "https://hissanest-dev.vercel.app",
             secret,
           )(req);
     if (browser) {

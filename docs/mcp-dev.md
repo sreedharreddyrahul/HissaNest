@@ -1,6 +1,11 @@
-# Testing the HissaNest dev MCP server
+# Connecting to HissaNest MCP
 
-The reviewed-write pilot is deployed in the separate `hissanest-mcp-dev` Vercel project. The Google login and consent pages run on the existing `hissanest-dev` app. There is no production MCP access.
+| Environment | Streamable HTTP endpoint | Manage access | Inspector client ID |
+| --- | --- | --- | --- |
+| Production | `https://hissanest-mcp.vercel.app/mcp` | [Connected apps](https://hissanest.vercel.app/connected-apps) | `hissanest-inspector` |
+| Dev | `https://hissanest-mcp-dev.vercel.app/mcp` | [Dev connections](https://hissanest-dev.vercel.app/connected-apps) | `hissanest-inspector-dev` |
+
+Use the endpoint and sign-in page from the same row. Register separately in each environment. Dev access and approvals never carry over to production. The walkthrough below uses Dev for testing.
 
 ## Connect an external application
 
@@ -19,7 +24,7 @@ App names are self-reported. Verify the app ID, callback and selected Nests. Wri
 5. In Inspector, list the tools and call `list_stays` with `{}`. Pass a returned stayId and a month such as `2026-12-01` to `get_month_summary`. Check that only selected Nests appear. Amounts are INR paise.
 6. Open [Connected apps](https://hissanest-dev.vercel.app/connected-apps) to disconnect. A subsequent call with the old token should return 401. Without renewal, sign in again after ten minutes.
 
-## Dev tool permissions
+## Tool permissions
 
 The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. With all scopes there are 22 reads including change status. All 17 write proposals require browser review. The [catalogue](mcp-tools.md) lists inputs and permissions.
 
@@ -36,8 +41,12 @@ For all 39 tools, request `stays:read ledger:read availability:read expenses:wri
 
 ## Boundaries and verification
 
-Production rollout remains separate. Consent parameters survive the Google round trip in tab session storage keyed by Google state. The server revalidates the registered callback, resource, scopes and Nest selection at approval. The dev issuer uses a private /oauth/exchange endpoint for service authentication. The only authorization server is `https://hissanest-dev.vercel.app`.
+Consent parameters survive the Google round trip in tab session storage keyed by Google state. The server revalidates the registered callback, resource, scopes and Nest selection at approval. The dev issuer uses a private /oauth/exchange endpoint for service authentication. The only authorization server is `https://hissanest-dev.vercel.app`.
 
 Install both lockfiles with `npm ci` and `npm ci --prefix mcp`. Run `npm run verify` for the application, disposable database integration test and SDK client. Run `node scripts/smoke-mcp-dev.mjs` for signed-out live checks. The SDK fixture uses synthetic data. Neither check signs into Google.
 
 Dev deployment is manual. Apply [migration 002](../prisma/migrations/002_mcp/migration.sql) and [migration 011](../prisma/migrations/011_mcp_changes/migration.sql) once on the dev database alongside the app migrations, followed by 012_nest_roles, 013_history, 014_connections and 015_budgets. Set MCP_WRITES_ENABLED=true on both dev projects to advertise and enable reviews. Remove the flag and redeploy both to return to read-only mode. The server has MCP_SERVICE_SECRET, a random 48-byte base64url value. The app has only its SHA-256 hex digest as MCP_SERVICE_VERIFIER. Both variables are sensitive. Deploy the app from the root to hissanest-dev and the standalone mcp directory to hissanest-mcp-dev with explicit isolated project links. Roll back the dev app and server independently. To disable issuance and tool exchange, remove the dev verifier and redeploy the dev app. Access tokens last at most ten minutes. Revoke renewable grants before a rollback.
+
+## Production deployment
+
+Deploy the standalone `mcp` directory to `hissanest-mcp` with `MCP_ENVIRONMENT=production`. Deploy the app through the main workflow to `hissanest`. Use a dedicated production gateway secret and its matching verifier in the app. Keep them separate from Dev. The same schema prerequisites and review flags apply. Run `node scripts/smoke-mcp-dev.mjs --production` to verify discovery and signed-out behavior. Test financial changes only in disposable environments.

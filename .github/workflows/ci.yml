@@ -69,3 +69,5 @@ jobs:
             --project hissanest --scope splits-tracker --token "$VERCEL_TOKEN"
       - name: Check the production site and anonymous API access
         run: node scripts/smoke-production.mjs
+      - name: Check production MCP discovery and access controls
+        run: node scripts/smoke-mcp-dev.mjs --production

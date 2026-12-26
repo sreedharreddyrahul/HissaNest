@@ -1,5 +1,5 @@
 import { postgres } from "../src/server/db.js";
-import { issuer } from "../src/server/issuer.js";
+import { issuer, mcpOrigins } from "../src/server/issuer.js";
 let handle: ReturnType<typeof issuer>;
 export default {
   async fetch(req: Request) {
@@ -12,7 +12,9 @@ export default {
     if (
       VERCEL_ENV !== "production" ||
       !MCP_SERVICE_VERIFIER ||
-      APP_ORIGIN !== "https://hissanest-dev.vercel.app" ||
+      !APP_ORIGIN ||
+      !mcpOrigins.has(APP_ORIGIN) ||
+      new URL(req.url).origin !== APP_ORIGIN ||
       !PRISMA_CONNECTION_STRING
     )
       return new Response(null, { status: 404 });
