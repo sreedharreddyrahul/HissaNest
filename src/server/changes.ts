@@ -19,7 +19,8 @@ import {
 import { hasOutstandingBalance, nestAction } from "./service.ts";
 import type { Query } from "./db.ts";
 
-export class ToolError extends Error {}
+import { ToolError, invalidInput, monthInput, monthHint } from "./mcp-input.ts";
+export { ToolError } from "./mcp-input.ts";
 export type Grant = {
   id: string;
   account: string;
@@ -42,7 +43,7 @@ const id = z.uuid(),
   date = z.iso.date().regex(/^20/);
 const base = {
   stayId: id,
-  month: date.regex(/-01$/),
+  month: monthInput,
   revision: z.int().nonnegative(),
   idempotencyKey: id,
 };
@@ -249,10 +250,11 @@ export function changeTools(g: Grant) {
       name: t.name,
       description:
         t.description +
+        ("month" in t.args.shape ? " " + monthHint : "") +
         (write
           ? " Requires browser approval. Use a new UUID per intent and reuse it on retry."
           : ""),
-      inputSchema: z.toJSONSchema(t.args),
+      inputSchema: z.toJSONSchema(t.args, { io: "input" }),
       outputSchema: z.toJSONSchema(t.result),
       annotations: {
         readOnlyHint: !write,
@@ -758,7 +760,7 @@ export async function requestChange(
   const tool = available(g).find((t) => t.name === name);
   requireValue(tool, "FORBIDDEN");
   const parsed = tool.args.safeParse(input);
-  requireValue(parsed.success);
+  if (!parsed.success) invalidInput(parsed.error);
   if ("changeId" in parsed.data) {
     const [row] = await q(
       "SELECT *,expires<=now() AS expired FROM mcp_change WHERE grant_id=$1 AND id=$2",

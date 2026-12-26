@@ -204,6 +204,28 @@ async function exerciseMcp(production: boolean) {
     );
     const member = data.stays[0].myMemberId;
     const month = { stayId, month: "2024-02-01" };
+    const december = await call("list_expenses", { stayId, month: "2026-12" });
+    assert.equal(december.month, "2026-12-01");
+    assert.deepEqual(
+      december,
+      await call("list_expenses", { stayId, month: "2026-12-01" }),
+    );
+    for (const value of [
+      undefined,
+      null,
+      "December 2026",
+      "2026-13",
+      "2026-12-02",
+      "2026-12-01T00:00:00Z",
+    ]) {
+      const invalid = await call("list_expenses", { stayId, month: value });
+      assert.equal(invalid.code, "INVALID_INPUT");
+      assert.match(invalid.message, /YYYY-MM-01/);
+    }
+    assert.match(
+      (await call("list_expenses", { ...month, limit: 0 })).message,
+      /limit/,
+    );
     assert.equal((await call("get_my_availability", month)).days.length, 29);
     assert.equal(
       (await call("get_month_summary", { ...month, stayId: other.id })).code,
@@ -248,6 +270,10 @@ async function exerciseMcp(production: boolean) {
     );
     const [entry] = (await call("list_expenses", month)).expenses;
     assert.equal(entry.merchant.name, "Blinkit");
+    assert.deepEqual(
+      (await call("list_expenses", { stayId, month: "2024-02" })).expenses,
+      [entry],
+    );
     assert.equal(
       (await call("list_expenses", { ...month, merchantId: "swiggy" })).expenses
         .length,
@@ -282,6 +308,18 @@ async function exerciseMcp(production: boolean) {
     };
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
     assert.equal(tools.length, 39);
+    for (const tool of tools) {
+      const field = tool.inputSchema.properties.month;
+      if (!field) continue;
+      assert.match(tool.description, /YYYY-MM-01/);
+      assert.match(field.description, /2026-12-01/);
+      const pattern = new RegExp(field.pattern);
+      assert.ok(
+        pattern.test("2026-12") &&
+          pattern.test("2026-12-01") &&
+          !pattern.test("2026-12-31"),
+      );
+    }
     assert.deepEqual(
       tools
         .filter((t: any) => t.annotations.destructiveHint)
@@ -414,7 +452,7 @@ async function exerciseMcp(production: boolean) {
       "Add expense",
     );
     assert.equal((await call("list_expenses", month)).expenses.length, 1);
-    assert.deepEqual(await propose(add), pending);
+    assert.deepEqual(await propose({ ...add, month: "2024-02" }), pending);
     assert.equal(
       (await propose({ ...add, amountPaise: 1 })).code,
       "KEY_CONFLICT",
@@ -439,7 +477,12 @@ async function exerciseMcp(production: boolean) {
       idempotencyKey: randomUUID(),
     };
     const firstPage = await call("list_expenses", { ...month, limit: 1 });
-    const continuation = { ...month, limit: 1, cursor: firstPage.nextCursor };
+    const continuation = {
+      stayId,
+      month: "2024-02",
+      limit: 1,
+      cursor: firstPage.nextCursor,
+    };
     assert.equal(
       (await call("list_expenses", continuation)).expenses.length,
       1,
