@@ -47,7 +47,11 @@ const callback = z
   .string()
   .max(512)
   .refine((s) => {
-    if (s === "https://claude.ai/api/mcp/auth_callback") return true;
+    if (
+      s === "https://claude.ai/api/mcp/auth_callback" ||
+      s === "https://chatgpt.com/connector_platform_oauth_redirect"
+    )
+      return true;
     if (
       !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):[0-9]{1,5}(?:\/[A-Za-z0-9_./~-]*)?$/.test(
         s,
