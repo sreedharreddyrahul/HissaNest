@@ -1,6 +1,18 @@
-import { Button, Row, Segments, Avatar } from "./ui.tsx";
+import { Button, Row, Segments, Avatar, Card } from "./ui.tsx";
 import { useEffect, useState } from "react";
-import { ChevronDown, CircleCheck, History } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
+  CircleCheck,
+  History,
+  LockKeyhole,
+  Clock3,
+  Wallet,
+  ReceiptText,
+  ArrowRight,
+  X,
+} from "lucide-react";
 import { displayDate, indiaDate } from "../shared/dates.ts";
 import {
   outstanding,
@@ -24,6 +36,9 @@ type Props = {
   name: (id: string) => string;
   busy: boolean;
   period: string;
+  month: string;
+  notice?: string;
+  finalize?: () => void;
   nest: string;
   months: string[];
   credits: NonNullable<View["credits"]>;
@@ -46,19 +61,22 @@ function Breakdown({
   const lines = splitBreakdown(expenses, group.from);
   return (
     <div className="settlement-lines">
+      {group.recipients.length > 1 && (
+        <h3>All transfers from {name(group.from)}</h3>
+      )}
       {group.recipients.map((t) => (
         <div key={t.to} className="settlement-line">
           <span>
             To {name(t.to)}
             <small>
-              {money(t.amount - outstanding(t))} {locked ? "paid" : "credit"} of{" "}
-              {money(t.amount)}
+              {money(t.amount - outstanding(t))} {locked ? "settled" : "credit"}{" "}
+              of {money(t.amount)}
             </small>
           </span>
           <b>{money(outstanding(t))} left</b>
         </div>
       ))}
-      <h3>Transactions · {lines.length}</h3>
+      {!!lines.length && <h3>Transactions · {lines.length}</h3>}
       {lines.map(({ expense: e, due, share, advance }) => (
         <div key={e.id} className="settlement-line">
           <MerchantIcon tag={e.merchant} />
@@ -151,7 +169,7 @@ function PaymentForm({
       <Segments
         full
         disabled={busy}
-        label="Payment method"
+        label="Apply payment by"
         options={["Amount", "Transactions"] as const}
         value={specific ? "Transactions" : "Amount"}
         onChange={(option) => mode(option === "Transactions")}
@@ -211,7 +229,7 @@ function PaymentForm({
             disabled={busy}
             onClick={() => set((due / 100).toFixed(2))}
           >
-            Use remaining {money(due)}
+            Use full balance · {money(due)}
           </Button>
         </>
       )}
@@ -223,9 +241,15 @@ function PaymentForm({
           <b>{specific ? ids.length + " selected" : "Payment"}</b>
           <b>{money(amount)}</b>
         </Row>
-        <small>
-          {money(left)} pending for {monthLabel(month)}
-        </small>
+        <Row className="mt-3 text-[13px]">
+          <span>Still owed to {name(recipient)}</span>
+          <b>{money(Math.max(0, due - amount))}</b>
+        </Row>
+        {recipients.length > 1 && (
+          <small>
+            {money(left)} left across {monthLabel(month)}
+          </small>
+        )}
         {extra > 0 && !specific && (
           <small>
             {money(extra)} credit with {name(recipient)} from next month.
@@ -296,14 +320,16 @@ function PaymentForm({
           else fail(true);
         }}
       >
-        Confirm {money(amount)}
+        {valid ? "Record " + money(amount) : "Record payment"}
       </Button>
     </>
   );
 }
 
 function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
-  const [month, select] = useState(props.months[0]);
+  const [month, select] = useState(
+    props.months.includes(props.month) ? props.month : props.months[0],
+  );
   const [view, load] = useState<View>();
   const [failed, fail] = useState(false);
   const { nest, busy } = props;
@@ -325,10 +351,13 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
     <Sheet label="Record payment" busy={busy} close={close}>
       <Row>
         <h2>Record payment</h2>
-        <button disabled={busy} onClick={close}>
-          Cancel
+        <button aria-label="Close" disabled={busy} onClick={close}>
+          <X size={19} />
         </button>
       </Row>
+      <p className="mb-4 mt-1 text-[13px]">
+        Log a payment you’ve already made. No money moves here.
+      </p>
       <div className="payment-form grid grid-cols-1 gap-3.5">
         <label>
           Settlement month
@@ -368,122 +397,84 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
   );
 }
 
-export function Settlements(props: Props) {
-  const {
-    payments,
-    expenses,
-    locked,
-    name,
-    busy,
-    period,
-    me,
-    months,
-    credits,
-  } = props;
-  const [review, show] = useState(false);
-  const groups = settlementGroups(payments).sort(
-    (a, b) => Number(b.from === me) - Number(a.from === me),
+function Progress({
+  payments,
+  locked,
+  guest,
+}: Pick<Props, "payments" | "locked" | "guest">) {
+  const total = payments.reduce((sum, t) => sum + t.amount, 0);
+  const left = payments.reduce((sum, t) => sum + outstanding(t), 0);
+  const covered = total - left;
+  const percent = total ? (covered / total) * 100 : 0;
+  const label = guest ? "Your transfers" : "Nest transfers";
+  return (
+    <div className="min-w-0">
+      <Row>
+        <h2 className="text-[15px]">{label}</h2>
+        <b className="tabular-nums">{money(total)}</b>
+      </Row>
+      <div className="mt-4 mb-3 h-2.5 rounded-full bg-brand-soft overflow-hidden">
+        <div
+          className="h-full bg-brand rounded-full"
+          style={{ width: percent + "%" }}
+        />
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 text-caption tabular-nums text-muted">
+        <span>
+          <i className="inline-block size-2 rounded-full bg-brand mr-1" />
+          {locked ? "Settled" : "Credit"} · {money(covered)}
+        </span>
+        <span>
+          {locked ? "Pending" : "Estimated due"} · {money(left)}
+        </span>
+      </div>
+    </div>
   );
+}
+
+function Activity({
+  payments,
+  guest,
+  name,
+  expenses,
+  locked,
+  period,
+  credits,
+}: Props) {
   const history = payments
     .flatMap((t) =>
       (t.receipts ?? []).map((r) => ({ ...r, from: t.from, to: t.to })),
     )
     .sort((a, b) => b.at.localeCompare(a.at));
   return (
-    <>
+    <Card>
       <h2>
-        {locked ? "Monthly settlements" : "Estimated payments"} · {period}
+        <History size={19} className="text-brand" />
+        {guest ? "Your history" : "Payment history"}
       </h2>
-      {credits.map((c, i) => (
-        <p key={i}>
-          {name(c.from)} · {money(c.amount)} credit with {name(c.to)} from{" "}
-          {monthLabel(c.origin)}. Applies to the next finalized balance between
-          them.
-        </p>
-      ))}
-      {!expenses.length ? (
-        <p>
-          {props.guest
-            ? "No transactions for you this month."
-            : "Add expenses to calculate balances."}
-        </p>
-      ) : !groups.length ? (
-        <p>
-          {props.guest
-            ? "You have no payments due."
-            : "Everyone’s share is covered."}
-        </p>
-      ) : (
-        <p>
-          {locked
-            ? groups.every((g) => g.paid)
-              ? props.guest
-                ? "You’re settled up."
-                : "Everyone has settled up."
-              : "Each person records their own payments."
-            : "You can record payments once an admin finalizes this month."}
-        </p>
-      )}
-      {groups.map((g) => (
-        <details
-          className="settlement-record my-2.5 overflow-hidden rounded-2xl border border-solid border-line"
-          key={g.from}
-        >
-          <summary>
-            {g.paid ? (
-              <CircleCheck className="offset" size={22} />
-            ) : (
-              <Avatar small name={name(g.from)} />
-            )}
-            <span>
-              <b>
-                {name(g.from)} →{" "}
-                {g.recipients.map((t) => name(t.to)).join(", ")}
-              </b>
-              <small>
-                {money(g.total - g.pending)} {locked ? "paid" : "credit"} of{" "}
-                {money(g.total)}
-              </small>
-            </span>
-            <strong className={g.paid ? "text-positive" : undefined}>
-              {g.paid ? (locked ? "Settled" : "Covered") : money(g.pending)}
-              {!g.paid && <small className="text-amber-800">Pending</small>}
-            </strong>
-            <ChevronDown size={17} />
-          </summary>
-          <Breakdown
-            group={g}
-            expenses={props.guest && g.from !== me ? [] : expenses}
-            name={name}
-            locked={locked}
-          />
-        </details>
-      ))}
-      {!!months.length && (
-        <Button disabled={busy} onClick={() => show(true)}>
-          Record payment
-        </Button>
-      )}
-      <div className="mt-6 pt-5 border-0 border-t border-solid border-line">
-        <h2>
-          <History size={19} />{" "}
-          {props.guest ? "Your settlement history" : "Settlement history"}
-        </h2>
-        {history.length ? (
-          history.map((r, i) => (
-            <div className="settlement-line" key={i}>
-              <span>
-                {name(r.from)} → {name(r.to)}
-                <small>
+      {history.length ? (
+        <div className="mt-3 max-h-[52dvh] overflow-auto">
+          {history.map((r, i) => (
+            <div className="flex items-start gap-2.5 py-3" key={i}>
+              <CircleCheck
+                className="text-positive shrink-0 mt-0.5"
+                size={17}
+              />
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <Row>
+                  <b className="font-medium">
+                    {name(r.from)} → {name(r.to)}
+                  </b>
+                  <b className="tabular-nums">{money(r.amount + r.surplus)}</b>
+                </Row>
+                <small className="mt-1">
                   {displayDate(indiaDate(r.at))} ·{" "}
                   {r.origin
                     ? "Credit from " + monthLabel(r.origin)
-                    : r.expenses.length
-                      ? expenses
-                          .filter((e) => r.expenses.includes(e.id))
-                          .map((e) => e.title)
-                          .join(", ")
-                      : "Amount only"}
+                    : expenses
+                        .filter((e) => r.expenses.includes(e.id))
+                        .map((e) => e.title)
+                        .join(", ") || "Payment"}
                 </small>
                 {!!r.surplus && (
                   <small>
@@ -491,17 +482,238 @@ export function Settlements(props: Props) {
                     forward
                   </small>
                 )}
-              </span>
-              <b>{money(r.amount + r.surplus)}</b>
+              </div>
             </div>
-          ))
-        ) : (
-          <p>No settlements recorded for {period}.</p>
-        )}
+          ))}
+        </div>
+      ) : (
+        <div className="mt-5 rounded-xl bg-canvas p-5 text-center">
+          <ReceiptText className="text-muted" size={25} />
+          <div className="mt-2 font-medium">No payments recorded</div>
+          <small className="mt-1">
+            {locked
+              ? "Payments for " + period + " will appear here."
+              : "Recording opens after finalization."}
+          </small>
+        </div>
+      )}
+      {!!credits.length && (
+        <div className="mt-4 border-0 border-t border-solid border-line pt-4">
+          <b>Available credits</b>
+          {credits.map((c, i) => (
+            <div key={i} className="settlement-line">
+              <span>
+                {name(c.from)} → {name(c.to)}
+                <small>From {monthLabel(c.origin)}</small>
+              </span>
+              <b className="text-positive">{money(c.amount)}</b>
+            </div>
+          ))}
+          <small>
+            Applied to the next finalized balance between the same people.
+          </small>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function Settlements(props: Props) {
+  const {
+    payments,
+    expenses,
+    locked,
+    name,
+    busy,
+    me,
+    months,
+    guest,
+    month,
+    notice,
+    finalize,
+  } = props;
+  const [review, show] = useState(false);
+  const [filter, select] = useState<"All" | "Pending" | "Settled">("All");
+  const groups = settlementGroups(payments);
+  const visible = (
+    !locked || filter === "All"
+      ? groups
+      : settlementGroups(
+          payments.filter((t) => t.paid === (filter === "Settled")),
+        )
+  ).sort(
+    (a, b) =>
+      Number(a.paid) - Number(b.paid) ||
+      Number(b.from === me) - Number(a.from === me),
+  );
+  const own = payments.filter(
+    (t) => (t.from === me || t.to === me) && outstanding(t) > 0,
+  );
+  const owing = own.some((t) => t.from === me);
+  const balance = own.reduce((sum, t) => sum + outstanding(t), 0);
+  const Icon = balance ? (owing ? ArrowUpRight : ArrowDownLeft) : CircleCheck;
+  const current = months.includes(month);
+  return (
+    <div className="settlements grid gap-4">
+      <Card className="grid gap-5 items-center min-[1080px]:grid-cols-2">
+        <div className="flex items-center gap-4 min-w-0">
+          <span
+            className={
+              "shrink-0 grid place-items-center size-12 rounded-2xl " +
+              (owing
+                ? "bg-brand-soft text-brand"
+                : "bg-emerald-50 text-positive")
+            }
+          >
+            <Icon size={25} />
+          </span>
+          <div className="min-w-0 wrap-anywhere">
+            <div className="text-muted text-[13px] font-medium">
+              {!locked && "Estimated · "}
+              {balance
+                ? owing
+                  ? "You owe"
+                  : "You’ll receive"
+                : "Your balance"}
+            </div>
+            <strong className="block my-1 text-[clamp(22px,3vw,30px)] tracking-tight tabular-nums">
+              {money(balance)}
+            </strong>
+            <small>
+              {balance
+                ? own.map((t) => name(owing ? t.to : t.from)).join(", ")
+                : locked
+                  ? "You’re settled up"
+                  : "Nothing due right now"}
+            </small>
+          </div>
+        </div>
+        <Progress payments={payments} locked={locked} guest={guest} />
+      </Card>
+      <div className="grid gap-4 items-start min-[1080px]:grid-cols-[minmax(0,1.55fr)_minmax(310px,1fr)]">
+        <Card>
+          <Row>
+            <h2>{locked ? "Transfers" : "Estimated transfers"}</h2>
+            {locked && groups.length > 0 && (
+              <Segments
+                label="Transfer status"
+                options={["All", "Pending", "Settled"] as const}
+                value={filter}
+                onChange={select}
+              />
+            )}
+          </Row>
+          {!visible.length && (
+            <div className="py-8 text-center">
+              <Wallet className="text-brand mb-3" size={28} />
+              <p>
+                {groups.length
+                  ? filter === "Pending"
+                    ? "No payments pending."
+                    : "No completed transfers yet."
+                  : !expenses.length
+                    ? guest
+                      ? "No transactions for you this month."
+                      : "Add expenses to calculate balances."
+                    : guest
+                      ? "You have no payments due."
+                      : "Everyone’s share is covered."}
+              </p>
+            </div>
+          )}
+          {visible.map((g) => (
+            <details className="settlement-record" key={g.from}>
+              <summary>
+                <Avatar small name={name(g.from)} />
+                <span className="min-w-0 flex-1">
+                  <b className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    {name(g.from)}{" "}
+                    <ArrowRight
+                      aria-label="to"
+                      size={14}
+                      className="text-muted"
+                    />
+                    {g.recipients.map((t) => name(t.to)).join(", ")}
+                  </b>
+                  <small className="mt-1">
+                    {money(g.total - g.pending)} {locked ? "settled" : "credit"}{" "}
+                    of {money(g.total)}
+                  </small>
+                </span>
+                <strong className="text-right">
+                  {money(g.paid ? g.total : g.pending)}
+                  <small
+                    className={g.paid ? "text-positive" : "text-amber-800"}
+                  >
+                    {g.paid
+                      ? locked
+                        ? "Settled"
+                        : "Covered"
+                      : locked
+                        ? "Pending"
+                        : "Estimated"}
+                  </small>
+                </strong>
+                <ChevronDown size={16} className="text-muted" />
+              </summary>
+              <Breakdown
+                group={groups.find((group) => group.from === g.from)!}
+                expenses={guest && g.from !== me ? [] : expenses}
+                name={name}
+                locked={locked}
+              />
+            </details>
+          ))}
+        </Card>
+        <div className="grid min-w-0 gap-4 max-[1079px]:contents">
+          <Card className="max-[1079px]:-order-1">
+            <h2>
+              {locked ? (
+                <LockKeyhole size={18} className="text-positive" />
+              ) : (
+                <Clock3 size={18} className="text-brand" />
+              )}
+              {locked ? "Month finalized" : "Month open"}
+            </h2>
+            <p className="text-[13px] mt-2">
+              {locked
+                ? current
+                  ? "Record your payment after you’ve sent the money."
+                  : balance
+                    ? "The payer records the payment once sent."
+                    : "You have no payments to make for this month."
+                : (notice ??
+                  "Balances can change until the Nest admin finalizes the month.")}
+            </p>
+            {!locked && notice && (
+              <small className="mt-2">
+                Amounts may change until the month is finalized.
+              </small>
+            )}
+            {finalize && (
+              <Button className="mt-4" disabled={busy} onClick={finalize}>
+                Finalize month
+              </Button>
+            )}
+            {!!months.length && (
+              <Button
+                className="mt-4"
+                disabled={busy}
+                onClick={() => show(true)}
+              >
+                <Wallet size={17} />
+                {current
+                  ? "Record payment"
+                  : "Record payment for another month"}
+              </Button>
+            )}
+          </Card>
+          <Activity {...props} />
+        </div>
       </div>
       {review && months.length > 0 && (
         <PaymentSheet props={props} close={() => show(false)} />
       )}
-    </>
+    </div>
   );
 }

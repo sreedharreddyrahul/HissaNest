@@ -1,8 +1,9 @@
+import { useBudgets, BudgetReview, type BudgetModel } from "./budgets.tsx";
 import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
-import { History } from "./history.tsx";
+import { SettingsPage } from "./settings.tsx";
 import { NestChat } from "./chat.tsx";
-import { PhotoEditor, EditPhoto, type Photo } from "./profile-photo.tsx";
+import { type Photo } from "./profile-photo.tsx";
 import {
   outstanding,
   estimatePayments,
@@ -134,6 +135,7 @@ type Props = {
   overlay?: ReactNode;
 };
 function Entry({
+  budgets,
   initial,
   members: residents,
   nest,
@@ -147,6 +149,7 @@ function Entry({
   Props,
   "members" | "nest" | "month" | "busy" | "post" | "ledger" | "feedback"
 > & {
+  budgets: BudgetModel;
   initial?: Expense;
   cancel: () => void;
 }) {
@@ -369,6 +372,13 @@ function Entry({
                 <b>{money(shares[m.id])}</b>
               </div>
             ))}
+            <BudgetReview
+              data={budgets.data}
+              expenses={ledger.expenses}
+              me={nest.me}
+              bill={{ amount, shares }}
+              original={initial}
+            />
             {feedback}
             <Button
               className="confirm-split"
@@ -434,13 +444,16 @@ export function Workspace(p: Props) {
   const [allMonth, setAllMonth] = useState<string>();
   const [adding, add] = useState<boolean | Expense>(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [preferenceError, setPreferenceError] = useState(false);
-  let preferred = "";
-  try {
-    preferred = localStorage.getItem("hn-default") || "";
-  } catch {}
   const me = members.find((m) => m.id === nest.me)!;
   const guest = me.role === "GUEST";
+  const budgets = useBudgets(
+    nest.id,
+    month,
+    expenses,
+    me.role === "ADMIN",
+    locked,
+    guest,
+  );
   const name = (id: string) =>
     id === nest.me
       ? "You"
@@ -870,17 +883,17 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
-                  {!guest && (
-                    <Trends
-                      me={nest.me}
-                      scope={scope}
-                      setScope={setScope}
-                      key={nest.id + month}
-                      nest={nest.id}
-                      month={month}
-                      expenses={expenses}
-                    />
-                  )}
+                  <Trends
+                    budgets={budgets}
+                    guest={guest}
+                    me={nest.me}
+                    scope={scope}
+                    setScope={setScope}
+                    key={nest.id + month}
+                    nest={nest.id}
+                    month={month}
+                    expenses={expenses}
+                  />
                   <div className="overview">
                     <div>
                       {recentExpenses}
@@ -912,13 +925,14 @@ export function Workspace(p: Props) {
                       <Card>
                         <Row>
                           <h2>My availability</h2>
-                          <Button
-                            variant="link"
-                            onClick={() => go("Availability")}
-                          >
-                            {locked ? "View" : "Edit dates"}
-                            <ArrowRight size={15} />
-                          </Button>
+                          {locked && (
+                            <Button
+                              variant="link"
+                              onClick={() => go("Availability")}
+                            >
+                              View <ArrowRight size={15} />
+                            </Button>
+                          )}
                         </Row>
                         <AvailabilitySummary days={days} />
                       </Card>
@@ -983,6 +997,7 @@ export function Workspace(p: Props) {
                   />
                   {adding && (
                     <Entry
+                      budgets={budgets}
                       initial={typeof adding === "object" ? adding : undefined}
                       {...p}
                       cancel={() => add(false)}
@@ -991,131 +1006,55 @@ export function Workspace(p: Props) {
                 </>
               )}
               {tab === "Settlements" && (
-                <Card className="settlements">
-                  <Settlements
-                    guest={guest}
-                    key={nest.id + month}
-                    payments={payments}
-                    expenses={expenses}
-                    name={name}
-                    locked={locked}
-                    me={nest.me}
-                    busy={busy}
-                    period={label}
-                    nest={nest.id}
-                    months={p.ledger.outstandingMonths ?? []}
-                    credits={p.ledger.credits ?? []}
-                    settle={(data) => post(data, "Payment recorded")}
-                  />
-                  {!guest && !locked && expenses.length > 0 && (
-                    <p className="info">
-                      {unlinked
-                        ? "People with balances need to join before finalization."
-                        : lastDay(month) > indiaToday()
-                          ? "Finalization opens on " +
-                            displayDate(lastDay(month)) +
-                            "."
-                          : nest.isAdmin
-                            ? "Finalizing locks expenses and availability for everyone."
-                            : "Your Nest admin can finalize the month."}
-                    </p>
-                  )}
-                  {!locked &&
-                    !!expenses.length &&
-                    nest.isAdmin &&
-                    !unlinked &&
-                    lastDay(month) <= indiaToday() && (
-                      <Button
-                        disabled={busy}
-
-                        onClick={() =>
-                          confirm(
-                            "Finalize " +
-                              label +
-                              "? This permanently locks all expenses and dates for your Nest this month.",
-                          ) &&
-                          void post({ action: "finalize" }, "Month finalized")
+                <Settlements
+                  guest={guest}
+                  key={nest.id + month}
+                  payments={payments}
+                  expenses={expenses}
+                  name={name}
+                  locked={locked}
+                  me={nest.me}
+                  busy={busy}
+                  period={label}
+                  month={month + "-01"}
+                  nest={nest.id}
+                  months={p.ledger.outstandingMonths ?? []}
+                  credits={p.ledger.credits ?? []}
+                  settle={(data) => post(data, "Payment recorded")}
+                  notice={
+                    guest || locked || !expenses.length ? undefined
+                    : unlinked ? "People with balances need to join before finalization."
+                    : lastDay(month) > indiaToday()
+                      ? "Finalization opens on " + displayDate(lastDay(month)) + "."
+                      : nest.isAdmin
+                        ? "Finalizing permanently locks expenses and availability for everyone."
+                        : "Your Nest admin can finalize the month."
+                  }
+                  finalize={
+                    !guest && !locked && expenses.length && nest.isAdmin &&
+                    !unlinked && lastDay(month) <= indiaToday()
+                      ? () => {
+                          if (confirm(
+                            "Finalize " + label +
+                            "? This permanently locks all expenses and dates for your Nest this month.",
+                          )) void post({ action: "finalize" }, "Month finalized");
                         }
-                      >
-                        Finalize month
-                      </Button>
-                    )}
-                </Card>
+                      : undefined
+                  }
+                />
               )}
               {tab === "Settings" && (
-                <Card className="settings">
-                  <h2>Nest settings</h2>
-                  <History key={nest.id} stay={nest.id} />
-                  {p.photo.editing && <PhotoEditor photo={p.photo} />}
-                  {location.origin === "https://hissanest-dev.vercel.app" && (
-                    <a href="/connected-apps">Connected apps</a>
-                  )}
-                  <div className="person">
-                    <Avatar name={me.name} src={p.photo.src ?? undefined} />
-                    <div>
-                      <b>{me.name}</b>
-                      <small>
-                        <RoleBadge role={me.role} />
-                      </small>
-                    </div>
-                    <EditPhoto photo={p.photo} busy={busy} />
-                  </div>
-                  <h3>{nest.name}</h3>
-                  {preferenceError && (
-                    <small role="alert">
-                      This browser blocked saving your preference.
-                    </small>
-                  )}
-                  {nests.length > 1 && (
-                    <label>
-                      Open this Nest after sign-in on this device
-                      <span className="select-box">
-                        <select
-                          aria-label="Default Nest"
-                          defaultValue={
-                            nests.some((s) => s.id === preferred)
-                              ? preferred
-                              : ""
-                          }
-                          onChange={(e) => {
-                            try {
-                              localStorage.setItem(
-                                "hn-default",
-                                e.target.value,
-                              );
-                              setPreferenceError(false);
-                            } catch {
-                              setPreferenceError(true);
-                            }
-                          }}
-                        >
-                          <option value="">First alphabetically</option>
-                          {nests.map((s) => (
-                            <option value={s.id} key={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </span>
-                    </label>
-                  )}
-                  <p>{nest.locality} · INR · India Standard Time</p>
-                  <p>
-                    Rent, society maintenance, electricity, Wi-Fi, maid and cook
-                    costs are split equally among residents on the bill date,
-                    even while away. Choose participants for other purchases.
-                  </p>
-                  <div className="buttons">
-                    <Button variant="secondary" onClick={() => open("create")}>
-                      <Plus size={16} />
-                      New Nest
-                    </Button>
-                    <Button variant="secondary" onClick={() => open("join")}>
-                      Join Nest
-                    </Button>
-                  </div>
-                  {p.recovery}
-                </Card>
+                <SettingsPage
+                  nest={nest}
+                  nests={nests}
+                  me={me}
+                  photo={p.photo}
+                  busy={busy}
+                  budgets={budgets}
+                  monthLabel={label}
+                  open={open}
+                  recovery={p.recovery}
+                />
               )}
             </>
           )}

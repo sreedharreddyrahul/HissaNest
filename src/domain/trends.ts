@@ -1,10 +1,12 @@
 import { categories, fixed, lastDay, type Expense } from "./ledger.ts";
 
+export function sharedBill(e: Pick<Expense, "shares">) {
+  return Object.values(e.shares).filter((amount) => amount > 0).length >= 2;
+}
+
 // Count a bill once across the whole Nest, regardless of who paid it.
 export function nestSpending(expenses: Expense[]) {
-  const shared = expenses.filter(
-    (e) => Object.values(e.shares).filter((amount) => amount > 0).length >= 2,
-  );
+  const shared = expenses.filter(sharedBill);
   return { shared, total: shared.reduce((sum, e) => sum + e.amount, 0) };
 }
 

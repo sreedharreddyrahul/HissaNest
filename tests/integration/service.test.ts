@@ -33,6 +33,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "010_entertainment_merchants",
       "012_nest_roles",
       "013_history",
+      "015_budgets",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -440,6 +441,16 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       amount: 40000,
     });
     await call("admin", "finalize", { ...august, revision: 1 });
+    const suggested = await call("guest", "getBudgets", {
+      stay,
+      month: "2025-09-01",
+    });
+    // June, July and August contain only single-person shares. Settlements and credits do not count.
+    assert.equal(suggested.Nest.suggestedPaise, null);
+    assert.equal(
+      suggested.Personal.suggestedPaise,
+      Math.round((10001 + 70000 + 40000) / 3),
+    );
     const rolled = await call("guest", "read", august);
     assert.equal(rolled.transfers[0].receipts[0].amount, 30000);
     assert.equal(rolled.transfers[0].receipts[0].origin, july.month);
@@ -475,10 +486,92 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       (m: { role: string }) => m.role === "GUEST",
     ).id;
     await call("visitor", "join", visitor);
+    const budget = {
+      ...scope,
+      scope: "Nest",
+      limitPaise: 150000,
+      recurring: false,
+    };
+    await call("guest", "setBudget", budget, 403);
+    await call("visitor", "setBudget", budget, 403);
+    await call("other", "getBudgets", scope, 403);
+    await call("admin", "setBudget", { ...budget, limitPaise: 0 }, 400);
+    await call("admin", "setBudget", { ...budget, ...past }, 409);
+    await call("admin", "setBudget", budget);
+    await call("guest", "setBudget", {
+      ...budget,
+      scope: "Personal",
+      limitPaise: 80911,
+    });
+    assert.equal(
+      (await call("admin", "getBudgets", scope)).Personal.limitPaise,
+      null,
+    );
+    const privateBudget = { ...budget, scope: "Personal", limitPaise: 33771 };
+    await call(
+      "visitor",
+      "setBudget",
+      { ...privateBudget, member: people[0] },
+      400,
+    );
+    const mine = await call("visitor", "setBudget", privateBudget);
+    assert.equal(mine.Personal.limitPaise, 33771);
+    assert.ok(!("Nest" in mine));
+    const peerBudget = await call("guest", "getBudgets", scope);
+    assert.equal(peerBudget.Nest.limitPaise, 150000);
+    assert.equal(peerBudget.Personal.limitPaise, 80911);
+    const adminHistory = await call("admin", "history", { stay });
+    assert.ok(adminHistory.some((e: any) => e.after?.limitPaise === 150000));
+    assert.ok(
+      !adminHistory.some(
+        (e: any) => e.entity === "Budget" && e.after?.memberId,
+      ),
+    );
+    const visitorHistory = await call("visitor", "history", { stay });
+    assert.ok(visitorHistory.some((e: any) => e.after?.limitPaise === 33771));
+    assert.ok(!visitorHistory.some((e: any) => e.after?.limitPaise === 150000));
+    const nextBudget = { stay, month: "2098-02-01" };
+    const recurring = { ...budget, month: "2098-01-01", recurring: true };
+    await call("admin", "setBudget", recurring);
+    assert.equal(
+      (await call("admin", "getBudgets", nextBudget)).Nest.limitPaise,
+      150000,
+    );
+    await call("admin", "setBudget", {
+      ...budget,
+      ...nextBudget,
+      limitPaise: 32100,
+    });
+    assert.equal(
+      (await call("admin", "getBudgets", nextBudget)).Nest.limitPaise,
+      32100,
+    );
+    const march = { stay, month: "2098-03-01" };
+    assert.equal(
+      (await call("admin", "getBudgets", march)).Nest.limitPaise,
+      150000,
+    );
+    await call("admin", "setBudget", {
+      ...recurring,
+      ...march,
+      limitPaise: null,
+    });
+    assert.equal(
+      (await call("admin", "getBudgets", { stay, month: "2098-04-01" })).Nest
+        .limitPaise,
+      null,
+    );
+    assert.equal(
+      (await call("admin", "getBudgets", nextBudget)).Nest.limitPaise,
+      32100,
+    );
+
     await call("admin", "transferAdmin", { stay, member: visitorId }, 403);
     await call("guest", "transferAdmin", { stay, member: people[0] }, 403);
     await call("admin", "transferAdmin", { stay, member: people[1] });
     await call("admin", "add", add, 403);
+    await call("admin", "setBudget", budget, 403);
+    await call("guest", "setBudget", budget);
     const roles = (await call("guest", "read", scope)).members;
     assert.equal(
       roles.filter((m: { role: string }) => m.role === "ADMIN").length,

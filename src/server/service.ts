@@ -1,3 +1,4 @@
+import { getBudgets, setBudget } from "./budgets.ts";
 import { balances, indiaToday, lastDay } from "../domain/ledger.ts";
 import { estimatePayments } from "../domain/settlements.ts";
 import { profilePhoto } from "./profile-photo.ts";
@@ -334,6 +335,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             ![
               "list",
               "history",
+              "getBudgets",
               "read",
               "listMerchants",
               "getProfilePhoto",
@@ -394,6 +396,8 @@ export async function nestAction(
         | "transferAdmin"
         | "changeRole"
         | "history"
+        | "getBudgets"
+        | "setBudget"
         | "undoPayment"
         | "invite"
         | "join"
@@ -424,7 +428,7 @@ export async function nestAction(
     );
   if (b.action === "expense" && b.editId)
     expenseTarget = { id: b.editId, edit: true };
-  if (!["read", "history"].includes(b.action)) {
+  if (!["read", "history", "getBudgets"].includes(b.action)) {
     await q(
       "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
       [
@@ -464,6 +468,7 @@ export async function nestAction(
   // Serialize privileged actions with handoffs before checking authority.
   if (
     [
+      "setBudget",
       "removeMember",
       "removeExpense",
       "setExpenseMerchant",
@@ -488,16 +493,42 @@ export async function nestAction(
   );
   check(me);
   const guest = me.responsibility === "GUEST";
+  if (b.action === "getBudgets" || b.action === "setBudget") {
+    if (b.action === "setBudget") {
+      check(b.scope === "Personal" || (!guest && me.isAdmin));
+      const [locked] = await q(
+        `SELECT 1 FROM "StayMonth" WHERE "stayId"=$1 AND month=$2 AND status='FINALIZED'`,
+        [b.stay, b.month],
+      );
+      check(!locked, 409);
+      check(
+        !b.recurring || b.month.slice(0, 7) >= indiaToday().slice(0, 7),
+        400,
+      );
+      await setBudget(
+        q,
+        b.stay,
+        b.scope === "Personal" ? me.id : null,
+        b.month,
+        b.recurring,
+        b.limitPaise,
+      );
+    }
+    return getBudgets(q, b.stay, b.month, me.id, guest);
+  }
   if (b.action === "history")
     return q(
       `SELECT e.id::text,to_char(e.happened AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
    coalesce(m."displayName",CASE WHEN e.actor=$2 THEN 'You' ELSE 'System' END) AS actor,
    e.source,e.operation,e.entity,e.before_data AS before,e.after_data AS after
    FROM audit_event e LEFT JOIN "StayMember" m ON m."accountId"=e.actor AND m."stayId"=$1
-   WHERE ($3::bigint IS NULL OR e.id<$3) AND ((e.stay IS NULL AND e.actor=$2) OR
+   WHERE ($3::bigint IS NULL OR e.id<$3) AND (e.entity<>'Budget' OR
+      (coalesce(e.after_data,e.before_data)->>'memberId' IS NULL AND NOT $4::boolean) OR
+      (e.actor=$2 AND coalesce(e.after_data,e.before_data)->>'memberId'=$5))
+   AND ((e.stay IS NULL AND e.actor=$2) OR
    (e.stay=$1 AND (
     (NOT $4::boolean AND (e.actor=$2 OR (e.entity NOT IN ('AvailabilityDay','Invite') AND e.operation<>'save')))
-    OR (e.actor=$2 AND $4::boolean AND (e.entity IN ('AvailabilityDay','Expense','ExpenseShare')
+    OR (e.actor=$2 AND $4::boolean AND (e.entity IN ('AvailabilityDay','Expense','ExpenseShare','Budget')
       OR (e.entity='Settlement' AND coalesce(e.after_data,e.before_data)->>'debtorId'=$5)
       OR (e.entity='StayMember' AND coalesce(e.after_data,e.before_data)->>'id'=$5))))))
    ORDER BY e.id DESC LIMIT 40`,

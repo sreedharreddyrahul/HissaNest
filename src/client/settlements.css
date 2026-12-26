@@ -1,11 +1,20 @@
+.settlement-record {
+  @apply border-0 border-t border-solid border-line;
+}
+.settlement-record summary {
+  @apply border-0;
+}
+.settlement-record[open] .settlement-lines {
+  @apply bg-canvas rounded-b-xl mb-3 max-h-[45dvh] overflow-auto;
+}
 .settlement-record summary,
 .settlement-line {
   @apply flex items-center gap-3 text-body border-0 tabular-nums;
-  padding: 15px;
+  padding: 16px 4px;
 }
 .settlement-record summary:hover,
 .settlement-record[open] summary {
-  background: #f7f6fc;
+  @apply bg-canvas;
 }
 .settlement-record[open] summary > svg:last-child {
   transform: rotate(180deg);
@@ -27,7 +36,7 @@
 }
 .settlements .settlement-lines h3 {
   @apply text-[13px];
-  color: #6850b5;
+  @apply text-brand-hover;
   margin: 16px 0 2px;
 }
 .settlement-line {
@@ -46,12 +55,9 @@
   @apply text-positive;
 }
 @media (max-width: 520px) {
-  .settlements {
-    @apply p-4;
-  }
   .settlement-record summary {
     @apply text-[13px];
-    padding: 12px 9px;
+    padding: 12px 0;
     gap: 7px;
   }
   .settlement-lines {

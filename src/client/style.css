@@ -611,20 +611,11 @@ summary small {
 .overview .person {
   @apply py-3.5 px-0;
 }
-.entry,
-.settlements,
-.settings {
+.entry {
   max-width: 810px;
 }
-.settings h3 {
-  @apply mt-5.5;
-}
-.settings p,
-.settlements p {
+.settings p {
   @apply my-3 mx-0;
-}
-.settings .buttons {
-  margin: 23px 0;
 }
 .entry form {
   padding: 18px 0 0;

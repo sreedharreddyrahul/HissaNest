@@ -25,6 +25,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       "012_nest_roles",
       "013_history",
       "014_connections",
+      "015_budgets",
     ])
       await db.transaction((t) =>
         t.exec(
