@@ -16,7 +16,7 @@ All external changes need a signed-in browser review. Trusted writes would allow
 
 ## Contract and examples
 
-The [catalogue](../docs/mcp-tools.md) covers all 25 tools. The API checks role, Nest, revision, original payer and current state when relevant. The same grant and idempotency key retrieve the same proposal. A different grant has a distinct retry namespace. Review compares the recomputed effects before committing a proposal and its receipt together.
+The [catalogue](../docs/mcp-tools.md) covers all 39 tools. The API checks role, Nest, revision, original payer and current state when relevant. The same grant and idempotency key retrieve the same proposal. A different grant has a distinct retry namespace. Review compares the recomputed effects before committing a proposal and its receipt together.
 
 | Given | When | Expected result |
 | --- | --- | --- |
@@ -25,6 +25,10 @@ The [catalogue](../docs/mcp-tools.md) covers all 25 tools. The API checks role, 
 | Admin changes a role | Switches between member and guest | Visibility changes on the next read. Existing shares stay fixed. Future common-bill calculations use the current role for active dates |
 | Debtor recorded a payment | Reverses the record | Outstanding balance reopens. A credit already consumed in a later month prevents reversal. No money moves |
 | App loses a scope | Attempts a pending change requiring it | Approval denied |
+
+## Additional consent for reports and administration
+
+The original three read permissions remain the defaults. Apps must request new consent for reports, audit metadata, budget reads, budget changes and Nestmate removal. No grant expands automatically. Removal checks outstanding amounts at proposal and approval. Budget reviews compare the current configuration, including defaults masked by overrides. The external history tool returns only selected Nest event metadata after applying existing visibility rules. Ask Nest does not receive these additional scopes.
 
 ## Audit and privacy
 

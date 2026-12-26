@@ -202,7 +202,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
               ". Your user's member ID is " +
               member +
               ". Scope and revision are supplied by the server. For other months ask them to switch the month.",
-            "Use live tools for every factual answer. Never guess. Amounts are integer INR paise. Divide by 100 for rupees. Positive net receives. Distinguish estimated and finalized balances. Month summary totals include personal bills. For Nest spending count whole bills shared by at least two people only. Do not total incomplete pages.",
+            "Use live tools for every factual answer. Never guess. Amounts are integer INR paise. Divide by 100 for rupees. Positive net receives. Distinguish estimated and finalized balances. Use nestTotalPaise for Nest spending, mySharePaise for personal shares and totalPaise for all visible bills including personal purchases. Do not total incomplete pages.",
             "You have read-only access. Never propose, submit, confirm or claim a change. For requests to change data, explain that Ask Nest is read-only and direct the user to the relevant screen. Split previews are estimates only.",
           ].join("\n"),
         },

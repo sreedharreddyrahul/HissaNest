@@ -21,10 +21,16 @@ Every request requires a unique idempotencyKey. The first four and all rows with
 | request_transfer_admin | stayId, memberId of an active linked member | stays:read members:write |
 | request_finalize_month | V, admin only from the last day of the month | stays:read ledger:read months:finalize |
 | request_undo_settlement | V, paymentId from your reversiblePayments | ledger:read settlements:undo |
+| request_set_personal_budget | M, recurring, limitPaise for yourself | budgets:read budgets:write |
+| request_set_nest_budget | M, recurring, limitPaise as admin | budgets:read budgets:write |
+| request_remove_budget | M, recurring, scope Personal or Nest (admin only for Nest) | budgets:read budgets:write |
+| request_remove_nestmate | stayId, memberId as admin. Any open balance, unsettled amount or unused credit blocks removal | stays:read members:remove |
+
+Budget changes use a server-side snapshot in place of a ledger revision. A conflicting change makes approval stale. Limits range from 1 to 1,000,000,000,000 paise. Set recurring to false for one month or true to replace the default from this month forward, including the starting month's override. Recurring changes cannot start in the past. Finalized months are locked.
 
 Adding an expense, creating or joining a Nest and inviting a new person have destructiveHint false. All other proposals have destructiveHint true. All proposals require confirmation. New memberships require new consent for external access.
 
-Use `list_merchants` with empty arguments and the expense scopes to look up merchant IDs. The merchant determines the category. Common bills include SOCIETY_MAINTENANCE. Amount-only payments may carry forward credit. Use `get_change_status` with changeId on the same connection. No MCP tool confirms changes or sends money.
+Use `list_merchants` with empty arguments and ledger:read to look up merchant IDs. The merchant determines the category. Common bills include SOCIETY_MAINTENANCE. Amount-only payments may carry forward credit. Use `get_change_status` with changeId on the same connection. No MCP tool confirms changes or sends money.
 
 ## Common wire rules
 
@@ -36,14 +42,14 @@ Use `list_merchants` with empty arguments and the expense scopes to look up merc
 
 ## Reads and previews
 
-All 12 tools have `readOnlyHint: true`. A plus sign requires both scopes. A question mark marks an optional field.
+All 22 tools have `readOnlyHint: true`. A plus sign requires both scopes. A question mark marks an optional field.
 
 | Tool | Inputs | Scope | Output and limits |
 | --- | --- | --- | --- |
-| list_merchants | none | stays:read + ledger:read + expenses:write | active merchants with suggested categories |
+| list_merchants | none | ledger:read | active merchants with suggested categories |
 | list_stays | P | stays:read | stays[] with stayId, name, locality, myMemberId, isAdmin |
 | list_housemates | M, P | stays:read | members[] with memberId, name, role, start, nullable end, linked for the month (link status omitted for guests) |
-| get_month_summary | M | ledger:read | expenseCount, totalPaise, totalsByKind, myNetPaise, myOutstandingPaise (null until finalized, then unpaid outgoing total) |
+| get_month_summary | M | ledger:read | expenseCount, totalPaise and totalsByKind for visible bills, nestTotalPaise for shared bills only (residents), mySharePaise, myNetPaise, myOutstandingPaise (null until finalized, then unpaid outgoing total) |
 | get_my_availability | M | availability:read | days[] with date and status HOME, AWAY, UNKNOWN or OUTSIDE for each calendar day |
 | get_availability_summary | M, P | availability:read | members[] with memberId, homeCount, awayCount, unknownCount within membership |
 | list_expenses | M, P, kind?, payerMemberId?, merchantId? | ledger:read | expenses[] of approved Expense matching all supplied filters |
@@ -52,6 +58,18 @@ All 12 tools have `readOnlyHint: true`. A plus sign requires both scopes. A ques
 | get_balances | M | ledger:read | balances[] with memberId, paidPaise, sharePaise, netPaise before settlements. Positive receives, negative owes |
 | list_settlements | M | ledger:read | phase ESTIMATED or FINALIZED, transfers[] of Transfer. With settlements:undo, finalized results also include reversiblePayments with paymentId, toMemberId, amountPaise and at. Compute open plans on demand. Use stored instructions and paid flags once finalized |
 | get_change_status | changeId | original proposal scopes | changeId, status, expiresAt, receipt? restricted to the initiating grant. No invitation link or code |
+| get_budgets | M | budgets:read | Personal and, for residents, Nest limits, recurrence and suggestions |
+| get_budget_status | M | budgets:read + ledger:read | Spending, percent used, remaining paise and warning for each permitted budget |
+| get_spending_trends | M, scope | reports:read + ledger:read | Cumulative daily values from day zero, previous month and projected month end when available |
+| get_category_spending | M, scope | reports:read + ledger:read | Categories, amounts and percentages |
+| get_person_spending | M, P | reports:read + ledger:read | Paid and share amounts including personal bills. Guests see only themselves |
+| get_payment_history | M, P | reports:read + ledger:read | Newest first, applied payments, excess, credit origins and selected expense IDs |
+| get_outstanding_months | stayId | reports:read + ledger:read | Months with pending payments, showing amounts owed and receivable separately |
+| get_available_credits | M, P | reports:read + ledger:read | Unused amounts originating before M, in chronological order |
+| get_settlement_breakdown | M, memberId?, P | reports:read + ledger:read | Net due, outgoing pending, charges, advances and payment marks. Defaults to self. Guests may request self only |
+| get_change_history | stayId, before? | history:read | Up to 40 authorized events, newest first. Pass nextBefore as before. Only ID, timestamp, actor, operation and entity are included |
+
+For analytics, scope is Personal for your share or Nest for bills with at least two positive shares. Guests cannot request Nest scope. The audit tool excludes global events and raw row data. [Audit retention](../adr/adr_013_audit_retention.md) applies.
 
 Nest name, locality and person are each trimmed to 1–60 characters. Creating or joining never expands existing grants. Require a new consent before reading that Nest.
 

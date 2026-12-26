@@ -382,6 +382,26 @@ export function service(tx: Transaction, origin: string, google?: Google) {
   };
 }
 
+export async function hasOutstandingBalance(
+  q: Query,
+  stay: string,
+  member: string,
+) {
+  const pending = await q(
+    `SELECT 1 FROM "SettlementBalance" WHERE "stayId"=$1
+      AND ("debtorId"=$2 OR "creditorId"=$2) AND pending>0
+      UNION ALL SELECT 1 FROM "Settlement" WHERE "stayId"=$1
+      AND ("debtorId"=$2 OR "creditorId"=$2) AND remaining>0
+      UNION ALL SELECT 1 FROM "Expense" e JOIN "StayMonth" m USING ("stayId",month)
+      LEFT JOIN "ExpenseShare" s ON s."stayId"=e."stayId" AND s.month=e.month AND s."expenseId"=e.id AND s."memberId"=$2
+      WHERE e."stayId"=$1 AND m.status='OPEN' AND e."approvedAt" IS NOT NULL
+      GROUP BY e.month HAVING sum((CASE WHEN e."payerId"=$2 THEN e."amountPaise" ELSE 0 END)-coalesce(s."amountPaise",0))<>0
+      LIMIT 1`,
+    [stay, member],
+  );
+  return pending.length > 0;
+}
+
 export async function nestAction(
   q: Query,
   account: string,
@@ -413,6 +433,7 @@ export async function nestAction(
     }
   >,
   expenseTarget?: { id: string; edit: boolean },
+  nestHistoryOnly = false,
 ) {
   if (b.action === "listMerchants")
     return {
@@ -522,7 +543,7 @@ export async function nestAction(
    coalesce(m."displayName",CASE WHEN e.actor=$2 THEN 'You' ELSE 'System' END) AS actor,
    e.source,e.operation,e.entity,e.before_data AS before,e.after_data AS after
    FROM audit_event e LEFT JOIN "StayMember" m ON m."accountId"=e.actor AND m."stayId"=$1
-   WHERE ($3::bigint IS NULL OR e.id<$3) AND (e.entity<>'Budget' OR
+   WHERE (NOT $6::boolean OR e.stay=$1) AND ($3::bigint IS NULL OR e.id<$3) AND (e.entity<>'Budget' OR
       (coalesce(e.after_data,e.before_data)->>'memberId' IS NULL AND NOT $4::boolean) OR
       (e.actor=$2 AND coalesce(e.after_data,e.before_data)->>'memberId'=$5))
    AND ((e.stay IS NULL AND e.actor=$2) OR
@@ -532,7 +553,7 @@ export async function nestAction(
       OR (e.entity='Settlement' AND coalesce(e.after_data,e.before_data)->>'debtorId'=$5)
       OR (e.entity='StayMember' AND coalesce(e.after_data,e.before_data)->>'id'=$5))))))
    ORDER BY e.id DESC LIMIT 40`,
-      [b.stay, account, b.before ?? null, guest, me.id],
+      [b.stay, account, b.before ?? null, guest, me.id, nestHistoryOnly],
     );
   if (guest)
     check(
@@ -559,19 +580,7 @@ export async function nestAction(
     );
     check(target, 409);
     // Months settle independently. Never net opposite balances across periods.
-    const pending = await q(
-      `SELECT 1 FROM "SettlementBalance" WHERE "stayId"=$1
-      AND ("debtorId"=$2 OR "creditorId"=$2) AND pending>0
-      UNION ALL SELECT 1 FROM "Settlement" WHERE "stayId"=$1
-      AND ("debtorId"=$2 OR "creditorId"=$2) AND remaining>0
-      UNION ALL SELECT 1 FROM "Expense" e JOIN "StayMonth" m USING ("stayId",month)
-      LEFT JOIN "ExpenseShare" s ON s."stayId"=e."stayId" AND s.month=e.month AND s."expenseId"=e.id AND s."memberId"=$2
-      WHERE e."stayId"=$1 AND m.status='OPEN' AND e."approvedAt" IS NOT NULL
-      GROUP BY e.month HAVING sum((CASE WHEN e."payerId"=$2 THEN e."amountPaise" ELSE 0 END)-coalesce(s."amountPaise",0))<>0
-      LIMIT 1`,
-      args,
-    );
-    check(!pending.length, 422);
+    check(!(await hasOutstandingBalance(q, b.stay, b.member)), 422);
     // Retain historical foreign keys. Ended, unlinked people are archived.
     await q('DELETE FROM "Invite" WHERE "stayId"=$1 AND "memberId"=$2', args);
     await q(

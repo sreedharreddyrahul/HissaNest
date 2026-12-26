@@ -5,6 +5,7 @@ export async function verifyClient(
   resource: string,
   token: string,
   send: (r: Request) => Promise<Response>,
+  fullAccess = false,
 ) {
   const client = new Client({ name: "test", version: "1" });
   const transport = new StreamableHTTPClientTransport(new URL(resource), {
@@ -14,8 +15,11 @@ export async function verifyClient(
   try {
     await client.connect(transport);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 10);
-    assert.ok(tools.every((t) => t.annotations?.readOnlyHint));
+    assert.equal(tools.length, fullAccess ? 39 : 11);
+    assert.equal(
+      tools.filter((t) => t.annotations?.readOnlyHint).length,
+      fullAccess ? 22 : 11,
+    );
     const response = await client.callTool({
       name: "list_stays",
       arguments: {},

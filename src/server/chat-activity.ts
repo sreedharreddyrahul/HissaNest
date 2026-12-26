@@ -49,6 +49,10 @@ export function activityRows(
       output.push(
         ["Bills", String(result.expenseCount)],
         ["Total", money(result.totalPaise)],
+        ...(result.nestTotalPaise == null
+          ? []
+          : [["Nest total", money(result.nestTotalPaise)] as [string, string]]),
+        ["Your share", money(result.mySharePaise)],
         ["Your net", money(result.myNetPaise)],
         [
           "Outstanding",

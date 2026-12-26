@@ -225,7 +225,8 @@ export function issuer(
   verifier: string,
   writes = process.env.MCP_WRITES_ENABLED === "true",
 ) {
-  const supported = writes ? [...scopes, ...writeScopes] : scopes;
+  const reads = [...scopes, "reports:read", "history:read", "budgets:read"];
+  const supported = writes ? [...reads, ...writeScopes] : reads;
   return async (req: Request) => {
     try {
       const url = new URL(req.url),

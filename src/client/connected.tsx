@@ -5,6 +5,12 @@ import { Logo } from "./logo.tsx";
 import { invitationCode, invitationURL } from "./invitations.ts";
 import { api } from "./api.ts";
 const permissions: Record<string, string> = {
+  "members:remove": "Propose removing a Nestmate with no outstanding balance",
+  "budgets:read":
+    "Your private budget and eligible Nest limits and suggestions",
+  "budgets:write": "Propose setting or disabling monthly budgets",
+  "history:read": "Nest change history including actor and action",
+  "reports:read": "Spending reports, payment details and credits",
   "expenses:delete": "Propose removing your own bills",
   "settlements:undo": "Propose reversing payments you recorded",
   "months:finalize": "Propose permanently finalizing months as admin",
@@ -113,7 +119,11 @@ export function Connected() {
         );
       else if (action === "preview") {
         setPreview(data);
-        choose(data.scopes.filter((s: string) => s.endsWith(":read")));
+        choose(
+          data.scopes.filter((s: string) =>
+            ["stays:read", "ledger:read", "availability:read"].includes(s),
+          ),
+        );
       } else location.assign(data.url);
     } catch {
       setError(

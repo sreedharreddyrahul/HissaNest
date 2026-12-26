@@ -16,7 +16,7 @@ import {
   outstanding,
   splitBreakdown,
 } from "../domain/settlements.ts";
-import { nestAction } from "./service.ts";
+import { hasOutstandingBalance, nestAction } from "./service.ts";
 import type { Query } from "./db.ts";
 
 export class ToolError extends Error {}
@@ -33,6 +33,8 @@ export const writeScopes = [
   "expenses:delete",
   "onboarding:write",
   "members:write",
+  "members:remove",
+  "budgets:write",
   "months:finalize",
   "settlements:undo",
 ];
@@ -109,7 +111,35 @@ const intent = { idempotencyKey: id },
   role = z.enum(["MEMBER", "GUEST"]);
 const manage = ["stays:read", "members:write"],
   onboarding = ["onboarding:write"];
+const budgetTarget = { ...target, month: base.month, recurring: z.boolean() };
+const budgetPermissions = ["budgets:read", "budgets:write"];
 const extra = [
+  ...(["personal", "nest"] as const).map((scope) => ({
+    name: `request_set_${scope}_budget` as const,
+    description: `Set the ${scope} limit in INR paise. ${scope === "nest" ? "Admin only. " : ""}Recurring changes apply from this month forward until replaced. Otherwise only the chosen month changes.`,
+    permissions: budgetPermissions,
+    args: z.strictObject({
+      ...budgetTarget,
+      limitPaise: z.int().positive().max(1_000_000_000_000),
+    }),
+  })),
+  {
+    name: "request_remove_budget",
+    description:
+      "Disable a Personal or Nest limit for one month or from that month forward. Nest changes require admin.",
+    permissions: budgetPermissions,
+    args: z.strictObject({
+      ...budgetTarget,
+      scope: z.enum(["Personal", "Nest"]),
+    }),
+  },
+  {
+    name: "request_remove_nestmate",
+    description:
+      "Admin removes a Nestmate. Requires zero outstanding payments, receivables and credit in all months.",
+    permissions: ["stays:read", "members:remove"],
+    args: z.strictObject({ ...target, memberId: id }),
+  },
   {
     name: "request_create_stay",
     description:
@@ -193,9 +223,7 @@ const result = z.strictObject({
     })
     .optional(),
 });
-const status = "get_change_status",
-  merchants = "list_merchants";
-const catalog = responses.listMerchants;
+const status = "get_change_status";
 function available(g: Grant) {
   const permitted = changes.filter((c) =>
     c.permissions.every((p) => g.scopes.includes(p)),
@@ -209,16 +237,6 @@ function available(g: Grant) {
             description: "Check a change requested by this connection.",
             args: z.strictObject({ changeId: id }),
             result,
-          },
-        ]
-      : []),
-    ...(permitted.some((c) => c.permissions.some((p) => p === "expenses:write"))
-      ? [
-          {
-            name: merchants,
-            description: "List active merchant IDs and expense categories.",
-            args: z.strictObject({}),
-            result: catalog,
           },
         ]
       : []),
@@ -242,6 +260,10 @@ export function changeTools(g: Grant) {
         idempotentHint: true,
         destructiveHint: [
           "request_remove_expense",
+          "request_remove_nestmate",
+          "request_set_personal_budget",
+          "request_set_nest_budget",
+          "request_remove_budget",
           "request_transfer_admin",
           "request_change_role",
           "request_invitation",
@@ -495,6 +517,53 @@ async function plan(
     .find((n) => n.id === stay);
   requireValue(nest, "NOT_FOUND");
   const details = [nest.name + " · " + nest.locality];
+  if ("recurring" in a) {
+    const scope =
+      "scope" in a
+        ? a.scope
+        : a.tool === "request_set_nest_budget"
+          ? "Nest"
+          : "Personal";
+    requireValue(scope === "Personal" || nest.isAdmin, "FORBIDDEN");
+    const { month, recurring } = a;
+    requireValue(!recurring || month.slice(0, 7) >= indiaToday().slice(0, 7));
+    const [locked] = await q(
+      `SELECT 1 FROM "StayMonth" WHERE "stayId"=$1 AND month=$2 AND status='FINALIZED'`,
+      [stay, month],
+    );
+    requireValue(!locked, "MONTH_LOCKED");
+    const current = responses.getBudgets.parse(
+      await nestAction(q, g.account, { action: "getBudgets", stay, month }),
+    )[scope];
+    requireValue(current, "FORBIDDEN");
+    const limitPaise = "limitPaise" in a ? a.limitPaise : null;
+    const label = (n: number | null) => (n === null ? "Off" : format(n));
+    details.push(
+      scope + " budget · " + month.slice(0, 7),
+      label(current.limitPaise) + " → " + label(limitPaise),
+      recurring
+        ? "From this month until replaced. Replaces this month’s override."
+        : "This month only.",
+    );
+    // Detect a changed underlying default even when an override masks it.
+    const snapshot = await q(
+      `SELECT month::text,recurring,"limitPaise" FROM "Budget" WHERE "stayId"=$1 AND "memberId" IS NOT DISTINCT FROM $2::uuid AND (month=$3 OR (recurring AND month=(SELECT max(month) FROM "Budget" WHERE "stayId"=$1 AND "memberId" IS NOT DISTINCT FROM $2::uuid AND recurring AND month<$3))) ORDER BY month,recurring`,
+      [stay, scope === "Personal" ? nest.me : null, month],
+    );
+    return {
+      title: limitPaise === null ? "Disable budget" : "Set budget",
+      details,
+      action: {
+        action: "setBudget",
+        stay,
+        month,
+        scope,
+        recurring,
+        limitPaise,
+      },
+      ...{ snapshot },
+    };
+  }
   if ("month" in a) {
     const { month, revision } = a;
     const v = responses.read.parse(
@@ -607,6 +676,22 @@ async function plan(
   );
   requireValue(p, "NOT_FOUND");
   details.push(p.name + " · " + p.role + " since " + p.start);
+  if (name === "request_remove_nestmate") {
+    requireValue(
+      !(await hasOutstandingBalance(q, stay, member)),
+      "OUTSTANDING_BALANCE",
+    );
+    return {
+      title: "Remove Nestmate",
+      details: [
+        ...details,
+        p.linked
+          ? "Ends access to this Nest. Previous expenses are preserved."
+          : "Cancels their invitation and ends membership.",
+      ],
+      action: { action: "removeMember", stay, member },
+    };
+  }
   if (name === "request_invitation") {
     requireValue(!p.linked, "PRECONDITION_FAILED");
     return {
@@ -674,10 +759,6 @@ export async function requestChange(
   requireValue(tool, "FORBIDDEN");
   const parsed = tool.args.safeParse(input);
   requireValue(parsed.success);
-  if (name === merchants)
-    return catalog.parse(
-      await nestAction(q, g.account, { action: "listMerchants" }),
-    );
   if ("changeId" in parsed.data) {
     const [row] = await q(
       "SELECT *,expires<=now() AS expired FROM mcp_change WHERE grant_id=$1 AND id=$2",

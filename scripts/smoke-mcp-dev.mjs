@@ -30,7 +30,15 @@ assert.deepEqual(
   [...resource.scopes_supported].sort(),
   [...issuer.scopes_supported].sort(),
 );
-assert.ok(resource.scopes_supported.includes("settlements:undo"));
+for (const scope of [
+  "settlements:undo",
+  "budgets:read",
+  "budgets:write",
+  "members:remove",
+  "reports:read",
+  "history:read",
+])
+  assert.ok(resource.scopes_supported.includes(scope), scope);
 await check(issuer.registration_endpoint, 400, {
   redirect_uris: ["https://example.invalid/"],
 });
