@@ -1,6 +1,11 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ReadResourceRequestSchema,
+  McpError,
+  ErrorCode,
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -100,12 +105,29 @@ export function gateway(
       );
     }
     const call = CallToolRequestSchema.safeParse(message);
-    const operation = call.success
-      ? { name: call.data.params.name, args: call.data.params.arguments ?? {} }
-      : {
-          name: message?.method === "tools/list" ? "tools/list" : "protocol",
-          args: {},
-        };
+    const resourceMethod = [
+      "resources/list",
+      "resources/templates/list",
+      "resources/read",
+    ].includes(message?.method);
+    const operation = resourceMethod
+      ? {
+          name: message.method,
+          args:
+            message.method === "resources/read"
+              ? { uri: message.params?.uri }
+              : { cursor: message.params?.cursor },
+          kind: "resource",
+        }
+      : call.success
+        ? {
+            name: call.data.params.name,
+            args: call.data.params.arguments ?? {},
+          }
+        : {
+            name: message?.method === "tools/list" ? "tools/list" : "protocol",
+            args: {},
+          };
     const invoke = (path: string, body: object) =>
       send(
         new Request(issuer + path, {
@@ -140,7 +162,30 @@ export function gateway(
       }
       const server = new Server(
         { name: "hissanest", version: "1.0.0" },
-        { capabilities: { tools: {} } },
+        { capabilities: { tools: {}, resources: {} } },
+      );
+      async function readResourceOperation() {
+        const result = await run();
+        if (result.code)
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            result.code === "STALE_CURSOR"
+              ? "Invalid or stale cursor. Restart the list."
+              : "Resource unavailable or invalid parameters.",
+          );
+        return result;
+      }
+      server.setRequestHandler(
+        ListResourcesRequestSchema,
+        readResourceOperation,
+      );
+      server.setRequestHandler(
+        ListResourceTemplatesRequestSchema,
+        readResourceOperation,
+      );
+      server.setRequestHandler(
+        ReadResourceRequestSchema,
+        readResourceOperation,
       );
       server.setRequestHandler(ListToolsRequestSchema, run);
       server.setRequestHandler(CallToolRequestSchema, async () => {

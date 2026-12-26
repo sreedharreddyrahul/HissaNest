@@ -450,6 +450,14 @@ const fail = (code = "INVALID_INPUT"): never => {
   throw new ToolError(code);
 };
 
+export function allowedReads(g: Grant) {
+  return tools.filter(
+    (t) =>
+      t.permissions.every((x) => g.scopes.includes(x)) ||
+      (t.definition.name === "list_merchants" && g.scopes.includes(ledger)),
+  );
+}
+
 export async function execute(
   q: Query,
   g: Grant,
@@ -457,11 +465,7 @@ export async function execute(
   input: unknown,
   writes: false | string = false,
 ) {
-  const allowed = tools.filter(
-    (t) =>
-      t.permissions.every((x) => g.scopes.includes(x)) ||
-      (t.definition.name === "list_merchants" && g.scopes.includes(ledger)),
-  );
+  const allowed = allowedReads(g);
   if (name === "tools/list")
     return {
       tools: [

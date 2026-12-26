@@ -136,7 +136,7 @@ async function exerciseMcp(production: boolean) {
       ).status,
       400,
     );
-    async function grant(scope?: string, selected = stayId) {
+    async function grant(scope?: string, selected: string | string[] = stayId) {
       const query = new URLSearchParams({
         ...params,
         ...(scope ? { scope } : {}),
@@ -144,7 +144,7 @@ async function exerciseMcp(production: boolean) {
       const consent = await post("/oauth/consent", {
         action: "allow",
         query,
-        stays: [selected],
+        stays: Array.isArray(selected) ? selected : [selected],
       });
       assert.equal(consent.status, 200);
       const code = new URL((await consent.json()).url).searchParams.get(
@@ -202,6 +202,41 @@ async function exerciseMcp(production: boolean) {
       data.stays.map((s: { name: string }) => s.name),
       ["Selected"],
     );
+    const rpcResult = async (access: string, method: string, params = {}) => {
+      const response = await rpc(access, method, params);
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const readResource = async (access: string, uri: string) => {
+      const body = await rpcResult(access, "resources/read", { uri });
+      assert.ok(body.result, JSON.stringify(body.error));
+      const [item] = body.result.contents;
+      assert.equal(item.uri, uri);
+      return JSON.parse(item.text);
+    };
+    const unavailable = async (access: string, uri: string) => {
+      const body = await rpcResult(access, "resources/read", { uri });
+      assert.equal(body.error?.code, -32602, uri);
+    };
+    const baseUri = "hissanest://nests/" + stayId + "/months/2024-02";
+    const listed = await rpcResult(token, "resources/list");
+    assert.ok(!JSON.stringify(listed).includes(other.id));
+    assert.equal(
+      (await rpcResult(token, "resources/list", { cursor: "bad" })).error.code,
+      -32602,
+    );
+    for (const uri of [
+      baseUri + "/budgets",
+      baseUri.replace(stayId, other.id) + "/expenses",
+      baseUri + "/expenses?extra=true",
+      baseUri + "/../expenses",
+      baseUri + "/request_remove_expense",
+      "file:///etc/passwd",
+      "https://example.org/",
+      "hissanest://nests#foo",
+      baseUri.replace("2024-02", "2024-13") + "/balances",
+    ])
+      await unavailable(token, uri);
     const member = data.stays[0].myMemberId;
     const month = { stayId, month: "2024-02-01" };
     const december = await call("list_expenses", { stayId, month: "2026-12" });
@@ -242,6 +277,7 @@ async function exerciseMcp(production: boolean) {
       (await call("get_balances", month, readOnly)).code,
       "FORBIDDEN",
     );
+    await unavailable(readOnly, baseUri + "/expenses");
     const bill = {
       ...month,
       title: "Food",
@@ -306,6 +342,26 @@ async function exerciseMcp(production: boolean) {
       assert.equal(res.status, 200);
       return res.json();
     };
+    const templates = (await rpcResult(access, "resources/templates/list"))
+      .result.resourceTemplates;
+    for (const template of templates) {
+      const uri = template.uriTemplate
+        .replace("{stayId}", stayId)
+        .replace("{month}", "2024-02")
+        .replace("{expenseId}", entry.expenseId)
+        .replace("{scope}", "Personal");
+      const resourceData = await readResource(access, uri);
+      assert.equal(resourceData.stayId, stayId);
+    }
+    assert.deepEqual(
+      (await readResource(token, baseUri + "/expenses")).expenses,
+      [entry],
+    );
+    assert.deepEqual(
+      (await readResource(token, baseUri + "/expenses/" + entry.expenseId))
+        .expense,
+      entry,
+    );
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
     assert.equal(tools.length, 39);
     for (const tool of tools) {
@@ -702,6 +758,16 @@ async function exerciseMcp(production: boolean) {
       ).json()
     ).access_token;
     const visit = { ...month, stayId: hosted.id };
+    const guestUri = baseUri.replace(stayId, hosted.id);
+    assert.equal(
+      (await readResource(visitorToken, guestUri + "/summary")).nestTotalPaise,
+      undefined,
+    );
+    assert.equal(
+      (await readResource(visitorToken, guestUri + "/budgets")).Nest,
+      undefined,
+    );
+    await unavailable(visitorToken, guestUri + "/spending/Nest/categories");
     const asGuest = (name: string, args: object) =>
       call(name, args, visitorToken);
     const roster = (await asGuest("list_housemates", visit)).members;
@@ -820,6 +886,7 @@ async function exerciseMcp(production: boolean) {
       }),
     );
     assert.equal((await asGuest("list_expenses", visit)).code, "NOT_FOUND");
+    await unavailable(visitorToken, guestUri + "/summary");
     const again = (await tx((q) =>
       nestAction(q, guest.id, {
         action: "add",
@@ -1127,6 +1194,7 @@ async function exerciseMcp(production: boolean) {
       );
       const renewed = await (await exchange(refresh)).json();
       assert.equal(renewed.scope, "stays:read");
+      await unavailable(renewed.access_token, baseUri + "/expenses");
       assert.notEqual(tokens.refresh_token, renewed.refresh_token);
       assert.equal((await rpc(tokens.access_token, "tools/list")).status, 401);
       assert.equal((await rpc(renewed.access_token, "tools/list")).status, 200);
@@ -1138,12 +1206,59 @@ async function exerciseMcp(production: boolean) {
       new Request(origin + "/.well-known/oauth-authorization-server"),
     );
     assert.equal((await metadata.json()).scopes_supported.length, 6);
+    const pageIds = [
+      stayId,
+      other.id,
+      (await create("Page three")).id,
+      (await create("Page four")).id,
+    ];
+    const browseToken = (
+      await (await (await grant("stays:read", pageIds))()).json()
+    ).access_token;
+    const firstResources = (await rpcResult(browseToken, "resources/list"))
+      .result;
+    assert.ok(firstResources.nextCursor);
+    const secondResources = (
+      await rpcResult(browseToken, "resources/list", {
+        cursor: firstResources.nextCursor,
+      })
+    ).result;
+    assert.equal(secondResources.nextCursor, undefined);
+    const uris = [
+      ...firstResources.resources,
+      ...secondResources.resources,
+    ].map((r) => r.uri);
+    assert.equal(new Set(uris).size, uris.length);
+    for (const id of pageIds)
+      assert.ok(
+        uris.some((uri) => uri.includes(id) && uri.endsWith("/nestmates")),
+      );
+    assert.equal(
+      (
+        await rpcResult(token, "resources/list", {
+          cursor: firstResources.nextCursor,
+        })
+      ).error.code,
+      -32602,
+    );
+    const historyUri = "hissanest://nests/" + stayId + "/history";
+    const historyPage = await readResource(access, historyUri);
+    assert.ok(historyPage.nextUri?.startsWith(historyUri + "?before="));
+    const more = await readResource(access, historyPage.nextUri);
+    assert.ok(
+      more.events.length > 0 &&
+        Number(more.events[0].id) < Number(historyPage.events.at(-1).id),
+    );
     const connections = await (
       await post("/oauth/consent", { action: "connections" })
     ).json();
     for (const { id } of connections)
       await post("/oauth/consent", { action: "disconnect", id });
     assert.equal((await rpc(token, "tools/list")).status, 401);
+    assert.equal(
+      (await rpc(token, "resources/read", { uri: "hissanest://guide" })).status,
+      401,
+    );
     assert.equal(
       (
         await post("/oauth/consent", {

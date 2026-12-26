@@ -14,6 +14,24 @@ export async function verifyClient(
   });
   try {
     await client.connect(transport);
+    assert.deepEqual(client.getServerCapabilities()?.resources, {});
+    const { resources } = await client.listResources();
+    const { resourceTemplates } = await client.listResourceTemplates();
+    assert.equal(resourceTemplates.length, fullAccess ? 18 : 8);
+    assert.ok(resources.some((r) => r.uri === "hissanest://merchants"));
+    assert.ok(resources.some((r) => r.uri.endsWith("/expenses")));
+    assert.equal(
+      resources.some((r) => r.uri.endsWith("/budgets")),
+      fullAccess,
+    );
+    const guide = await client.readResource({ uri: "hissanest://guide" });
+    assert.equal(guide.contents[0].mimeType, "text/markdown");
+    const json = await client.readResource({ uri: "hissanest://nests" });
+    assert.equal(json.contents[0].mimeType, "application/json");
+    assert.ok("text" in json.contents[0]);
+    await assert.rejects(client.readResource({ uri: "hissanest://missing" }), {
+      code: -32602,
+    });
     const { tools } = await client.listTools();
     assert.equal(tools.length, fullAccess ? 39 : 11);
     assert.equal(
@@ -25,6 +43,10 @@ export async function verifyClient(
       arguments: {},
     });
     assert.ok(response.structuredContent);
+    assert.deepEqual(
+      JSON.parse(String(json.contents[0].text)),
+      response.structuredContent,
+    );
   } finally {
     await client.close();
   }

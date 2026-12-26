@@ -60,6 +60,17 @@ await check(resource.resource, 401, call, {
 await check(resource.resource, 403, call, {
   origin: "https://untrusted.invalid",
 });
+for (const method of [
+  "resources/list",
+  "resources/templates/list",
+  "resources/read",
+]) {
+  await check(resource.resource, 401, {
+    ...call,
+    method,
+    params: method === "resources/read" ? { uri: "hissanest://guide" } : {},
+  });
+}
 const headers = { origin: app, "x-hissanest": "1" };
 await check(app + "/oauth/consent", 401, { action: "connections" }, headers);
 assert.ok(

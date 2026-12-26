@@ -26,6 +26,10 @@ App names are self-reported. Verify the app ID, callback and selected Nests. Wri
 5. In Inspector, list the tools and call `list_stays` with `{}`. Pass a returned stayId and a month such as `2026-12-01` to `get_month_summary`. Check that only selected Nests appear. Amounts are INR paise.
 6. Open [Connected apps](https://hissanest-dev.vercel.app/connected-apps) to disconnect. A subsequent call with the old token should return 401. Without renewal, sign in again after ten minutes.
 
+## Read-only MCP resources
+
+In Dev, open the Resources tab in MCP Inspector after connecting. Start with `hissanest://guide` and `hissanest://nests`. The [resource catalogue](mcp-resources.md) includes example URIs, month formats and permissions. Clients that only support tools can continue to use the existing tools.
+
 ## Tool permissions
 
 The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. With all scopes there are 22 reads including change status. All 17 write proposals require browser review. The [catalogue](mcp-tools.md) lists inputs and permissions.
