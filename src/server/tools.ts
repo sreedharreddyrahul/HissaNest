@@ -5,7 +5,21 @@ import {
   type Grant,
 } from "./changes.ts";
 export { ToolError } from "./changes.ts";
-import { outstanding, estimatePayments } from "../domain/settlements.ts";
+import { budgetStatus } from "../domain/budgets.ts";
+import {
+  projectionExpenses,
+  spendingTrend,
+  previousMonth,
+  nestSpending,
+  spendGroups,
+} from "../domain/trends.ts";
+import {
+  outstanding,
+  estimatePayments,
+  splitBreakdown,
+  settlementGroups,
+  shareStatus,
+} from "../domain/settlements.ts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import {
@@ -55,7 +69,12 @@ function tool(
 ) {
   const args = object(input),
     result = object(
-      name === "list_stays" || name === "list_merchants"
+      [
+        "list_stays",
+        "list_merchants",
+        "get_change_history",
+        "get_outstanding_months",
+      ].includes(name)
         ? output
         : { ...month, revision: z.int(), locked: z.boolean(), ...output },
     );
@@ -72,8 +91,175 @@ function tool(
     },
   };
 }
+const reports = [ledger, "reports:read"];
+const scope = z.enum(["Personal", "Nest"]);
+const scopedMonth = { ...month, scope };
 const tools = [
-  // Internal catalogue scope. External OAuth discovery keeps its existing policy.
+  tool(
+    "get_budgets",
+    "Effective private and eligible Nest limits and suggested amounts in paise.",
+    ["budgets:read"],
+    month,
+    responses.getBudgets.shape,
+  ),
+  tool(
+    "get_budget_status",
+    "Monthly progress in paise. Negative remaining means overspend.",
+    ["budgets:read", ledger],
+    month,
+    {
+      budgets: z.array(
+        object({
+          scope,
+          limitPaise: money.nullable(),
+          spentPaise: money,
+          remainingPaise: money.nullable(),
+          percentUsed: z.number().nullable(),
+          status: z.string(),
+        }),
+      ),
+    },
+  ),
+  tool(
+    "get_spending_trends",
+    "Cumulative daily spending in paise starting at day zero. Compares previous month and projects the current month.",
+    reports,
+    scopedMonth,
+    {
+      scope,
+      spentPaise: money,
+      projectedPaise: money.nullable(),
+      dailyCumulativePaise: z.array(money),
+      previousMonthPaise: money.nullable(),
+      previousDailyCumulativePaise: z.array(money).nullable(),
+    },
+  ),
+  tool(
+    "get_category_spending",
+    "Category totals and percentages. Personal uses your shares. Nest counts each shared bill once.",
+    reports,
+    scopedMonth,
+    {
+      scope,
+      totalPaise: money,
+      categories: z.array(
+        object({
+          category: z.string(),
+          amountPaise: money,
+          percent: z.number(),
+        }),
+      ),
+    },
+  ),
+  tool(
+    "get_person_spending",
+    "Monthly paid and share totals per person, including personal bills. Guests see only themselves.",
+    reports,
+    { ...month, ...paging },
+    {
+      ...next,
+      people: z.array(
+        object({ memberId: id, paidPaise: money, sharePaise: money }),
+      ),
+    },
+  ),
+  tool(
+    "get_payment_history",
+    "Finalized receipts, newest first. Applied amount, excess and originating credits are separate.",
+    reports,
+    { ...month, ...paging },
+    {
+      ...next,
+      payments: z.array(
+        object({
+          fromMemberId: id,
+          toMemberId: id,
+          at: z.string(),
+          appliedPaise: money,
+          surplusPaise: money,
+          creditOrigin: date.nullable(),
+          expenseIds: z.array(id),
+        }),
+      ),
+    },
+  ),
+  tool(
+    "get_outstanding_months",
+    "Finalized months where you owe or expect payment. Totals are separate in paise.",
+    reports,
+    { stayId: id },
+    {
+      stayId: id,
+      months: z.array(
+        object({ month: date, owedPaise: money, receivablePaise: money }),
+      ),
+    },
+  ),
+  tool(
+    "get_available_credits",
+    "Unused credits from earlier months available for this month.",
+    reports,
+    { ...month, ...paging },
+    {
+      ...next,
+      credits: z.array(
+        object({
+          fromMemberId: id,
+          toMemberId: id,
+          origin: date,
+          remainingPaise: money,
+        }),
+      ),
+    },
+  ),
+  tool(
+    "get_settlement_breakdown",
+    "Break down one payer's monthly balance by expense. Defaults to you. Negative amounts are advances. Individual shares are not assigned to a specific recipient.",
+    reports,
+    { ...month, memberId: id.optional(), ...paging },
+    {
+      ...next,
+      memberId: id,
+      netDuePaise: money,
+      pendingPaise: money,
+      lines: z.array(
+        object({
+          expenseId: id,
+          title: z.string(),
+          sharePaise: money,
+          advancedPaise: money,
+          duePaise: money,
+          status: z.string(),
+        }),
+      ),
+    },
+  ),
+  tool(
+    "get_change_history",
+    "Authorized Nest event metadata only, newest first. Pass nextBefore as before for the next page.",
+    ["history:read"],
+    {
+      stayId: id,
+      before: z
+        .string()
+        .regex(/^[1-9]\d{0,18}$/)
+        .refine((v) => v.length < 19 || v <= "9223372036854775807")
+        .optional(),
+    },
+    {
+      stayId: id,
+      nextBefore: z.string().nullable(),
+      events: z.array(
+        object({
+          id: z.string(),
+          at: z.string(),
+          actor: z.string(),
+          operation: z.string(),
+          entity: z.string(),
+        }),
+      ),
+    },
+  ),
   tool(
     "list_merchants",
     "List active merchants, services and expense categories",
@@ -151,11 +337,13 @@ const tools = [
   ),
   tool(
     "get_month_summary",
-    "Monthly totals in INR paise. Positive net receives.",
+    "totalPaise includes all visible bills. nestTotalPaise counts shared bills once, excluding personal purchases, and is omitted for guests. mySharePaise is your cost. Positive net receives.",
     [ledger],
     month,
     {
       expenseCount: z.int(),
+      nestTotalPaise: money.optional(),
+      mySharePaise: money,
       totalPaise: money,
       totalsByKind: z.record(z.string(), money),
       myNetPaise: money,
@@ -257,10 +445,12 @@ export async function execute(
   g: Grant,
   name: string,
   input: unknown,
-  writes = false,
+  writes: false | string = false,
 ) {
-  const allowed = tools.filter((t) =>
-    t.permissions.every((x) => g.scopes.includes(x)),
+  const allowed = tools.filter(
+    (t) =>
+      t.permissions.every((x) => g.scopes.includes(x)) ||
+      (t.definition.name === "list_merchants" && g.scopes.includes(ledger)),
   );
   if (name === "tools/list")
     return {
@@ -270,7 +460,7 @@ export async function execute(
       ],
     };
   const t = allowed.find((x) => x.definition.name === name);
-  if (!t && writes) return requestChange(q, g, name, input);
+  if (!t && writes) return requestChange(q, g, name, input, writes);
   if (!t) throw new ToolError("FORBIDDEN");
   const parsed = t.args.safeParse(input);
   if (!parsed.success) throw new ToolError("INVALID_INPUT");
@@ -315,6 +505,39 @@ export async function execute(
   }
   const { stayId, month } = a;
   const me = accessible.find((s) => s.id === stayId)?.me ?? fail("NOT_FOUND");
+  if (name === "get_change_history") {
+    const rows = responses.history.parse(
+      await nestAction(
+        q,
+        g.account,
+        { action: "history", stay: stayId, before: a.before },
+        undefined,
+        true,
+      ),
+    );
+    return t.result.parse({
+      stayId,
+      events: rows.map(({ id, at, actor, entity, operation }) => ({
+        id,
+        at,
+        actor,
+        entity,
+        operation,
+      })),
+      nextBefore: rows.length === 40 ? rows.at(-1)!.id : null,
+    });
+  }
+  if (name === "get_outstanding_months") {
+    const months = await q(
+      `SELECT month::text AS month,
+        sum(CASE WHEN "debtorId"=$2 THEN pending ELSE 0 END)::float8 AS "owedPaise",
+        sum(CASE WHEN "creditorId"=$2 THEN pending ELSE 0 END)::float8 AS "receivablePaise"
+       FROM "SettlementBalance" WHERE "stayId"=$1 AND pending>0
+       AND ("debtorId"=$2 OR "creditorId"=$2) GROUP BY month ORDER BY month`,
+      [stayId, me],
+    );
+    return t.result.parse({ stayId, months });
+  }
   const {
     locked,
     revision,
@@ -327,7 +550,7 @@ export async function execute(
   } = responses.read.parse(
     await nestAction(q, g.account, { action: "read", stay: stayId, month }),
   );
-  const guest = members.find((m) => m.id === me)?.role === "GUEST";
+  const guest = splitParticipants !== undefined;
   const result = (out: object) =>
     t.result.parse({ stayId, month, locked, revision, ...out });
   const end = lastDay(month);
@@ -367,6 +590,179 @@ export async function execute(
   });
   const net = balances(expenses);
   switch (name) {
+    case "get_budgets":
+    case "get_budget_status": {
+      const limits = responses.getBudgets.parse(
+        await nestAction(q, g.account, {
+          action: "getBudgets",
+          stay: stayId,
+          month,
+        }),
+      );
+      if (name === "get_budgets") return result(limits);
+      return result({
+        budgets: (["Personal", "Nest"] as const).flatMap((scope) => {
+          const config = limits[scope];
+          if (!config) return [];
+          const limit = config.limitPaise;
+          const spent = projectionExpenses(expenses, scope, me).reduce(
+            (n, e) => n + e.amount,
+            0,
+          );
+          return [
+            {
+              scope,
+              limitPaise: limit,
+              spentPaise: spent,
+              remainingPaise: limit === null ? null : limit - spent,
+              percentUsed: limit
+                ? Math.round((spent * 10000) / limit) / 100
+                : null,
+              status: limit ? budgetStatus(spent, limit) : "No limit",
+            },
+          ];
+        }),
+      });
+    }
+    case "get_spending_trends":
+    case "get_category_spending": {
+      const scope = a.scope;
+      if (guest && scope === "Nest") fail("FORBIDDEN");
+      const current = projectionExpenses(expenses, scope, me);
+      if (name === "get_category_spending") {
+        const totalPaise = current.reduce((sum, e) => sum + e.amount, 0);
+        return result({
+          scope,
+          totalPaise,
+          categories: spendGroups(current, "category").map(
+            ({ key, amount }) => ({
+              category: key,
+              amountPaise: amount,
+              percent: Math.round((amount * 10000) / totalPaise) / 100,
+            }),
+          ),
+        });
+      }
+      const key = month.slice(0, 7);
+      const prior =
+        key === "2000-01"
+          ? null
+          : responses.read.parse(
+              await nestAction(q, g.account, {
+                action: "read",
+                stay: stayId,
+                month: previousMonth(key) + "-01",
+              }),
+            );
+      const trend = spendingTrend(
+        key,
+        indiaToday(),
+        current,
+        prior ? projectionExpenses(prior.expenses, scope, me) : null,
+      );
+      return result({
+        scope,
+        spentPaise: trend.spent,
+        projectedPaise: trend.forecast,
+        dailyCumulativePaise: trend.actual.slice(0, trend.elapsed + 1),
+        previousMonthPaise: prior ? trend.previous.at(-1) : null,
+        previousDailyCumulativePaise: prior ? trend.previous : null,
+      });
+    }
+    case "get_person_spending": {
+      const { items, nextCursor } = page(
+        (guest
+          ? [me]
+          : [...new Set([...people.map((p) => p.id), ...net.keys()])]
+        ).map((memberId) => ({
+          memberId,
+          paidPaise: expenses.reduce(
+            (s, e) => s + (e.payer === memberId ? e.amount : 0),
+            0,
+          ),
+          sharePaise: expenses.reduce(
+            (s, e) => s + (e.shares[memberId] ?? 0),
+            0,
+          ),
+        })),
+      );
+      return result({ people: items, nextCursor });
+    }
+    case "get_payment_history": {
+      const { items, nextCursor } = page(
+        transfers
+          .flatMap((t) =>
+            t.receipts.map((r) => ({
+              fromMemberId: t.from,
+              toMemberId: t.to,
+              at: r.at,
+              appliedPaise: r.amount,
+              surplusPaise: r.surplus,
+              creditOrigin: r.origin,
+              expenseIds: r.expenses,
+            })),
+          )
+          .sort((a, b) => b.at.localeCompare(a.at)),
+      );
+      return result({ payments: items, nextCursor });
+    }
+    case "get_available_credits": {
+      const { items, nextCursor } = page(
+        (credits ?? [])
+          .map((c) => ({
+            fromMemberId: c.from,
+            toMemberId: c.to,
+            origin: c.origin,
+            remainingPaise: c.amount,
+          }))
+          .sort(
+            (a, b) =>
+              a.origin.localeCompare(b.origin) ||
+              a.fromMemberId.localeCompare(b.fromMemberId) ||
+              a.toMemberId.localeCompare(b.toMemberId) ||
+              a.remainingPaise - b.remainingPaise,
+          ),
+      );
+      return result({ credits: items, nextCursor });
+    }
+    case "get_settlement_breakdown": {
+      const memberId = a.memberId ?? me;
+      if (guest && memberId !== me) fail("FORBIDDEN");
+      if (
+        memberId !== me &&
+        !net.has(memberId) &&
+        !people.some((m) => m.id === memberId)
+      )
+        fail("NOT_FOUND");
+      const group = settlementGroups(
+        locked
+          ? transfers
+          : (personalEstimate ?? estimatePayments(net, credits)),
+      ).find((g) => g.from === memberId);
+      const lines = splitBreakdown(expenses, memberId).map(
+        ({ expense, share, advance, due }) => ({
+          expenseId: expense.id,
+          title: expense.title,
+          sharePaise: share,
+          advancedPaise: advance,
+          duePaise: due,
+          status:
+            due < 0
+              ? "Advance"
+              : locked
+                ? shareStatus(group, expense.id)
+                : "Estimated",
+        }),
+      );
+      const { items, nextCursor } = page(lines);
+      return result({
+        memberId,
+        netDuePaise: lines.reduce((s, r) => s + r.duePaise, 0),
+        pendingPaise: group?.pending ?? 0,
+        lines: items,
+        nextCursor,
+      });
+    }
     case "list_housemates": {
       const { items, nextCursor } = page(
         splitRoster.map((m) => ({
@@ -433,6 +829,8 @@ export async function execute(
         totalsByKind[e.kind] = (totalsByKind[e.kind] ?? 0) + e.amount;
       return result({
         expenseCount: expenses.length,
+        ...(!guest && { nestTotalPaise: nestSpending(expenses).total }),
+        mySharePaise: expenses.reduce((s, e) => s + (e.shares[me] ?? 0), 0),
         totalPaise: expenses.reduce((s, e) => s + e.amount, 0),
         totalsByKind,
         myNetPaise: net.get(me) ?? 0,

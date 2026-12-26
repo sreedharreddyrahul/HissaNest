@@ -7,7 +7,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { issuer } from "../../src/server/issuer.ts";
 import { gateway } from "../../mcp/gateway.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", async () => {
+for (const production of [false, true])
+  test(`MCP ${production ? "production" : "dev"} consent, PKCE, scoped reads, reviewed changes and disconnect`, () =>
+    exerciseMcp(production));
+async function exerciseMcp(production: boolean) {
   const db = new PGlite();
   try {
     for (const name of [
@@ -37,8 +40,12 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       db.transaction((t) =>
         work(async (s, v) => (await t.query<Record<string, any>>(s, v)).rows),
       );
-    const origin = "https://hissanest-dev.vercel.app",
-      resource = "https://hissanest-mcp-dev.vercel.app/mcp",
+    const origin = production
+        ? "https://hissanest.vercel.app"
+        : "https://hissanest-dev.vercel.app",
+      resource = production
+        ? "https://hissanest-mcp.vercel.app/mcp"
+        : "https://hissanest-mcp-dev.vercel.app/mcp",
       secret = "s".repeat(48);
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
     const app = issuer(tx, origin, hash(secret), true);
@@ -95,7 +102,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       other = await create("Other");
     const verifier = "x".repeat(64);
     const params = {
-      client_id: "hissanest-inspector-dev",
+      client_id: production ? "hissanest-inspector" : "hissanest-inspector-dev",
       redirect_uri: "http://localhost:6274/oauth/callback",
       response_type: "code",
       resource,
@@ -103,6 +110,32 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       code_challenge_method: "S256",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     };
+    const wrongResource = production
+      ? "https://hissanest-mcp-dev.vercel.app/mcp"
+      : "https://hissanest-mcp.vercel.app/mcp";
+    const wrongOrigin = production
+      ? "https://hissanest-dev.vercel.app"
+      : "https://hissanest.vercel.app";
+    assert.equal(
+      (
+        await app(
+          new Request(wrongOrigin + "/.well-known/oauth-authorization-server"),
+        )
+      ).status,
+      503,
+    );
+    assert.equal(
+      (
+        await post("/oauth/consent", {
+          action: "preview",
+          query: new URLSearchParams({
+            ...params,
+            resource: wrongResource,
+          }).toString(),
+        })
+      ).status,
+      400,
+    );
     async function grant(scope?: string, selected = stayId) {
       const query = new URLSearchParams({
         ...params,
@@ -137,11 +170,26 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     const response = await redeem();
     assert.equal(response.status, 200);
     const token = (await response.json()).access_token;
+    const otherGateway = gateway(wrongResource, origin, secret, (req) =>
+      app(req),
+    );
+    const cross = await otherGateway(
+      new Request(wrongResource, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    assert.equal(cross.status, 401);
     await verifyClient(resource, token, mcp);
     assert.equal((await redeem()).status, 400);
     const list = await rpc(token, "tools/list");
     assert.equal(list.status, 200);
-    assert.equal((await list.json()).result.tools.length, 10);
+    assert.equal((await list.json()).result.tools.length, 11);
     async function call(name: string, args: object = {}, access = token) {
       const r = await rpc(access, "tools/call", { name, arguments: args });
       assert.equal(r.status, 200);
@@ -220,11 +268,12 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize",
+            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize budgets:read budgets:write reports:read history:read members:remove",
           )
         )()
       ).json()
     ).access_token;
+    await verifyClient(resource, access, mcp, true);
     const write = (name: string, args: object) => call(name, args, access);
     const decide = async (action: string, id: string) => {
       const res = await post("/oauth/consent", { action, id });
@@ -232,7 +281,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       return res.json();
     };
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
-    assert.equal(tools.length, 25);
+    assert.equal(tools.length, 39);
     assert.deepEqual(
       tools
         .filter((t: any) => t.annotations.destructiveHint)
@@ -247,17 +296,92 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
         "request_invitation",
         "request_remove_expense",
         "request_transfer_admin",
+        "request_remove_nestmate",
+        "request_remove_budget",
+        "request_set_personal_budget",
+        "request_set_nest_budget",
         "request_undo_settlement",
       ].sort(),
     );
     assert.equal(
       tools.filter((t: any) => !t.annotations.readOnlyHint).length,
-      13,
+      17,
     );
     assert.ok(
       (await write("list_merchants", {})).merchants.some(
         (m: any) => m.id === "netflix",
       ),
+    );
+    assert.equal(new Set(tools.map((t: any) => t.name)).size, 39);
+    assert.ok((await call("list_merchants")).merchants.length);
+    assert.equal((await call("get_budgets", month)).code, "FORBIDDEN");
+    assert.equal(
+      (await call("get_change_history", { stayId })).code,
+      "FORBIDDEN",
+    );
+    assert.equal(
+      (await write("get_change_history", { stayId: other.id })).code,
+      "NOT_FOUND",
+    );
+    const summary = await call("get_month_summary", month);
+    assert.equal(summary.nestTotalPaise, 0);
+    assert.equal(summary.mySharePaise, 3001);
+    const personal = { ...month, scope: "Personal" };
+    assert.equal(
+      (await write("get_category_spending", personal)).categories[0].percent,
+      100,
+    );
+    assert.equal(
+      (await write("get_category_spending", { ...month, scope: "Nest" }))
+        .totalPaise,
+      0,
+    );
+    assert.equal(
+      (await write("get_spending_trends", personal)).spentPaise,
+      3001,
+    );
+    assert.equal(
+      (await write("get_person_spending", month)).people[0].sharePaise,
+      3001,
+    );
+    const setting = { ...month, recurring: false, limitPaise: 3500 };
+    const staleLimit = await write("request_set_personal_budget", {
+      ...setting,
+      idempotencyKey: randomUUID(),
+    });
+    assert.equal((await write("get_budgets", month)).Personal.limitPaise, null);
+    await reviewed("request_set_personal_budget", setting);
+    assert.equal(
+      (await decide("approve", staleLimit.changeId)).status,
+      "STALE",
+    );
+    await reviewed("request_set_nest_budget", setting);
+    assert.equal((await write("get_budgets", month)).Nest.limitPaise, 3500);
+    const status = await write("get_budget_status", month);
+    assert.equal(status.budgets[0].status, "Near limit");
+    assert.equal(status.budgets[0].remainingPaise, 499);
+    await reviewed("request_remove_budget", { ...personal, recurring: false });
+    assert.equal((await write("get_budgets", month)).Personal.limitPaise, null);
+    for (const before of ["unknown", "9223372036854775808"]) {
+      assert.equal(
+        (await write("get_change_history", { stayId, before })).code,
+        "INVALID_INPUT",
+      );
+    }
+    const events = (await write("get_change_history", { stayId })).events;
+    assert.ok(events.some((e: any) => e.entity === "Budget"));
+    assert.ok(
+      events.every(
+        (e: any) =>
+          !("after" in e) &&
+          !("before" in e) &&
+          !["Account", "Grant"].includes(e.entity),
+      ),
+    );
+    assert.equal(
+      (await write("get_change_history", { stayId, before: events.at(-1).id }))
+        .events.length,
+      0,
     );
     const { kind, ...fields } = bill;
     const add = {
@@ -277,6 +401,14 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     );
     const pending = await propose(add);
     assert.equal(pending.status, "PENDING", JSON.stringify(pending));
+    assert.equal(
+      pending.reviewUrl,
+      origin + "/connected-apps?review=" + pending.changeId,
+    );
+    assert.equal(
+      (await decide("review", pending.changeId)).reviewUrl,
+      pending.reviewUrl,
+    );
     assert.equal(
       (await decide("review", pending.changeId)).title,
       "Add expense",
@@ -306,6 +438,16 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       expenseId: applied.receipt.expenseId,
       idempotencyKey: randomUUID(),
     };
+    const firstPage = await call("list_expenses", { ...month, limit: 1 });
+    const continuation = { ...month, limit: 1, cursor: firstPage.nextCursor };
+    assert.equal(
+      (await call("list_expenses", continuation)).expenses.length,
+      1,
+    );
+    assert.equal(
+      (await write("list_expenses", continuation)).code,
+      "STALE_CURSOR",
+    );
     const update = await write("request_update_expense", edit);
     const stale = await propose({
       ...add,
@@ -314,6 +456,10 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     });
     assert.equal((await decide("approve", update.changeId)).status, "APPLIED");
     assert.equal((await decide("approve", stale.changeId)).status, "STALE");
+    assert.equal(
+      (await call("list_expenses", continuation)).code,
+      "STALE_CURSOR",
+    );
     const edited = (
       await call("get_expense", { ...month, expenseId: edit.expenseId })
     ).expense;
@@ -415,6 +561,37 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       (await call("list_settlements", month)).transfers[0].pendingPaise,
       10000,
     );
+    assert.equal(
+      (await write("get_payment_history", month)).payments[0].appliedPaise,
+      60000,
+    );
+    assert.deepEqual(
+      (await write("get_outstanding_months", { stayId })).months,
+      [{ month: month.month, owedPaise: 10000, receivablePaise: 0 }],
+    );
+    assert.deepEqual((await write("get_available_credits", month)).credits, []);
+    const breakdown = await write("get_settlement_breakdown", month);
+    assert.equal(breakdown.pendingPaise, 10000);
+    assert.equal(breakdown.lines[0].expenseId, lunch.expenseId);
+    assert.equal(
+      (
+        await write("request_remove_nestmate", {
+          stayId,
+          memberId: lunch.payerId,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "OUTSTANDING_BALANCE",
+    );
+    assert.equal(
+      (
+        await write("request_set_personal_budget", {
+          ...setting,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "MONTH_LOCKED",
+    );
     const expiring = await write("request_record_payment", {
       ...payment,
       amountPaise: 10000,
@@ -475,7 +652,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write expenses:delete members:write",
+            "stays:read ledger:read availability:read expenses:write expenses:delete members:write budgets:read budgets:write reports:read history:read members:remove",
             hosted.id,
           )
         )()
@@ -493,6 +670,45 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     const host = roster.find(
       (m: { role: string }) => m.role === "ADMIN",
     ).memberId;
+    assert.equal((await asGuest("get_budgets", visit)).Nest, undefined);
+    assert.equal((await asGuest("get_budget_status", visit)).budgets.length, 1);
+    assert.equal(
+      (await asGuest("get_month_summary", visit)).nestTotalPaise,
+      undefined,
+    );
+    assert.equal(
+      (await asGuest("get_person_spending", visit)).people.length,
+      1,
+    );
+    assert.equal(
+      (await asGuest("get_spending_trends", { ...visit, scope: "Nest" })).code,
+      "FORBIDDEN",
+    );
+    assert.equal(
+      (await asGuest("get_settlement_breakdown", { ...visit, memberId: host }))
+        .code,
+      "FORBIDDEN",
+    );
+    assert.equal(
+      (
+        await asGuest("request_set_nest_budget", {
+          ...setting,
+          ...visit,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "FORBIDDEN",
+    );
+    assert.equal(
+      (
+        await asGuest("request_remove_nestmate", {
+          stayId: hosted.id,
+          memberId: host,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "FORBIDDEN",
+    );
     const preview = await asGuest("preview_expense_split", {
       ...visit,
       kind: "RENT",
@@ -606,6 +822,59 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
       (await call("list_settlements", month)).transfers[0].pendingPaise,
       70000,
     );
+    await reviewed("request_record_payment", {
+      ...month,
+      toMemberId: lunch.payerId,
+      revision: 9,
+      amountPaise: 75000,
+    });
+    assert.deepEqual(
+      (await write("get_outstanding_months", { stayId })).months,
+      [],
+    );
+    assert.equal(
+      (await write("get_payment_history", month)).payments[0].surplusPaise,
+      5000,
+    );
+    const march = { stayId, month: "2024-03-01" };
+    assert.equal(
+      (await write("get_available_credits", march)).credits[0].remainingPaise,
+      5000,
+    );
+    assert.equal(
+      (
+        await write("request_remove_nestmate", {
+          stayId,
+          memberId: lunch.payerId,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "OUTSTANDING_BALANCE",
+    );
+    await tx((q) =>
+      nestAction(q, guest.id, {
+        action: "expense",
+        stay: stayId,
+        month: march.month,
+        revision: 0,
+        title: "Shared meal",
+        kind: "FOOD",
+        merchant: { id: "swiggy" },
+        amount: 10000,
+        participants: [member, lunch.payerId],
+        date: march.month,
+      }),
+    );
+    assert.equal(
+      (await call("get_month_summary", march)).nestTotalPaise,
+      10000,
+    );
+    await reviewed("request_finalize_month", { ...march, revision: 1 });
+    assert.equal(
+      (await write("get_payment_history", march)).payments[0].creditOrigin,
+      month.month,
+    );
+    assert.deepEqual((await write("get_available_credits", march)).credits, []);
     const first = await reviewed("request_add_housemate", {
       stayId,
       person: "New",
@@ -630,6 +899,15 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
         (m: { name: string }) => m.name === "New",
       ).role,
       "MEMBER",
+    );
+    await reviewed("request_remove_nestmate", {
+      stayId,
+      memberId: newPerson.memberId,
+    });
+    assert.ok(
+      !(await call("list_housemates", month)).members.some(
+        (m: any) => m.memberId === newPerson.memberId,
+      ),
     );
     await reviewed("request_create_stay", {
       name: "Created",
@@ -785,7 +1063,7 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
     const metadata = await disabled(
       new Request(origin + "/.well-known/oauth-authorization-server"),
     );
-    assert.equal((await metadata.json()).scopes_supported.length, 3);
+    assert.equal((await metadata.json()).scopes_supported.length, 6);
     const connections = await (
       await post("/oauth/consent", { action: "connections" })
     ).json();
@@ -804,4 +1082,4 @@ test("MCP dev consent, PKCE, scoped reads, reviewed changes and disconnect", asy
   } finally {
     await db.close();
   }
-});
+}

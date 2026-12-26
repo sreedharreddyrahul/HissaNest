@@ -1,6 +1,6 @@
 # ADR 11 — Connected apps, reviewed actions and Nest history
 
-**Proposed · 2026-12-24 · Implemented in dev**
+**Proposed · 2026-12-24 · Implemented in Dev and production**
 
 ## Context
 
@@ -16,7 +16,7 @@ All external changes need a signed-in browser review. Trusted writes would allow
 
 ## Contract and examples
 
-The [catalogue](../docs/mcp-tools.md) covers all 25 tools. The API checks role, Nest, revision, original payer and current state when relevant. The same grant and idempotency key retrieve the same proposal. A different grant has a distinct retry namespace. Review compares the recomputed effects before committing a proposal and its receipt together.
+The [catalogue](../docs/mcp-tools.md) covers all 39 tools. The API checks role, Nest, revision, original payer and current state when relevant. The same grant and idempotency key retrieve the same proposal. A different grant has a distinct retry namespace. Review compares the recomputed effects before committing a proposal and its receipt together.
 
 | Given | When | Expected result |
 | --- | --- | --- |
@@ -26,6 +26,10 @@ The [catalogue](../docs/mcp-tools.md) covers all 25 tools. The API checks role, 
 | Debtor recorded a payment | Reverses the record | Outstanding balance reopens. A credit already consumed in a later month prevents reversal. No money moves |
 | App loses a scope | Attempts a pending change requiring it | Approval denied |
 
+## Additional consent for reports and administration
+
+The original three read permissions remain the defaults. Apps must request new consent for reports, audit metadata, budget reads, budget changes and Nestmate removal. No grant expands automatically. Removal checks outstanding amounts at proposal and approval. Budget reviews compare the current configuration, including defaults masked by overrides. The external history tool returns only selected Nest event metadata after applying existing visibility rules. Ask Nest does not receive these additional scopes.
+
 ## Audit and privacy
 
 Database triggers record committed business row changes and grant lifecycle events in the same transaction. Events include time, actor, source, operation and redacted before and after values. The authenticated history API returns up to 40 entries per page. Settings no longer displays this log. One action can change multiple rows. Account and grant events are personal. Other people’s individual calendar days and invitation records are private. Guests get only their own permitted activity. Audit history begins at migration and survives disconnection. The [audit retention policy](adr_013_audit_retention.md) keeps the current and previous calendar months in India. Restoring a database backup also restores its history to that point.
@@ -34,6 +38,6 @@ Invitation hashes, photos, account subjects, session data, passkeys and OAuth cr
 
 ## Rollout and verification
 
-Apply 012, 013 and 014 in order after the existing pilot migrations. Keep the two dev projects separate. For rollback, disable writes and restore compatible deployments. Retain history and invalidate grants before reverting to software with different authorization rules. The old role names have different semantics.
+Apply 012, 013 and 014 in order after the existing pilot migrations. Keep each gateway paired with its own issuer, secret and database. The configured app origin selects a fixed resource and review URL. See the [environment guide](../docs/mcp-dev.md). For rollback, disable writes and restore compatible deployments. Retain history and invalidate grants before reverting to software with different authorization rules. The old role names have different semantics.
 
-Run [MCP integration tests](../tests/integration/mcp.test.ts), [app tests](../tests/integration/service.test.ts), and the [dev smoke checks](../scripts/smoke-mcp-dev.mjs). Use a synthetic Nest for client sign-in checks. Never use a real payment to test reversal.
+Run [MCP integration tests](../tests/integration/mcp.test.ts), [app tests](../tests/integration/service.test.ts), and the [smoke checks for each environment](../scripts/smoke-mcp-dev.mjs). Use a synthetic Nest for client sign-in checks. Never use a real payment to test reversal.

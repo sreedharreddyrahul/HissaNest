@@ -14,7 +14,14 @@ export function gateway(
 ) {
   const base = new URL(resource).origin,
     metadata = base + "/.well-known/oauth-protected-resource/mcp";
-  const scopes = ["stays:read", "ledger:read", "availability:read"];
+  const scopes = [
+    "stays:read",
+    "ledger:read",
+    "availability:read",
+    "reports:read",
+    "history:read",
+    "budgets:read",
+  ];
   if (process.env.MCP_WRITES_ENABLED === "true")
     scopes.push(
       "expenses:write",
@@ -23,6 +30,8 @@ export function gateway(
       "expenses:delete",
       "onboarding:write",
       "members:write",
+      "members:remove",
+      "budgets:write",
       "months:finalize",
       "settlements:undo",
     );
