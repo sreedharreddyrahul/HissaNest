@@ -363,7 +363,7 @@ export function issuer(
             if (e instanceof ToolError)
               return reply({
                 code: e.message,
-                message: "Cannot perform this operation.",
+                message: e.hint ?? "Cannot perform this operation.",
                 retryable: e.message === "UNAVAILABLE",
               });
             throw e;

@@ -1,3 +1,4 @@
+import { monthInput, monthHint, invalidInput } from "./mcp-input.ts";
 import {
   changeTools,
   requestChange,
@@ -38,7 +39,10 @@ const id = z.uuid(),
   date = z.iso.date().regex(/^20/),
   money = z.int(),
   kind = z.enum(Object.keys(categories) as (keyof typeof categories)[]);
-const month = { stayId: id, month: date.refine((x) => x.endsWith("-01")) };
+const month = {
+  stayId: id.describe("Nest UUID returned by list_stays."),
+  month: monthInput,
+};
 const paging = {
   limit: z.int().min(1).max(100).optional(),
   cursor: z.string().max(128).optional(),
@@ -76,7 +80,13 @@ function tool(
         "get_outstanding_months",
       ].includes(name)
         ? output
-        : { ...month, revision: z.int(), locked: z.boolean(), ...output },
+        : {
+            stayId: id,
+            month: z.string().regex(/^20\d{2}-(?:0[1-9]|1[0-2])-01$/),
+            revision: z.int(),
+            locked: z.boolean(),
+            ...output,
+          },
     );
   return {
     permissions,
@@ -84,8 +94,8 @@ function tool(
     result,
     definition: {
       name,
-      description,
-      inputSchema: z.toJSONSchema(args),
+      description: description + ("month" in input ? " " + monthHint : ""),
+      inputSchema: z.toJSONSchema(args, { io: "input" }),
       outputSchema: z.toJSONSchema(result),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -352,7 +362,7 @@ const tools = [
   ),
   tool(
     "list_expenses",
-    "Approved expenses with shares in paise",
+    "Approved expenses with shares in paise. Start with stayId and month only. Omit unused filters and cursor.",
     [ledger],
     {
       ...month,
@@ -463,7 +473,7 @@ export async function execute(
   if (!t && writes) return requestChange(q, g, name, input, writes);
   if (!t) throw new ToolError("FORBIDDEN");
   const parsed = t.args.safeParse(input);
-  if (!parsed.success) throw new ToolError("INVALID_INPUT");
+  if (!parsed.success) invalidInput(parsed.error);
   if (name === "list_merchants")
     return t.result.parse(
       await nestAction(q, g.account, { action: "listMerchants" }),
