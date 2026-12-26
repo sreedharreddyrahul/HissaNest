@@ -958,107 +958,138 @@ async function exerciseMcp(production: boolean) {
     assert.ok(!JSON.stringify(history).includes(first.invitationCode));
 
     // Dynamic registration, PKCE, persisted authorization, scope reduction and reuse detection.
-    const redirect_uri = "http://127.0.0.1:34288/callback";
+    const chatGPT = "https://chatgpt.com/connector_platform_oauth_redirect";
     for (const bad of [
       "http://127.0.0.1.evil:2345/callback",
       "https://example.org/",
+      chatGPT + "/",
+      chatGPT + "?next=elsewhere",
+      chatGPT.replace("chatgpt.com", "chatgpt.com.example.org"),
+      chatGPT.replace("https:", "http:"),
       "http://localhost:2000/cb#x",
     ])
       assert.equal(
         (await post("/oauth/register", { redirect_uris: [bad] })).status,
         400,
       );
-    const registered = await post("/oauth/register", {
-      client_name: "CLI",
-      redirect_uris: [redirect_uri],
-    });
-    assert.equal(registered.status, 201);
-    const { client_id } = await registered.json();
-    const query = new URLSearchParams({
-      ...params,
-      client_id,
-      redirect_uri,
-      scope: "stays:read ledger:read expenses:write",
-    }).toString();
-    const auth = {
-      action: "allow",
-      query,
-      stays: [stayId],
-      refresh: true,
-      scopes: ["stays:read", "ledger:read"],
-    };
-    assert.equal(
-      (await post("/oauth/consent", { ...auth, scopes: ["members:write"] }))
-        .status,
-      403,
-    );
-    assert.equal(
-      (
-        await post("/oauth/consent", {
-          ...auth,
-          query: query.replace("34288", "34289"),
-        })
-      ).status,
-      400,
-    );
-    const code = new URL(
-      (await (await post("/oauth/consent", auth)).json()).url,
-    ).searchParams.get("code")!;
-    const exchange = (data: Record<string, string>) =>
-      app(
-        new Request(origin + "/oauth/token", {
-          method: "POST",
-          body: new URLSearchParams({ client_id, resource, ...data }),
-        }),
-      );
-    const tokens = await (
-      await exchange({
-        grant_type: "authorization_code",
+    for (const [client_name, redirect_uri] of [
+      ["CLI", "http://127.0.0.1:34288/callback"],
+      ["ChatGPT", chatGPT],
+      ["Claude", "https://claude.ai/api/mcp/auth_callback"],
+    ]) {
+      const registered = await post("/oauth/register", {
+        client_name,
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        redirect_uris: [redirect_uri],
+      });
+      assert.equal(registered.status, 201);
+      const { client_id } = await registered.json();
+      const query = new URLSearchParams({
+        ...params,
+        client_id,
         redirect_uri,
-        code,
-        code_verifier: verifier,
-      })
-    ).json();
-    assert.ok(tokens.refresh_token);
-    assert.equal(tokens.scope, "stays:read ledger:read");
-    const connection = (
-      await (await post("/oauth/consent", { action: "connections" })).json()
-    ).find((c: any) => c.client === client_id);
-    assert.equal(
-      (
-        await post("/oauth/consent", {
-          action: "restrict",
-          id: connection.id,
-          scopes: ["members:write"],
+        scope: "stays:read ledger:read expenses:write",
+      }).toString();
+      const auth = {
+        action: "allow",
+        query,
+        stays: [stayId],
+        refresh: true,
+        scopes: ["stays:read", "ledger:read"],
+      };
+      assert.equal(
+        (await post("/oauth/consent", { ...auth, scopes: ["members:write"] }))
+          .status,
+        403,
+      );
+      assert.equal(
+        (
+          await post("/oauth/consent", {
+            ...auth,
+            query: new URLSearchParams({
+              ...params,
+              client_id,
+              redirect_uri:
+                redirect_uri === chatGPT ? params.redirect_uri : chatGPT,
+            }).toString(),
+          })
+        ).status,
+        400,
+      );
+      const denied = new URL(
+        (
+          await (
+            await post("/oauth/consent", { ...auth, action: "deny" })
+          ).json()
+        ).url,
+      );
+      assert.equal(denied.searchParams.get("iss"), origin);
+      assert.equal(denied.searchParams.get("error"), "access_denied");
+      const redirect = new URL(
+        (await (await post("/oauth/consent", auth)).json()).url,
+      );
+      assert.equal(redirect.origin + redirect.pathname, redirect_uri);
+      assert.equal(redirect.searchParams.get("iss"), origin);
+      assert.equal(redirect.searchParams.get("state"), params.state);
+      const code = redirect.searchParams.get("code")!;
+      const exchange = (data: Record<string, string>) =>
+        app(
+          new Request(origin + "/oauth/token", {
+            method: "POST",
+            body: new URLSearchParams({ client_id, resource, ...data }),
+          }),
+        );
+      const tokens = await (
+        await exchange({
+          grant_type: "authorization_code",
+          redirect_uri,
+          code,
+          code_verifier: verifier,
         })
-      ).status,
-      403,
-    );
-    assert.equal(
-      (
-        await post("/oauth/consent", {
-          action: "restrict",
-          id: connection.id,
-          scopes: ["stays:read"],
-        })
-      ).status,
-      200,
-    );
-    const refresh = {
-      grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token,
-    };
-    assert.equal(
-      (await exchange({ ...refresh, client_id: params.client_id })).status,
-      400,
-    );
-    const renewed = await (await exchange(refresh)).json();
-    assert.equal(renewed.scope, "stays:read");
-    assert.notEqual(tokens.refresh_token, renewed.refresh_token);
-    assert.equal((await rpc(tokens.access_token, "tools/list")).status, 401);
-    assert.equal((await rpc(renewed.access_token, "tools/list")).status, 200);
-    assert.equal((await exchange(refresh)).status, 400);
-    assert.equal((await rpc(renewed.access_token, "tools/list")).status, 401);
+      ).json();
+      assert.ok(tokens.refresh_token);
+      assert.equal(tokens.scope, "stays:read ledger:read");
+      const connection = (
+        await (await post("/oauth/consent", { action: "connections" })).json()
+      ).find((c: any) => c.client === client_id);
+      assert.equal(
+        (
+          await post("/oauth/consent", {
+            action: "restrict",
+            id: connection.id,
+            scopes: ["members:write"],
+          })
+        ).status,
+        403,
+      );
+      assert.equal(
+        (
+          await post("/oauth/consent", {
+            action: "restrict",
+            id: connection.id,
+            scopes: ["stays:read"],
+          })
+        ).status,
+        200,
+      );
+      const refresh = {
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+      };
+      assert.equal(
+        (await exchange({ ...refresh, client_id: params.client_id })).status,
+        400,
+      );
+      const renewed = await (await exchange(refresh)).json();
+      assert.equal(renewed.scope, "stays:read");
+      assert.notEqual(tokens.refresh_token, renewed.refresh_token);
+      assert.equal((await rpc(tokens.access_token, "tools/list")).status, 401);
+      assert.equal((await rpc(renewed.access_token, "tools/list")).status, 200);
+      assert.equal((await exchange(refresh)).status, 400);
+      assert.equal((await rpc(renewed.access_token, "tools/list")).status, 401);
+    }
     const disabled = issuer(tx, origin, hash(secret), false);
     const metadata = await disabled(
       new Request(origin + "/.well-known/oauth-authorization-server"),

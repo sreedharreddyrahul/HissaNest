@@ -8,7 +8,7 @@ The original [MCP pilot](adr_004_mcp.md) used a single Inspector registration. P
 
 ## Decision
 
-The app issues separate grants to public clients with S256 PKCE. Clients discover the registration endpoint from authorization server metadata. Exact callback matching supports explicit loopback ports and the Claude hosted callback. Client labels are self-reported. Consent displays the client ID and destination and lets the user choose requested scopes and existing Nests. Each grant can be reduced or disconnected. Adding privileges or a new Nest requires fresh consent.
+The app issues separate grants to public clients with S256 PKCE. Clients discover the registration endpoint from authorization server metadata. Exact callback matching supports explicit loopback ports and the exact ChatGPT and Claude hosted callbacks. Client labels are self-reported. Consent displays the client ID and destination and lets the user choose requested scopes and existing Nests. Each grant can be reduced or disconnected. Adding privileges or a new Nest requires fresh consent.
 
 Access tokens last up to ten minutes. The user can allow renewal for up to 30 days from consent. The issuer stores token digests. Every refresh replaces both credentials and retires outstanding tickets. Reuse of a spent refresh token revokes that grant. Clients should serialize refresh requests. The refresh window never moves.
 
