@@ -1,3 +1,4 @@
+import { Budgets, type BudgetModel } from "./budgets.tsx";
 import { Button, Card, Row, Segments } from "./ui.tsx";
 import { useEffect, useState } from "react";
 import { ChevronDown, CircleHelp } from "lucide-react";
@@ -13,6 +14,8 @@ import { api } from "./api.ts";
 import { money } from "./money.ts";
 
 type Props = {
+  budgets: BudgetModel;
+  guest: boolean;
   me: string;
   scope: SpendingScope;
   setScope: (scope: SpendingScope) => void;
@@ -67,12 +70,26 @@ function Metric({
   );
 }
 
-function Chart({ data: t, month }: { data: Trend; month: string }) {
+function Chart({
+  data: t,
+  month,
+  limit,
+}: {
+  data: Trend;
+  month: string;
+  limit?: number | null;
+}) {
   const [selected, inspect] = useState<number>();
   const [hover, preview] = useState<number>();
   const cursor = hover ?? selected;
   const prior = t.previous[t.priorDays];
-  const high = Math.max(t.spent, prior, t.forecast ?? 0, 100);
+  const high = Math.max(
+    t.spent,
+    prior,
+    t.forecast ?? 0,
+    limit ? limit * 1.08 : 0,
+    100,
+  );
   const span = prior ? Math.max(t.days, t.priorDays) : t.days;
   const x = (day: number) => (day / span) * 600;
   const y = (amount: number) => 148 - (amount / high) * 138;
@@ -114,6 +131,12 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
             Projected
           </span>
         )}
+        {limit && (
+          <span>
+            <i className="w-4 border-0 border-t-2 border-dotted border-amber-600" />
+            Budget · {money(limit)}
+          </span>
+        )}
         {prior > 0 && (
           <span>
             <i className="h-0.5 w-4 bg-comparison" />
@@ -145,6 +168,14 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
                 strokeDasharray="4 4"
               />
             ))}
+            {limit && (
+              <path
+                d={"M0 " + y(limit) + "H600"}
+                className="stroke-amber-600"
+                strokeWidth="2"
+                strokeDasharray="2 4"
+              />
+            )}
             {prior > 0 && (
               <path
                 d={path(t.previous, t.priorDays)}
@@ -251,6 +282,8 @@ function Chart({ data: t, month }: { data: Trend; month: string }) {
 }
 
 export function Trends({
+  budgets,
+  guest,
   me,
   scope,
   setScope,
@@ -283,127 +316,151 @@ export function Trends({
     };
   }, [before, month, nest, retry, expenses, future]);
   const personal = scope === "Personal";
-  const current = projectionExpenses(expenses, scope, me);
-  const t = spendingTrend(
-    month,
-    today,
-    current,
-    prior ? projectionExpenses(prior, scope, me) : null,
+  const trend = (s: SpendingScope) =>
+    spendingTrend(
+      month,
+      today,
+      projectionExpenses(expenses, s, me),
+      prior ? projectionExpenses(prior, s, me) : null,
+    );
+  const mine = trend("Personal");
+  const shared = guest ? null : trend("Nest");
+  const meters = (
+    <Budgets
+      model={budgets}
+      spent={{ Nest: shared?.spent ?? 0, Personal: mine.spent }}
+      forecast={
+        budgets.locked
+          ? undefined
+          : { Nest: shared?.forecast, Personal: mine.forecast }
+      }
+    />
   );
+  if (!shared) return meters;
+  const t = personal ? mine : shared;
+  const limit = budgets.data?.[scope]?.limitPaise;
   const baseline = t.previous[t.priorDays];
   const diff = (t.forecast ?? t.spent) - baseline;
   const open = t.days > t.elapsed;
   return (
-    <div className="min-w-0 tabular-nums mt-5">
-      <Card className="trend-panel [&_p]:mt-3 [&_p]:text-[13px]">
-        <Row>
-          <h2>
-            {t.forecast !== null ? "Projected spending" : "Spending overview"}
-          </h2>
-          <Segments
-            label="Spending scope"
-            options={["Nest", "Personal"] as const}
-            value={scope}
-            onChange={setScope}
-          />
-        </Row>
-        {future ? (
-          <p>Spending will appear when this month starts.</p>
-        ) : (
-          <>
-            <div className="relative mt-3 flex flex-wrap gap-x-10 gap-y-2 max-[560px]:gap-x-4">
-              <Metric
-                label={open ? "Spent so far" : "Total spent"}
-                amount={t.spent}
-                help={
-                  personal
-                    ? "Your share of shared bills plus your own expenses."
-                    : "Full value of bills shared by two or more people. Each bill counts once."
-                }
-              />
-              {open && (
+    <>
+      {meters}
+      <div className="min-w-0 tabular-nums mt-5">
+        <Card className="trend-panel [&_p]:mt-3 [&_p]:text-[13px]">
+          <Row>
+            <h2>
+              {t.forecast !== null ? "Projected spending" : "Spending overview"}
+            </h2>
+            <Segments
+              label="Spending scope"
+              options={["Nest", "Personal"] as const}
+              value={scope}
+              onChange={setScope}
+            />
+          </Row>
+          {future ? (
+            <p>Spending will appear when this month starts.</p>
+          ) : (
+            <>
+              <div className="relative mt-3 flex flex-wrap gap-x-10 gap-y-2 max-[560px]:gap-x-4">
                 <Metric
-                  label="Projected total"
-                  amount={t.forecast}
+                  label={open ? "Spent so far" : "Total spent"}
+                  amount={t.spent}
                   help={
-                    t.usePace
-                      ? "Month-end estimate using this month’s daily average for variable expenses."
-                      : "Month-end estimate including spending so far, expected variable expenses and fixed bills from last month that haven’t appeared yet."
+                    personal
+                      ? "Your share of shared bills plus your own expenses."
+                      : "Full value of bills shared by two or more people. Each bill counts once."
                   }
                 />
+                {open && (
+                  <Metric
+                    label="Projected total"
+                    amount={t.forecast}
+                    help={
+                      t.usePace
+                        ? "Month-end estimate using this month’s daily average for variable expenses."
+                        : "Month-end estimate including spending so far, expected variable expenses and fixed bills from last month that haven’t appeared yet."
+                    }
+                  />
+                )}
+                {!open && baseline > 0 && (
+                  <Metric
+                    label={monthName(before)}
+                    amount={baseline}
+                    help="Total spending for the previous month in the same scope."
+                  />
+                )}
+              </div>
+              {baseline > 0 && (
+                <small className="mt-2 font-medium text-brand-hover">
+                  {diff === 0
+                    ? "Same as"
+                    : Math.abs((diff / baseline) * 100).toFixed(1) +
+                      "% " +
+                      (diff > 0 ? "above" : "below")}{" "}
+                  {monthName(before)} {open && "(" + money(baseline) + ")"}
+                  {t.forecast !== null
+                    ? " at month end"
+                    : open
+                      ? " so far"
+                      : ""}
+                </small>
               )}
-              {!open && baseline > 0 && (
-                <Metric
-                  label={monthName(before)}
-                  amount={baseline}
-                  help="Total spending for the previous month in the same scope."
-                />
-              )}
-            </div>
-            {baseline > 0 && (
-              <small className="mt-2 font-medium text-brand-hover">
-                {diff === 0
-                  ? "Same as"
-                  : Math.abs((diff / baseline) * 100).toFixed(1) +
-                    "% " +
-                    (diff > 0 ? "above" : "below")}{" "}
-                {monthName(before)} {open && "(" + money(baseline) + ")"}
-                {t.forecast !== null ? " at month end" : open ? " so far" : ""}
-              </small>
-            )}
-            {t.spent || baseline ? (
-              <Chart key={scope} data={t} month={month} />
-            ) : (
-              <p>
-                No {personal ? "personal spending" : "shared bills"} recorded
-                yet.
-              </p>
-            )}
-            <Row className="mt-3 border-0 border-t border-solid border-line pt-4 empty:hidden">
-              {prior === null ? (
-                <div className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
-                  Previous month unavailable.{" "}
-                  <Button variant="link" onClick={() => again(retry + 1)}>
-                    Retry
-                  </Button>
-                </div>
-              ) : prior === undefined ? (
-                <small>Loading comparison…</small>
-              ) : t.forecast !== null ? (
-                <details className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
-                  <summary>
-                    How the projection works <ChevronDown size={15} />
-                  </summary>
-                  {t.usePace ? (
-                    <p>
-                      There was no {personal ? "personal" : "shared"} spending
-                      last month. We add {money(t.expectedVariable)} for the
-                      remaining {t.days - t.elapsed} days at this month’s daily
-                      average for variable expenses. This estimate excludes
-                      future fixed bills.
-                    </p>
-                  ) : (
-                    <p>
-                      We add {money(t.expectedVariable)} for the remaining{" "}
-                      {t.days - t.elapsed} days at last month’s average daily
-                      spend on variable expenses, plus {money(t.bills)} for last
-                      month’s fixed bills that haven’t appeared yet. The dashed
-                      line spreads this estimate across the remaining days.
-                    </p>
-                  )}
-                </details>
+              {t.spent || baseline || limit ? (
+                <Chart limit={limit} key={scope} data={t} month={month} />
               ) : (
-                open && (
-                  <small>
-                    A projection needs last month’s spending or at least seven
-                    days of this month and a recorded variable expense.
-                  </small>
-                )
+                <p>
+                  No {personal ? "personal spending" : "shared bills"} recorded
+                  yet.
+                </p>
               )}
-            </Row>
-          </>
-        )}
-      </Card>
-    </div>
+              <Row className="mt-3 border-0 border-t border-solid border-line pt-4 empty:hidden">
+                {prior === null ? (
+                  <div className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
+                    Previous month unavailable.{" "}
+                    <Button variant="link" onClick={() => again(retry + 1)}>
+                      Retry
+                    </Button>
+                  </div>
+                ) : prior === undefined ? (
+                  <small>Loading comparison…</small>
+                ) : t.forecast !== null ? (
+                  <details className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
+                    <summary>
+                      How the projection works <ChevronDown size={15} />
+                    </summary>
+                    {t.usePace ? (
+                      <p>
+                        There was no {personal ? "personal" : "shared"} spending
+                        last month. We add {money(t.expectedVariable)} for the
+                        remaining {t.days - t.elapsed} days at this month’s
+                        daily average for variable expenses. This estimate
+                        excludes future fixed bills.
+                      </p>
+                    ) : (
+                      <p>
+                        We add {money(t.expectedVariable)} for the remaining{" "}
+                        {t.days - t.elapsed} days at last month’s average daily
+                        spend on variable expenses, plus {money(t.bills)} for
+                        last month’s fixed bills that haven’t appeared yet. The
+                        dashed line spreads this estimate across the remaining
+                        days.
+                      </p>
+                    )}
+                  </details>
+                ) : (
+                  open && (
+                    <small>
+                      A projection needs last month’s spending or at least seven
+                      days of this month and a recorded variable expense.
+                    </small>
+                  )
+                )}
+              </Row>
+            </>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }

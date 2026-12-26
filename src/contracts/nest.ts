@@ -59,8 +59,24 @@ const name = z.string().trim().min(1).max(60),
   stay = z.uuid(),
   month = date.refine((v) => v.endsWith("-01"));
 const inviteCode = z.string().regex(/^[\w-]{43}$/);
+const limitPaise = z.int().min(1).max(1_000_000_000_000).nullable();
+const budget = z.strictObject({
+  limitPaise,
+  recurring: z.boolean(),
+  suggestedPaise: limitPaise,
+});
+const budgets = z.strictObject({ Nest: budget.optional(), Personal: budget });
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  z.strictObject({ action: z.literal("getBudgets"), stay, month }),
+  z.strictObject({
+    action: z.literal("setBudget"),
+    stay,
+    month,
+    scope: z.enum(["Nest", "Personal"]),
+    recurring: z.boolean(),
+    limitPaise,
+  }),
   z.strictObject({ action: z.literal("removeMember"), stay, member: stay }),
   z.strictObject({
     action: z.literal("history"),
@@ -196,6 +212,8 @@ const profilePhoto = z.strictObject({
   photo: z.base64().min(4).max(32768).nullable(),
 });
 export const responses = {
+  getBudgets: budgets,
+  setBudget: budgets,
   getProfilePhoto: profilePhoto,
   setProfilePhoto: profilePhoto,
   listMerchants: z.strictObject({

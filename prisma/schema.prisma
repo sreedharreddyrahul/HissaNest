@@ -67,6 +67,7 @@ model Stay {
   locality String?
   timeZone String       @default("Asia/Kolkata")
   currency String       @default("INR")
+  budgets  Budget[]
   members  StayMember[]
   months   StayMonth[]
   @@schema("hissanest")
@@ -80,6 +81,7 @@ model StayMember {
   account     Account?           @relation(fields: [accountId], references: [id])
   displayName String
   isAdmin     Boolean            @default(false)
+  budgets     Budget[]
   periods     MembershipPeriod[]
   invite Invite?
   paid        Expense[]
@@ -266,5 +268,20 @@ model Settlement {
   at           DateTime @default(dbgenerated("now() AT TIME ZONE 'UTC'")) @db.Timestamp(3)
   instruction  PaymentInstruction @relation(fields: [stayId, month, debtorId, creditorId], references: [stayId, month, debtorId, creditorId])
   @@index([stayId, month, debtorId, creditorId], map: "settlement_instruction")
+  @@schema("hissanest")
+}
+
+model Budget {
+  id         String      @id @default(uuid()) @db.Uuid
+  stayId     String      @db.Uuid
+  memberId   String?     @db.Uuid
+  month      DateTime    @db.Date
+  recurring  Boolean
+  limitPaise BigInt?
+  stay       Stay        @relation(fields: [stayId], references: [id])
+  member     StayMember? @relation(fields: [stayId, memberId], references: [stayId, id])
+
+  // SQL migration uses NULLS NOT DISTINCT for Nest-wide limits.
+  @@unique([stayId, memberId, month, recurring])
   @@schema("hissanest")
 }

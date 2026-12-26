@@ -28,7 +28,7 @@ The [catalogue](../docs/mcp-tools.md) covers all 25 tools. The API checks role, 
 
 ## Audit and privacy
 
-Database triggers record committed business row changes and grant lifecycle events in the same transaction. Events include time, actor, source, operation and redacted before and after values. Settings displays a page of 40 entries at a time. One action can change multiple rows. Account and grant events are personal. Other people’s individual calendar days and invitation records are private. Guests get only their own permitted activity. Audit history begins at migration and survives disconnection. No automatic expiry is configured. Restoring a database backup also restores its history to that point.
+Database triggers record committed business row changes and grant lifecycle events in the same transaction. Events include time, actor, source, operation and redacted before and after values. The authenticated history API returns up to 40 entries per page. Settings no longer displays this log. One action can change multiple rows. Account and grant events are personal. Other people’s individual calendar days and invitation records are private. Guests get only their own permitted activity. Audit history begins at migration and survives disconnection. The [audit retention policy](adr_013_audit_retention.md) keeps the current and previous calendar months in India. Restoring a database backup also restores its history to that point.
 
 Invitation hashes, photos, account subjects, session data, passkeys and OAuth credentials are excluded. Temporary protocol state, rejected requests, reads and client-side preferences are outside this business audit. The history has no app mutation endpoint. Database administrators retain database access.
 

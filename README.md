@@ -11,6 +11,14 @@ Settlements shows estimates until an admin finalizes the month. Finalization is 
 
 Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql), [008](prisma/migrations/008_profile_photos/migration.sql), [009](prisma/migrations/009_entertainment_kinds/migration.sql) and [010](prisma/migrations/010_entertainment_merchants/migration.sql) in order if pending. Commit 009 before starting 010. The offline server runs them automatically.
 
+## Monthly budgets
+
+Admins can set a Nest limit for shared bills. Everyone, including guests, can privately budget their own shares per Nest. Use Dashboard or Settings to set a monthly limit, override one month or disable it. Past open months only allow one-month changes. Finalized months are read-only. A suggested amount is available when each of the preceding three completed months has spending in that scope.
+
+Warnings start at 80% and 100%. Review split shows the effect of increases before saving. Projected spending uses the dashboard estimate. Neither payments nor credits consume a budget. Limits do not block expenses or carry unused amounts forward.
+
+Apply [migration 015](prisma/migrations/015_budgets/migration.sql) after the Nest roles and audit migrations before deploying. Existing Nests have no limits until someone sets one. See [ADR 12](adr/adr_012_monthly_budgets.md) for permissions, monthly overrides and warning rules.
+
 ## Development
 
 Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decision index](adr/README.md). Define the contract, write a failing example, implement the behavior, then run `npm run verify`. Verification uses a temporary database and needs no environment file.
@@ -61,3 +69,5 @@ The earlier mock dashboard is in demo/. To rebuild it use `cd demo && npm run --
 4. Confirm that open registration is intended. Each Nest still requires a single-use invitation. Retain the old SIGNUP_CODE only for rollback to a previous build. Review access and account recovery before using sensitive real-world data.
 5. Configure edge request limits before public launch, especially for POST /api/stay. Origin checks and the app's login challenge throttle alone cannot prevent quota exhaustion. Set usage alerts for both providers. Run tests and smoke-test sign-up, sign-in, invitations, calendar edits and sign-out on an isolated staging hostname. Check production logs for errors without logging credentials, cookies or request bodies.
 6. Promote a tested build. Keep database changes additive so the previous app still runs. Check sign-in and reads. Revert to the prior deployment if needed. App rollback does not undo database changes. Monitor the application and database separately. Free plans may suspend requests under heavy use.
+
+Configure a separate `CRON_SECRET` for each Vercel project before deployment. Daily cleanup keeps the current and previous calendar months of audit events in India time. See [ADR 13](adr/adr_013_audit_retention.md).
