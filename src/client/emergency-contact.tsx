@@ -1,9 +1,27 @@
+import {
+  getCountries,
+  getCountryCallingCode,
+  type CountryCode,
+} from "libphonenumber-js/max";
+import {
+  contactPhone,
+  phoneParts,
+  validContactPhone,
+} from "../shared/contact-phone.ts";
 import { useEffect, useState } from "react";
 import { Copy, Phone, PhoneCall, X } from "lucide-react";
 import type { Nest, Resident, Result } from "../contracts/nest.ts";
 import { api } from "./api.ts";
 import { Sheet } from "./merchants.tsx";
 import { Button, Card, Row } from "./ui.tsx";
+
+const regions = new Intl.DisplayNames(["en"], { type: "region" });
+const countries = getCountries()
+  .map((code) => ({
+    code,
+    label: regions.of(code) + " (+" + getCountryCallingCode(code) + ")",
+  }))
+  .sort((a, b) => a.label.localeCompare(b.label, "en"));
 
 type Contact = NonNullable<Result<"getContact">>;
 const relationships = [
@@ -139,6 +157,10 @@ function ContactDialog({
       wait(false);
     }
   }
+  const [number, updateNumber] = useState(() => phoneParts(""));
+  const [checked, checkPhone] = useState(false);
+  const phone = contactPhone(number.digits, number.country);
+  const invalid = checked && !phone;
   const [relation, choose] = useState("");
   const selected =
     relation ||
@@ -195,14 +217,16 @@ function ContactDialog({
               relationship =
                 selected === "Other"
                   ? String(form.get("custom")).trim()
-                  : selected,
-              phone = String(form.get("phone")).replace(/[\s().-]/g, "");
+                  : selected;
             if (!name || !relationship)
               return warn("Enter a name and relationship.");
-            if (!/^\+[1-9]\d{7,14}$/.test(phone))
-              return warn(
-                "Include the country code starting with + and 8 to 15 digits in total.",
-              );
+            if (!phone) {
+              checkPhone(true);
+              e.currentTarget
+                .querySelector("input[type=tel]")
+                ?.scrollIntoView({ block: "nearest" });
+              return;
+            }
             void save({ name, relationship, phone });
           }}
         >
@@ -243,16 +267,65 @@ function ContactDialog({
               />
             </label>
           )}
-          <label>
-            Phone with country code
-            <input
-              type="tel"
-              name="phone"
-              required
-              maxLength={32}
-              defaultValue={contact?.phone ?? "+91 "}
-            />
-          </label>
+          <div className="grid grid-cols-1 min-[480px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3">
+            <label className="min-w-0">
+              Country code
+              <select
+                aria-label="Country code"
+                value={number.country}
+                onChange={(e) => {
+                  updateNumber({
+                    ...number,
+                    country: e.target.value as CountryCode,
+                  });
+                  checkPhone(!!number.digits);
+                }}
+              >
+                {countries.map(({ code, label }) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="min-w-0">
+              Phone number
+              <input
+                type="tel"
+                name="phone"
+                required
+                inputMode="tel"
+                autoComplete="tel-national"
+                maxLength={32}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? "phone-error" : undefined}
+                value={number.digits}
+                onChange={(e) => {
+                  const digits = e.target.value;
+                  const pasted = digits.replace(/[\s().-]/g, "");
+                  updateNumber(
+                    validContactPhone(pasted)
+                      ? phoneParts(pasted)
+                      : { ...number, digits },
+                  );
+                }}
+                onBlur={() => checkPhone(true)}
+              />
+            </label>
+          </div>
+          {invalid && (
+            <span
+              role="alert"
+              className="text-negative text-caption"
+              id="phone-error"
+            >
+              {number.country === "IN"
+                ? "Enter a valid 10-digit Indian phone number, including the area code for a landline."
+                : "Enter a valid phone number for " +
+                  regions.of(number.country) +
+                  "."}
+            </span>
+          )}
           <p className="bg-brand-soft rounded-xl p-3 text-body">
             The Nest admin, current members and{" "}
             {member === nest.me ? "you" : person.name} can see this contact.
@@ -308,6 +381,8 @@ function ContactDialog({
                 variant="link"
                 onClick={() => {
                   warn("");
+                  updateNumber(phoneParts(contact.phone));
+                  checkPhone(false);
                   show("edit");
                 }}
               >

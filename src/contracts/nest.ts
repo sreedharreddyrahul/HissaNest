@@ -1,3 +1,4 @@
+import { validContactPhone } from "../shared/contact-phone.ts";
 import { z } from "zod";
 import { categories } from "../domain/ledger.ts";
 const base = {
@@ -79,7 +80,7 @@ export const nestRequest = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("saveContact"),
     ...targetContact,
-    contact,
+    contact: contact.refine((value) => validContactPhone(value.phone)),
   }),
   z.strictObject({ action: z.literal("deleteContact"), ...targetContact }),
   z.strictObject({ action: z.literal("getBudgets"), stay, month }),

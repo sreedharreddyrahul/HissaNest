@@ -497,12 +497,19 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("visitor", "join", visitor);
     await call("", "getContact", target, 401);
     assert.equal(await call("admin", "getContact", target), null);
-    await call(
-      "visitor",
-      "saveContact",
-      { ...target, contact: { ...contact, phone: "123" } },
-      400,
-    );
+    for (const phone of [
+      "123",
+      "+91987654321",
+      "+911111111111",
+      "+999123456789",
+    ]) {
+      await call(
+        "visitor",
+        "saveContact",
+        { ...target, contact: { ...contact, phone } },
+        400,
+      );
+    }
     await call("visitor", "saveContact", change);
     assert.deepEqual(await call("guest", "getContact", target), contact);
     assert.deepEqual(await call("visitor", "contactStatus", { stay }), [
