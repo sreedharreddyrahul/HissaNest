@@ -1,6 +1,6 @@
 # HissaNest MCP resources
 
-Dev supports the [MCP resource protocol](https://modelcontextprotocol.io/specification/latest/server/resources) on the [existing endpoint](mcp-dev.md). Resources provide read-only context. Use tools for filtered queries, previews and reviewed changes. Client interfaces choose which resources to show.
+Production and Dev support the [MCP resource protocol](https://modelcontextprotocol.io/specification/latest/server/resources) on their [existing endpoints](mcp-dev.md). Resources provide read-only context. Use tools for filtered queries, previews and reviewed changes. Client interfaces choose which resources to show.
 
 ## Reading a month
 

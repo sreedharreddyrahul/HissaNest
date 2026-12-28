@@ -28,7 +28,7 @@ App names are self-reported. Verify the app ID, callback and selected Nests. Wri
 
 ## Read-only MCP resources
 
-In Dev, open the Resources tab in MCP Inspector after connecting. Start with `hissanest://guide` and `hissanest://nests`. The [resource catalogue](mcp-resources.md) includes example URIs, month formats and permissions. Clients that only support tools can continue to use the existing tools.
+In production or Dev, open the Resources tab in MCP Inspector after connecting. Start with `hissanest://guide` and `hissanest://nests`. The [resource catalogue](mcp-resources.md) includes example URIs, month formats and permissions. Clients that only support tools can continue to use the existing tools.
 
 ## Tool permissions
 
