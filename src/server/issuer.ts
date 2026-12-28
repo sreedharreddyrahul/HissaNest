@@ -1,3 +1,4 @@
+import { resourceOperation } from "./resources.ts";
 import { reviewChange, writeScopes } from "./changes.ts";
 import OAuth from "@node-oauth/oauth2-server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -334,6 +335,7 @@ export function issuer(
             operation: z.object({
               name: z.string(),
               args: z.record(z.string(), z.unknown()),
+              kind: z.literal("resource").optional(),
             }),
           })
           .parse(b);
@@ -345,15 +347,25 @@ export function issuer(
           );
           if (!grant) return bad(401);
           try {
+            const access = {
+              id: grant.id,
+              account: grant.account,
+              scopes: grant.scopes,
+              stays: grant.stays,
+            };
+            if (operation.kind === "resource")
+              return reply(
+                await resourceOperation(
+                  q,
+                  access,
+                  operation.name,
+                  operation.args,
+                ),
+              );
             return reply(
               await execute(
                 q,
-                {
-                  id: grant.id,
-                  account: grant.account,
-                  scopes: grant.scopes,
-                  stays: grant.stays,
-                },
+                access,
                 operation.name,
                 operation.args,
                 writes ? origin : false,
