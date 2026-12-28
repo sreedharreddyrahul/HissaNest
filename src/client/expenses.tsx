@@ -1,4 +1,4 @@
-import { Button, Card, EmptyState, Row, Tabs } from "./ui.tsx";
+import { Button, Card, EmptyState, Row, Select, Tabs } from "./ui.tsx";
 import {
   CategoryDonut,
   MerchantBreakdown,
@@ -119,28 +119,21 @@ export function Expenses({
             tag={filter}
             choose={setFilter}
           />
-          <div className="relative w-39 min-w-0 @max-[530px]:flex-1">
-            <select
-              className="w-full appearance-none text-ellipsis rounded-xl py-2 pl-3 pr-9 text-[13px] min-h-11"
-              aria-label="Filter by category"
-              value={kind ?? ""}
-              onChange={(e) => category((e.target.value as Kind) || undefined)}
-            >
-              <option value="">All categories</option>
-              {[...new Set(expenses.map((e) => e.kind))]
-                .sort((a, b) => categories[a].localeCompare(categories[b]))
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {categories[k]}
-                  </option>
-                ))}
-            </select>
-            <ChevronDown
-              className="absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none text-muted"
-              size={16}
-              aria-hidden
-            />
-          </div>
+          <Select
+            wrapperClassName="w-39 @max-[530px]:flex-1"
+            aria-label="Filter by category"
+            value={kind ?? ""}
+            onChange={(e) => category((e.target.value as Kind) || undefined)}
+          >
+            <option value="">All categories</option>
+            {[...new Set(expenses.map((e) => e.kind))]
+              .sort((a, b) => categories[a].localeCompare(categories[b]))
+              .map((k) => (
+                <option key={k} value={k}>
+                  {categories[k]}
+                </option>
+              ))}
+          </Select>
         </div>
         {active && (
           <div className="feed-filters" aria-live="polite">

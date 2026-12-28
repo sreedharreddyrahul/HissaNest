@@ -13,7 +13,7 @@ import { Copy, Phone, PhoneCall, X } from "lucide-react";
 import type { Nest, Resident, Result } from "../contracts/nest.ts";
 import { api } from "./api.ts";
 import { Sheet } from "./merchants.tsx";
-import { Button, Card, Row } from "./ui.tsx";
+import { Button, Card, Row, Select } from "./ui.tsx";
 
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 const countries = getCountries()
@@ -241,18 +241,16 @@ function ContactDialog({
           </label>
           <label>
             Relationship
-            <span className="select-box">
-              <select
-                required
-                value={selected}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Select relationship</option>
-                {relationships.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </span>
+            <Select
+              required
+              value={selected}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">Select relationship</option>
+              {relationships.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </Select>
           </label>
           {selected === "Other" && (
             <label>
@@ -272,30 +270,29 @@ function ContactDialog({
           <div className="grid grid-cols-1 min-[480px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3">
             <label className="min-w-0">
               Country code
-              <span className="select-box">
-                <select
-                  aria-label="Country code"
-                  value={number.country}
-                  onChange={(e) => {
-                    updateNumber({
-                      ...number,
-                      country: e.target.value as CountryCode,
-                    });
-                    checkPhone(!!number.digits);
-                  }}
-                >
-                  {countries.map(({ code, label }) => (
-                    <option key={code} value={code}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </span>
+              <Select
+                aria-label="Country code"
+                value={number.country}
+                onChange={(e) => {
+                  updateNumber({
+                    ...number,
+                    country: e.target.value as CountryCode,
+                  });
+                  checkPhone(!!number.digits);
+                }}
+              >
+                {countries.map(({ code, label }) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
             </label>
             <label className="min-w-0">
               Phone number
               <input
                 type="tel"
+                className="h-11"
                 name="phone"
                 required
                 inputMode="tel"

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { roleLabel } from "../domain/roles.ts";
 import type { ComponentProps } from "react";
 
@@ -153,6 +154,25 @@ export function RoleBadge({ role }: { role: keyof typeof roleColors }) {
       className={`inline-flex rounded-full px-2 py-0.5 text-caption font-medium ${roleColors[role]}`}
     >
       {roleLabel[role]}
+    </span>
+  );
+}
+
+export function Select({
+  wrapperClassName = "",
+  ...props
+}: ComponentProps<"select"> & { wrapperClassName?: string }) {
+  return (
+    <span className={`relative min-w-0 block ${wrapperClassName}`}>
+      <select
+        {...props}
+        className="w-full appearance-none text-ellipsis rounded-xl py-2 pl-3 pr-9 text-[13px] min-h-11 forced-colors:appearance-auto"
+      />
+      <ChevronDown
+        className="absolute top-1/2 right-3 -translate-y-1/2 pointer-events-none text-muted forced-colors:hidden"
+        size={16}
+        aria-hidden
+      />
     </span>
   );
 }
