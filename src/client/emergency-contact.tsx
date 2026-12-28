@@ -147,12 +147,6 @@ function ContactDialog({
         ? contact.relationship
         : "Other"
       : "");
-  function cancel() {
-    warn("");
-    choose("");
-    if (contact) show("view");
-    else close();
-  }
   return (
     <Sheet label="Emergency contact" close={close} busy={busy}>
       <Row>
@@ -264,29 +258,16 @@ function ContactDialog({
             {member === nest.me ? "you" : person.name} can see this contact.
             Please ask the contact’s permission before saving.
           </p>
-          <Row>
-            <Button
-              type="button"
-              disabled={busy}
-              variant="secondary"
-              onClick={cancel}
-            >
-              Cancel
-            </Button>
-            <Button disabled={busy}>{busy ? "Saving…" : "Save contact"}</Button>
-          </Row>
+          <Button disabled={busy}>{busy ? "Saving…" : "Save contact"}</Button>
         </form>
       ) : mode === "remove" ? (
         <>
           <p>Remove the emergency contact for {person.name}?</p>
-          <Row>
-            <Button variant="secondary" disabled={busy} onClick={cancel}>
-              Cancel
-            </Button>
+          <div className="mt-4 flex justify-end">
             <Button variant="remove" disabled={busy} onClick={() => save(null)}>
               Confirm removal
             </Button>
-          </Row>
+          </div>
         </>
       ) : contact ? (
         <div className="grid gap-4">
