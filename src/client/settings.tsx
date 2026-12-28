@@ -1,3 +1,4 @@
+import { MyContact } from "./emergency-contact.tsx";
 import { useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -101,6 +102,7 @@ export function SettingsPage({
             </div>
             <EditPhoto photo={photo} busy={busy} />
           </Card>
+          <MyContact key={nest.id} nest={nest} me={me} />
           <Card>
             <h2>
               <House size={19} className="text-brand" />

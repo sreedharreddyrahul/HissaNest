@@ -1,3 +1,4 @@
+import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
 import { balances, indiaToday, lastDay } from "../domain/ledger.ts";
 import { estimatePayments } from "../domain/settlements.ts";
@@ -338,6 +339,8 @@ export function service(tx: Transaction, origin: string, google?: Google) {
               "getBudgets",
               "read",
               "listMerchants",
+              "contactStatus",
+              "getContact",
               "getProfilePhoto",
             ].includes(b.action)
           )
@@ -353,6 +356,16 @@ export function service(tx: Transaction, origin: string, google?: Google) {
               );
             const result = await profilePhoto(q, account, b);
             check(result, 400);
+            return result;
+          }
+          if (
+            b.action === "contactStatus" ||
+            b.action === "getContact" ||
+            b.action === "saveContact" ||
+            b.action === "deleteContact"
+          ) {
+            const result = await contacts(q, account, b);
+            check(result !== undefined);
             return result;
           }
           return nestAction(q, account, b);
@@ -543,7 +556,7 @@ export async function nestAction(
    coalesce(m."displayName",CASE WHEN e.actor=$2 THEN 'You' ELSE 'System' END) AS actor,
    e.source,e.operation,e.entity,e.before_data AS before,e.after_data AS after
    FROM audit_event e LEFT JOIN "StayMember" m ON m."accountId"=e.actor AND m."stayId"=$1
-   WHERE (NOT $6::boolean OR e.stay=$1) AND ($3::bigint IS NULL OR e.id<$3) AND (e.entity<>'Budget' OR
+   WHERE (NOT $6::boolean OR (e.stay=$1 AND e.entity<>'EmergencyContact')) AND ($3::bigint IS NULL OR e.id<$3) AND (e.entity<>'Budget' OR
       (coalesce(e.after_data,e.before_data)->>'memberId' IS NULL AND NOT $4::boolean) OR
       (e.actor=$2 AND coalesce(e.after_data,e.before_data)->>'memberId'=$5))
    AND ((e.stay IS NULL AND e.actor=$2) OR
@@ -581,6 +594,10 @@ export async function nestAction(
     check(target, 409);
     // Months settle independently. Never net opposite balances across periods.
     check(!(await hasOutstandingBalance(q, b.stay, b.member)), 422);
+    await q(
+      'DELETE FROM "EmergencyContact" WHERE "stayId"=$1 AND "memberId"=$2',
+      args,
+    );
     // Retain historical foreign keys. Ended, unlinked people are archived.
     await q('DELETE FROM "Invite" WHERE "stayId"=$1 AND "memberId"=$2', args);
     await q(

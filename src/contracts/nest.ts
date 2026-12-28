@@ -66,8 +66,22 @@ const budget = z.strictObject({
   suggestedPaise: limitPaise,
 });
 const budgets = z.strictObject({ Nest: budget.optional(), Personal: budget });
+const contact = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  relationship: z.string().trim().min(1).max(40),
+  phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
+});
+const targetContact = { stay, member: z.uuid() };
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  z.strictObject({ action: z.literal("contactStatus"), stay }),
+  z.strictObject({ action: z.literal("getContact"), ...targetContact }),
+  z.strictObject({
+    action: z.literal("saveContact"),
+    ...targetContact,
+    contact,
+  }),
+  z.strictObject({ action: z.literal("deleteContact"), ...targetContact }),
   z.strictObject({ action: z.literal("getBudgets"), stay, month }),
   z.strictObject({
     action: z.literal("setBudget"),
@@ -212,6 +226,12 @@ const profilePhoto = z.strictObject({
   photo: z.base64().min(4).max(32768).nullable(),
 });
 export const responses = {
+  contactStatus: z.array(
+    z.strictObject({ member: z.uuid(), saved: z.boolean() }),
+  ),
+  getContact: contact.nullable(),
+  saveContact: empty,
+  deleteContact: empty,
   getBudgets: budgets,
   setBudget: budgets,
   getProfilePhoto: profilePhoto,

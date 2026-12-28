@@ -52,6 +52,7 @@ enum SplitRule {
 }
 
 model Account {
+  editedContacts EmergencyContact[]
   id          String       @id @default(uuid()) @db.Uuid
   subject     String       @unique
   profilePhoto Bytes?
@@ -73,7 +74,23 @@ model Stay {
   @@schema("hissanest")
 }
 
+model EmergencyContact {
+  stayId       String     @db.Uuid
+  memberId     String     @db.Uuid
+  member       StayMember @relation(fields: [stayId, memberId], references: [stayId, id], onDelete: Cascade)
+  name         String
+  relationship String
+  phone        String
+  updatedBy    String     @db.Uuid
+  editor       Account    @relation(fields: [updatedBy], references: [id])
+  updatedAt    DateTime   @default(now()) @db.Timestamptz
+
+  @@id([stayId, memberId])
+  @@schema("hissanest")
+}
+
 model StayMember {
+  emergencyContact EmergencyContact?
   stayId      String             @db.Uuid
   id          String             @default(uuid()) @db.Uuid
   stay        Stay               @relation(fields: [stayId], references: [id])

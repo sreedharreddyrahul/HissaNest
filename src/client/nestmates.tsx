@@ -1,6 +1,7 @@
+import { useContacts } from "./emergency-contact.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
 import { useState, type ReactNode } from "react";
-import { Info, Search } from "lucide-react";
+import { Info, Search, Phone } from "lucide-react";
 import type { Nest, Resident, View } from "../contracts/nest.ts";
 import { displayDate } from "../shared/dates.ts";
 import { Avatar, Button, Card, RoleBadge } from "./ui.tsx";
@@ -37,6 +38,7 @@ export function Nestmates({
 }: Props) {
   const [group, setGroup] = useState<"All" | "Residents" | "Guests">("All");
   const [query, setQuery] = useState("");
+  const contacts = useContacts(nest);
   const guests = members.filter((m) => m.role === "GUEST").length;
   const groups = {
     All: members.length,
@@ -98,6 +100,12 @@ export function Nestmates({
         <span>Availability</span>
         <span className="text-right">Monthly share</span>
       </div>
+      {contacts.failed && (
+        <Button variant="link" onClick={contacts.retry}>
+          Couldn’t load emergency contacts. Retry
+        </Button>
+      )}
+      {contacts.dialog}
       <ul className="m-0 list-none p-0 tabular-nums">
         {visible.map((m) => {
           const self = m.id === nest.me;
@@ -115,6 +123,22 @@ export function Nestmates({
                       {self ? " (you)" : ""}
                     </b>
                     <RoleBadge role={m.role} />
+                    {contacts.status?.has(m.id) && (
+                      <button
+                        type="button"
+                        title="Emergency contact"
+                        aria-label={"Emergency contact for " + m.name}
+                        className={
+                          "size-9 rounded-full hover:bg-brand-soft " +
+                          (contacts.status.get(m.id)
+                            ? "text-brand bg-brand-soft"
+                            : "text-muted")
+                        }
+                        onClick={() => contacts.select(m)}
+                      >
+                        <Phone size={17} />
+                      </button>
+                    )}
                   </div>
                   <small className="mt-1">
                     {m.end

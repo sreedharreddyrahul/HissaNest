@@ -34,6 +34,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "012_nest_roles",
       "013_history",
       "015_budgets",
+      "016_emergency_contacts",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -485,7 +486,58 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     const visitorId = (await call("admin", "read", scope)).members.find(
       (m: { role: string }) => m.role === "GUEST",
     ).id;
+    const target = { stay, member: visitorId };
+    const contact = {
+      name: "Test contact",
+      relationship: "Cousin",
+      phone: "+12025550129",
+    };
+    const change = { ...target, contact };
+    await call("admin", "saveContact", change, 403);
     await call("visitor", "join", visitor);
+    await call("", "getContact", target, 401);
+    assert.equal(await call("admin", "getContact", target), null);
+    await call(
+      "visitor",
+      "saveContact",
+      { ...target, contact: { ...contact, phone: "123" } },
+      400,
+    );
+    await call("visitor", "saveContact", change);
+    assert.deepEqual(await call("guest", "getContact", target), contact);
+    assert.deepEqual(await call("visitor", "contactStatus", { stay }), [
+      { member: visitorId, saved: true },
+    ]);
+    await call("visitor", "getContact", { stay, member: people[0] }, 403);
+    await call("visitor", "saveContact", { ...change, member: people[0] }, 403);
+    await call("guest", "saveContact", change, 403);
+    await call("guest", "deleteContact", target, 403);
+    await call("other", "getContact", target, 403);
+    await call("admin", "saveContact", {
+      ...target,
+      contact: { ...contact, name: "Updated" },
+    });
+    assert.equal((await call("visitor", "getContact", target)).name, "Updated");
+    await call("visitor", "deleteContact", target);
+    assert.equal(await call("guest", "getContact", target), null);
+    await call("admin", "saveContact", change);
+    const events = (await call("admin", "history", { stay })).filter(
+      (e: any) => e.entity === "EmergencyContact",
+    );
+    assert.deepEqual(
+      events.map((e: any) => e.operation),
+      ["INSERT", "DELETE", "UPDATE", "INSERT"],
+    );
+    assert.ok(events.every((e: any) => e.before === null && e.after === null));
+    assert.ok(
+      !JSON.stringify(await call("admin", "read", scope)).includes(
+        contact.phone,
+      ),
+    );
+    await call("admin", "changeRole", { ...target, role: "MEMBER" });
+    await call("visitor", "getContact", { stay, member: people[0] });
+    await call("admin", "changeRole", { ...target, role: "GUEST" });
+    await call("visitor", "getContact", { stay, member: people[0] }, 403);
     const budget = {
       ...scope,
       scope: "Nest",
@@ -569,6 +621,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("admin", "transferAdmin", { stay, member: visitorId }, 403);
     await call("guest", "transferAdmin", { stay, member: people[0] }, 403);
     await call("admin", "transferAdmin", { stay, member: people[1] });
+    await call("admin", "deleteContact", target, 403);
+    await call("guest", "deleteContact", target);
     await call("admin", "add", add, 403);
     await call("admin", "setBudget", budget, 403);
     await call("guest", "setBudget", budget);
@@ -756,6 +810,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("other", "join", ticket);
     const [owner, leaver] = (await call("admin", "read", firstMonth)).members;
     const remove = { stay: nest2, member: leaver.id };
+    await call("admin", "getContact", { stay: nest2, member: visitorId }, 403);
+    await call("other", "saveContact", { ...remove, contact });
     await call("admin", "removeMember", { stay: nest2, member: owner.id }, 403);
     await call("other", "removeMember", { stay: nest2, member: owner.id }, 403);
     await call("admin", "expense", {
@@ -780,7 +836,19 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("other", "settle", { ...firstMonth, revision: 2 });
     await call("admin", "removeMember", remove, 422);
     await call("admin", "settle", { ...secondMonth, revision: 2 });
+    assert.deepEqual(await call("admin", "getContact", remove), contact);
     await call("admin", "removeMember", remove);
+    await call("admin", "getContact", remove, 403);
+    assert.equal(
+      (
+        await tx((q) =>
+          q('SELECT 1 FROM "EmergencyContact" WHERE "memberId"=$1', [
+            leaver.id,
+          ]),
+        )
+      ).length,
+      0,
+    );
     await call("other", "read", firstMonth, 403);
     assert.equal((await call("other", "list")).length, 0);
     const archived = await call("admin", "read", firstMonth);

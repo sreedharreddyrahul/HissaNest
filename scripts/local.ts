@@ -58,6 +58,7 @@ async function database(): Promise<Transaction> {
     "012_nest_roles",
     "013_history",
     "015_budgets",
+    "016_emergency_contacts",
   ]) {
     await db.exec(
       readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),

@@ -29,6 +29,7 @@ async function exerciseMcp(production: boolean) {
       "013_history",
       "014_connections",
       "015_budgets",
+      "016_emergency_contacts",
     ])
       await db.transaction((t) =>
         t.exec(
