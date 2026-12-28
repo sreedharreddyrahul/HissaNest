@@ -28,6 +28,7 @@ enum ExpenseKind {
   WIFI
   MAID
   COOK
+  STAFF_SALARY
   GROCERIES
   QUICK_COMMERCE
   E_COMMERCE
@@ -63,6 +64,7 @@ model Account {
 }
 
 model Stay {
+  staff NestStaff[]
   id       String       @id @default(uuid()) @db.Uuid
   name     String
   locality String?
@@ -164,6 +166,7 @@ model Merchant {
 }
 
 model Expense {
+  staffPayment StaffPayment?
   merchantId String?
   merchantName String?
   merchant Merchant? @relation(fields: [merchantId], references: [id])
@@ -300,5 +303,56 @@ model Budget {
 
   // SQL migration uses NULLS NOT DISTINCT for Nest-wide limits.
   @@unique([stayId, memberId, month, recurring])
+  @@schema("hissanest")
+}
+
+model NestStaff {
+  stayId String @db.Uuid
+  stay Stay @relation(fields: [stayId], references: [id])
+  id String @default(uuid()) @db.Uuid
+  profile Json
+  photo Bytes?
+  start_date DateTime @db.Date
+  end_date DateTime? @db.Date
+  version Int @default(1)
+  salary StaffSalary[]
+  attendance StaffAttendance[]
+  payments StaffPayment[]
+  @@id([stayId,id])
+  @@schema("hissanest")
+}
+
+model StaffSalary {
+  stayId String @db.Uuid
+  staff String @db.Uuid
+  person NestStaff @relation(fields: [stayId,staff], references: [stayId,id])
+  month DateTime @db.Date
+  amount Int
+  adjustment Boolean @default(false)
+  @@id([stayId,staff,month,adjustment])
+  @@schema("hissanest")
+}
+
+model StaffAttendance {
+  stayId String @db.Uuid
+  staff String @db.Uuid
+  person NestStaff @relation(fields: [stayId,staff], references: [stayId,id])
+  day DateTime @db.Date
+  status String
+  @@id([stayId,staff,day])
+  @@schema("hissanest")
+}
+
+model StaffPayment {
+  stayId String @db.Uuid
+  staff String @db.Uuid
+  person NestStaff @relation(fields: [stayId,staff], references: [stayId,id])
+  period DateTime @db.Date
+  month DateTime @db.Date
+  expense String @db.Uuid
+  bill Expense @relation(fields: [stayId,month,expense], references: [stayId,month,id], onDelete: Cascade)
+  method String
+  @@id([stayId,month,expense])
+  @@index([stayId,staff,period],map:"staff_period")
   @@schema("hissanest")
 }

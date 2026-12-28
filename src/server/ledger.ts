@@ -1,3 +1,4 @@
+import { validSalaryEdit } from "./staff-data.ts";
 import { randomUUID } from "node:crypto";
 import { applyCredit, lockPayments, record } from "./settlements.ts";
 import type { Mutation } from "../contracts/nest.ts";
@@ -59,6 +60,19 @@ export async function mutate(
   const replacing =
     b.action === "removeExpense" ? b.expense : target?.edit ? target.id : null;
   if (replacing) {
+    if (b.action === "expense")
+      check(
+        await validSalaryEdit(
+          q,
+          b.stay,
+          b.month,
+          replacing,
+          b.amount,
+          b.kind,
+          b.date,
+        ),
+        409,
+      );
     const archived = await q(
       `SELECT 1 FROM "ExpenseShare" s JOIN "MembershipPeriod" p USING ("stayId","memberId")
       JOIN "StayMember" m ON m."stayId"=s."stayId" AND m.id=s."memberId"

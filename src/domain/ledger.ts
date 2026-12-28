@@ -4,6 +4,7 @@ export const categories = {
   WIFI: "Wi-Fi",
   MAID: "Maid",
   COOK: "Cook",
+  STAFF_SALARY: "Staff salary",
   FOOD: "Food",
   GROCERIES: "Groceries",
   QUICK_COMMERCE: "Quick commerce",
@@ -25,6 +26,7 @@ export function fixed(kind: Kind) {
     "WIFI",
     "MAID",
     "COOK",
+    "STAFF_SALARY",
     "SOCIETY_MAINTENANCE",
   ].includes(kind);
 }

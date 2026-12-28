@@ -1,3 +1,4 @@
+import { staffActions, staffResponses } from "./staff.ts";
 import { validContactPhone } from "../shared/contact-phone.ts";
 import { z } from "zod";
 import { categories } from "../domain/ledger.ts";
@@ -75,6 +76,7 @@ const contact = z.strictObject({
 const targetContact = { stay, member: z.uuid() };
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  ...staffActions,
   z.strictObject({ action: z.literal("contactStatus"), stay }),
   z.strictObject({ action: z.literal("getContact"), ...targetContact }),
   z.strictObject({
@@ -227,6 +229,7 @@ const profilePhoto = z.strictObject({
   photo: z.base64().min(4).max(32768).nullable(),
 });
 export const responses = {
+  ...staffResponses,
   contactStatus: z.array(
     z.strictObject({ member: z.uuid(), saved: z.boolean() }),
   ),

@@ -1,7 +1,7 @@
 import type { Query } from "./db.ts";
 import type { NestRequest } from "../contracts/nest.ts";
 
-async function encode(photo: string) {
+export async function encode(photo: string) {
   const input = Buffer.from(photo, "base64");
   if (input[0] !== 255 || input[1] !== 216) return null;
   const { default: sharp } = await import("sharp");

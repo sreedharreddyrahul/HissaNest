@@ -1,3 +1,4 @@
+import { StaffPage, StaffReminder } from "./staff.tsx";
 import { useBudgets, BudgetReview, type BudgetModel } from "./budgets.tsx";
 import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
@@ -23,6 +24,7 @@ import type { LedgerCommand } from "./api.ts";
 import { useState, type ReactNode } from "react";
 import {
   House,
+  BriefcaseBusiness,
   LayoutDashboard,
   LogOut,
   ReceiptText,
@@ -65,6 +67,7 @@ export const tabs = [
   "Expenses",
   "Availability",
   "Nestmates",
+  "Nest Staff",
   "Settlements",
   "Settings",
 ] as const;
@@ -74,6 +77,7 @@ const icons = [
   ReceiptText,
   CalendarDays,
   Users,
+  BriefcaseBusiness,
   ArrowRightLeft,
   Settings,
 ];
@@ -697,13 +701,18 @@ export function Workspace(p: Props) {
             )}
           </button>
         </div>
-        <nav id="main-navigation" aria-label="Main navigation">
+        <nav
+          id="main-navigation"
+          data-guest={guest}
+          aria-label="Main navigation"
+        >
           {tabs.map((t, i) => {
-            if (guest && t === "Nestmates") return null;
+            if (guest && (t === "Nestmates" || t === "Nest Staff")) return null;
             const Icon = icons[i];
             return (
               <button
                 disabled={busy}
+                aria-label={t}
                 title={collapsed ? t : undefined}
                 aria-current={!p.overlay && tab === t ? "page" : undefined}
                 key={t}
@@ -715,7 +724,15 @@ export function Workspace(p: Props) {
                 >
                   <Icon size={19} />
                 </span>
-                <span className="rail-label">{t}</span>
+                <span className="rail-label">
+                  {t === "Nest Staff" ? (
+                    <>
+                      <span className="max-[720px]:hidden">Nest </span>Staff
+                    </>
+                  ) : (
+                    t
+                  )}
+                </span>
               </button>
             );
           })}
@@ -883,6 +900,14 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
+                  {!guest && (
+                    <StaffReminder
+                      key={nest.id + month}
+                      stay={nest.id}
+                      month={month + "-01"}
+                      open={() => navigate("Nest Staff")}
+                    />
+                  )}
                   <Trends
                     budgets={budgets}
                     guest={guest}
@@ -980,6 +1005,15 @@ export function Workspace(p: Props) {
               )}
               {tab === "Availability" && p.calendar}
               {!guest && tab === "Nestmates" && p.nestmates}
+              {!guest && tab === "Nest Staff" && (
+                <StaffPage
+                  key={nest.id + month}
+                  nest={nest}
+                  month={month + "-01"}
+                  ledger={p.ledger}
+                  refresh={p.refreshExpenses}
+                />
+              )}
               {tab === "Expenses" && (
                 <>
                   <Expenses
@@ -1022,22 +1056,37 @@ export function Workspace(p: Props) {
                   credits={p.ledger.credits ?? []}
                   settle={(data) => post(data, "Payment recorded")}
                   notice={
-                    guest || locked || !expenses.length ? undefined
-                    : unlinked ? "People with balances need to join before finalization."
-                    : lastDay(month) > indiaToday()
-                      ? "Finalization opens on " + displayDate(lastDay(month)) + "."
-                      : nest.isAdmin
-                        ? "Finalizing permanently locks expenses and availability for everyone."
-                        : "Your Nest admin can finalize the month."
+                    guest || locked || !expenses.length
+                      ? undefined
+                      : unlinked
+                        ? "People with balances need to join before finalization."
+                        : lastDay(month) > indiaToday()
+                          ? "Finalization opens on " +
+                            displayDate(lastDay(month)) +
+                            "."
+                          : nest.isAdmin
+                            ? "Finalizing permanently locks expenses and availability for everyone."
+                            : "Your Nest admin can finalize the month."
                   }
                   finalize={
-                    !guest && !locked && expenses.length && nest.isAdmin &&
-                    !unlinked && lastDay(month) <= indiaToday()
+                    !guest &&
+                    !locked &&
+                    expenses.length &&
+                    nest.isAdmin &&
+                    !unlinked &&
+                    lastDay(month) <= indiaToday()
                       ? () => {
-                          if (confirm(
-                            "Finalize " + label +
-                            "? This permanently locks all expenses and dates for your Nest this month.",
-                          )) void post({ action: "finalize" }, "Month finalized");
+                          if (
+                            confirm(
+                              "Finalize " +
+                                label +
+                                "? This permanently locks all expenses and dates for your Nest this month.",
+                            )
+                          )
+                            void post(
+                              { action: "finalize" },
+                              "Month finalized",
+                            );
                         }
                       : undefined
                   }

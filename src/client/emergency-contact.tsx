@@ -267,66 +267,12 @@ function ContactDialog({
               />
             </label>
           )}
-          <div className="grid grid-cols-1 min-[480px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3">
-            <label className="min-w-0">
-              Country code
-              <Select
-                aria-label="Country code"
-                value={number.country}
-                onChange={(e) => {
-                  updateNumber({
-                    ...number,
-                    country: e.target.value as CountryCode,
-                  });
-                  checkPhone(!!number.digits);
-                }}
-              >
-                {countries.map(({ code, label }) => (
-                  <option key={code} value={code}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label className="min-w-0">
-              Phone number
-              <input
-                type="tel"
-                className="h-11"
-                name="phone"
-                required
-                inputMode="tel"
-                autoComplete="tel-national"
-                maxLength={32}
-                aria-invalid={invalid}
-                aria-describedby={invalid ? "phone-error" : undefined}
-                value={number.digits}
-                onChange={(e) => {
-                  const digits = e.target.value;
-                  const pasted = digits.replace(/[\s().-]/g, "");
-                  updateNumber(
-                    validContactPhone(pasted)
-                      ? phoneParts(pasted)
-                      : { ...number, digits },
-                  );
-                }}
-                onBlur={() => checkPhone(true)}
-              />
-            </label>
-          </div>
-          {invalid && (
-            <span
-              role="alert"
-              className="text-negative text-caption"
-              id="phone-error"
-            >
-              {number.country === "IN"
-                ? "Enter a valid 10-digit Indian phone number, including the area code for a landline."
-                : "Enter a valid phone number for " +
-                  regions.of(number.country) +
-                  "."}
-            </span>
-          )}
+          <PhoneField
+            number={number}
+            updateNumber={updateNumber}
+            invalid={invalid}
+            checkPhone={checkPhone}
+          />
           <p className="bg-brand-soft rounded-xl p-3 text-body">
             The Nest admin, current members and{" "}
             {member === nest.me ? "you" : person.name} can see this contact.
@@ -405,5 +351,85 @@ function ContactDialog({
         <p>No emergency contact has been added yet.</p>
       )}
     </Sheet>
+  );
+}
+
+export function PhoneField({
+  number,
+  updateNumber,
+  invalid,
+  checkPhone,
+  required = true,
+}: {
+  number: ReturnType<typeof phoneParts>;
+  updateNumber: (n: ReturnType<typeof phoneParts>) => void;
+  invalid: boolean;
+  checkPhone: (ok: boolean) => void;
+  required?: boolean;
+}) {
+  return (
+    <>
+      {" "}
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3">
+        <label className="min-w-0">
+          Country code
+          <Select
+            aria-label="Country code"
+            value={number.country}
+            onChange={(e) => {
+              updateNumber({
+                ...number,
+                country: e.target.value as CountryCode,
+              });
+              checkPhone(!!number.digits);
+            }}
+          >
+            {countries.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="min-w-0">
+          Phone number
+          <input
+            type="tel"
+            className="h-11"
+            name="phone"
+            required={required}
+            inputMode="tel"
+            autoComplete="tel-national"
+            maxLength={32}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? "phone-error" : undefined}
+            value={number.digits}
+            onChange={(e) => {
+              const digits = e.target.value;
+              const pasted = digits.replace(/[\s().-]/g, "");
+              updateNumber(
+                validContactPhone(pasted)
+                  ? phoneParts(pasted)
+                  : { ...number, digits },
+              );
+            }}
+            onBlur={() => checkPhone(true)}
+          />
+        </label>
+      </div>
+      {invalid && (
+        <span
+          role="alert"
+          className="text-negative text-caption"
+          id="phone-error"
+        >
+          {number.country === "IN"
+            ? "Enter a valid 10-digit Indian phone number, including the area code for a landline."
+            : "Enter a valid phone number for " +
+              regions.of(number.country) +
+              "."}
+        </span>
+      )}
+    </>
   );
 }

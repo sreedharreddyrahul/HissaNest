@@ -13,6 +13,12 @@ Settlements shows estimates until an admin finalizes the month. Finalization is 
 
 Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql), [008](prisma/migrations/008_profile_photos/migration.sql), [009](prisma/migrations/009_entertainment_kinds/migration.sql) and [010](prisma/migrations/010_entertainment_merchants/migration.sql) in order if pending. Commit 009 before starting 010. The offline server runs them automatically.
 
+## Nest Staff
+
+Admins add people and set a single salary for all their roles. Residents can mark attendance and record actual salary payments from Nest Staff. Only payments confirmed there count toward the staff balance. Existing expenses remain separate. See [ADR 015](adr/adr_015_nest_staff.md).
+
+For an existing deployment with migrations through 016, apply [017](prisma/migrations/017_nest_staff/migration.sql) and commit it before running [018](prisma/migrations/018_staff_merchant/migration.sql). Deploy the compatible app after both migrations.
+
 ## Monthly budgets
 
 Admins can set a Nest limit for shared bills. Everyone, including guests, can privately budget their own shares per Nest. Use Dashboard or Settings to set a monthly limit, override one month or disable it. Past open months only allow one-month changes. Finalized months are read-only. A suggested amount is available when each of the preceding three completed months has spending in that scope.

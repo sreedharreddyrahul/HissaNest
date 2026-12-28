@@ -35,6 +35,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "013_history",
       "015_budgets",
       "016_emergency_contacts",
+      "017_nest_staff",
+      "018_staff_merchant",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -201,7 +203,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     };
     await call("", "listMerchants", {}, 401);
     const lookup = await call("admin", "listMerchants");
-    assert.equal(lookup.merchants.length, 49);
+    assert.equal(lookup.merchants.length, 50);
     const ticketing = ["District", "BookMyShow"];
     const subscriptions = [
       "JioHotstar",
@@ -545,6 +547,167 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("visitor", "getContact", { stay, member: people[0] });
     await call("admin", "changeRole", { ...target, role: "GUEST" });
     await call("visitor", "getContact", { stay, member: people[0] }, 403);
+    // "guest" is a resident in this fixture. "visitor" is a real guest.
+    {
+      const payroll = { stay, month: "2026-01-01" };
+      const profile = {
+        name: "Test employee",
+        roles: ["Cooking", "Cleaning"],
+        phone: "+12025550129",
+        days: [1, 2],
+        hours: "Morning",
+        due: 31,
+        method: "UPI",
+        notes: "Private note",
+      };
+      const hire = {
+        stay,
+        start: payroll.month,
+        profile,
+        amount: 50000,
+        first: 40001,
+      };
+      await call("visitor", "staffList", payroll, 403);
+      await call("other", "staffDue", payroll, 403);
+      await call("guest", "staffAdd", hire, 403);
+      await call("admin", "staffAdd", hire);
+      const staffRows = () => call("guest", "staffList", payroll);
+      const [person] = await staffRows();
+      const key = { stay, staff: person.id },
+        edit = { ...key, version: 1 };
+      await call(
+        "guest",
+        "staffRevise",
+        { ...edit, month: "2098-01-01", amount: 60000 },
+        403,
+      );
+      await call("admin", "staffRevise", {
+        ...edit,
+        month: "2098-01-01",
+        amount: 60000,
+      });
+      await call("admin", "staffEdit", { ...edit, profile }, 409);
+      await call("guest", "staffMark", {
+        ...key,
+        date: payroll.month,
+        status: "Leave",
+      });
+      assert.equal((await staffRows())[0].attendance[payroll.month], "Leave");
+      assert.deepEqual(await call("admin", "staffDue", payroll), {
+        count: 1,
+        pending: 40001,
+      });
+      const payment = {
+        ...payroll,
+        staff: person.id,
+        version: 2,
+        date: "2026-01-02",
+        revision: 0,
+        participants: people,
+        amount: 20000,
+        outstanding: 40001,
+        method: "Cash",
+      };
+      await call("visitor", "staffPay", payment, 403);
+      await call(
+        "guest",
+        "staffPay",
+        { ...payment, participants: [...people, visitorId] },
+        409,
+      );
+      await call("guest", "staffPay", payment);
+      await call("guest", "staffPay", payment, 409);
+      await call(
+        "admin",
+        "staffPay",
+        { ...payment, revision: 1, amount: 20002, outstanding: 20001 },
+        409,
+      );
+      const [expense] = (await call("guest", "read", payroll)).expenses;
+      assert.equal(expense.kind, "STAFF_SALARY");
+      assert.equal(expense.shares[people[0]], 10000);
+      const change = {
+        ...payroll,
+        editId: expense.id,
+        revision: 1,
+        participants: people,
+        kind: expense.kind,
+        merchant: { id: "staff-salary" },
+        date: expense.date,
+        title: "Salary",
+      };
+      await call("guest", "expense", { ...change, amount: 40002 }, 409);
+      await call("guest", "expense", { ...change, amount: 23000 });
+      assert.equal((await staffRows())[0].payments[0].amount, 23000);
+      await call("guest", "removeExpense", {
+        ...payroll,
+        expense: expense.id,
+        revision: 2,
+      });
+      assert.equal((await staffRows())[0].payments.length, 0);
+      await call("guest", "staffPay", {
+        ...payment,
+        revision: 3,
+        amount: 40001,
+      });
+      await call("admin", "finalize", { ...payroll, revision: 4 });
+      const [lockedPayment] = (await staffRows())[0].payments;
+      await call(
+        "guest",
+        "removeExpense",
+        { ...payroll, revision: 5, expense: lockedPayment.expense },
+        409,
+      );
+      await call(
+        "admin",
+        "staffArchive",
+        { ...edit, version: 2, end: "2026-01-31", final: 40000 },
+        409,
+      );
+      await call("admin", "staffArchive", {
+        ...edit,
+        version: 2,
+        end: "2026-01-31",
+      });
+      assert.deepEqual(
+        await call("admin", "staffDue", { stay, month: "2026-02-01" }),
+        { count: 0, pending: 0 },
+      );
+      for (const [role, kind] of [
+        ["Cooking", "COOK"],
+        ["Cleaning", "MAID"],
+      ]) {
+        const month = role === "Cooking" ? "2026-02-01" : "2026-03-01";
+        await call("admin", "staffAdd", {
+          ...hire,
+          start: month,
+          profile: { ...profile, name: role, roles: [role] },
+        });
+        const staff = (await staffRows()).find(
+          (r: { profile: { name: string } }) => r.profile.name === role,
+        ).id;
+        await call("admin", "staffPay", {
+          ...payment,
+          staff,
+          month,
+          version: 1,
+          date: month,
+        });
+        const [item] = (await call("admin", "read", { stay, month })).expenses;
+        assert.equal(item.kind, kind);
+        assert.equal(item.shares[visitorId], undefined);
+      }
+      assert.equal(
+        (await staffRows()).find((r: { id: string }) => r.id === person.id)
+          .payments.length,
+        1,
+      );
+      assert.ok(
+        !JSON.stringify(await call("admin", "history", { stay })).includes(
+          profile.notes,
+        ),
+      );
+    }
     const budget = {
       ...scope,
       scope: "Nest",

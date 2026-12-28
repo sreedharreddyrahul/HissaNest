@@ -48,7 +48,7 @@ export function useProfilePhoto(nests: Nest[] | null) {
 }
 export type Photo = ReturnType<typeof useProfilePhoto>;
 
-async function thumbnail(file: File) {
+export async function thumbnail(file: File) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
     throw Error("Choose a JPEG, PNG or WebP image.");
   if (file.size > 10 * 1024 * 1024)
