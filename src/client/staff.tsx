@@ -425,6 +425,11 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
               <>
                 {modal.mode === "pay" && (
                   <PaymentForm
+                    linked={() => {
+                      open(undefined);
+                      reload((n) => n + 1);
+                      void refresh();
+                    }}
                     person={selected}
                     nest={nest}
                     month={month}

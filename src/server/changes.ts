@@ -7,6 +7,7 @@ import {
   categories,
   equal,
   fixed,
+  staffKind,
   indiaToday,
   lastDay,
   type Kind,
@@ -63,7 +64,7 @@ const standard = [
   {
     name: "request_add_expense",
     description:
-      "Propose a bill paid by you. Use list_merchants. Omit participantIds for common bills, otherwise specify all participants.",
+      "Propose a bill paid by you. Record Cook, Maid and Staff salary payments in the HissaNest app only. Use list_merchants. Omit participantIds for common bills, otherwise specify all participants.",
     permissions: expenseScopes,
     args: z.strictObject(bill),
   },
@@ -409,6 +410,11 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
         merchant && a.date >= month && a.date <= end && a.date <= indiaToday(),
       );
       const kind: Kind = merchant.suggestedKind;
+      if (staffKind(kind))
+        requireValue(
+          "expenseId" in a &&
+            expenses.some((e) => e.id === a.expenseId && e.kind === kind),
+        );
       const eligible = active(a.date);
       requireValue(
         eligible.some((m) => m.id === me) && fixed(kind) !== !!a.participantIds,

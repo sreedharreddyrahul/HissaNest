@@ -23,6 +23,7 @@ import { api } from "./api.ts";
 import type { Result } from "../contracts/nest.ts";
 import {
   categories,
+  staffKind,
   type Expense,
   type Merchant,
   type Kind,
@@ -113,12 +114,14 @@ export function MerchantPicker({
   choose,
   filter = false,
   onlyKind,
+  allowSalary = false,
 }: {
   expenses: Expense[];
   tag: Tag;
   choose: (value: Tag) => void;
   filter?: boolean;
   onlyKind?: Kind;
+  allowSalary?: boolean;
 }) {
   const [section, changeSection] = useState("");
   const [open, show] = useState(false),
@@ -149,7 +152,13 @@ export function MerchantPicker({
   if (filter) for (const [key, value] of used) options.set(key, value);
   else
     for (const t of items ?? [])
-      if (!onlyKind || t.suggestedKind === onlyKind) options.set(t.id, t);
+      if (
+        onlyKind
+          ? t.suggestedKind === onlyKind
+          : !staffKind(t.suggestedKind) ||
+            (allowSalary && t.id === "staff-salary")
+      )
+        options.set(t.id, t);
   if (filter && expenses.some((e) => !e.merchant))
     options.set("untagged", {
       id: "untagged",
@@ -171,9 +180,14 @@ export function MerchantPicker({
     sections.add(group);
     if (section && group !== section) continue;
     if (
-      ![merchant.name, group, ...(item?.aliases ?? [])].some((value) =>
-        value.toLowerCase().includes(q),
-      )
+      ![
+        merchant.name,
+        group,
+        ...(item?.aliases ?? []),
+        ...(!filter && allowSalary && merchant.id === "staff-salary"
+          ? ["cook", "cooking", "maid", "cleaning", "helper", "homehelp"]
+          : []),
+      ].some((value) => value.toLowerCase().includes(q))
     )
       continue;
     if (!groups.has(group)) groups.set(group, []);
@@ -235,7 +249,7 @@ export function MerchantPicker({
             <div className="merchant-quick">
               {(onlyKind
                 ? [...options.values()].slice(0, 4)
-                : ["swiggy", "blinkit", "bescom", "homehelp"].flatMap(
+                : ["swiggy", "blinkit", "bescom", "staff-salary"].flatMap(
                     (id) => options.get(id) ?? [],
                   )
               ).map((m) => (

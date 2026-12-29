@@ -19,6 +19,9 @@ export const categories = {
   OTHER: "Other",
 };
 export type Kind = keyof typeof categories;
+export function staffKind(kind: Kind) {
+  return kind === "COOK" || kind === "MAID" || kind === "STAFF_SALARY";
+}
 export function fixed(kind: Kind) {
   return [
     "RENT",

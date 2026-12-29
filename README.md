@@ -15,7 +15,7 @@ Before deploying this change to an existing database, apply [migration 007](pris
 
 ## Nest Staff
 
-Admins add people and set a single salary for all their roles. Residents can mark attendance and record actual salary payments from Nest Staff. Only payments confirmed there count toward the staff balance. Existing expenses remain separate. See [ADR 015](adr/adr_015_nest_staff.md).
+Admins add people and set a single salary for all their roles. Residents can record salary payments under Nest Staff or Expenses → Add expense → Staff salary. Search for Cook or Maid to find the same option. For an existing bill, use Expenses → ⋮ → Link to staff. The payer or admin can correct a link without changing the bill or settlements. Review possible duplicates before confirming another payment. See [ADR 015](adr/adr_015_nest_staff.md).
 
 For an existing deployment with migrations through 016, apply [017](prisma/migrations/017_nest_staff/migration.sql) and commit it before running [018](prisma/migrations/018_staff_merchant/migration.sql). Deploy the compatible app after both migrations.
 

@@ -1,7 +1,7 @@
 import { staffAction, isStaffAction } from "./staff.ts";
 import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
-import { balances, indiaToday, lastDay } from "../domain/ledger.ts";
+import { balances, indiaToday, lastDay, staffKind } from "../domain/ledger.ts";
 import { estimatePayments } from "../domain/settlements.ts";
 import { profilePhoto } from "./profile-photo.ts";
 import { readTransfers } from "./settlements.ts";
@@ -776,6 +776,15 @@ export async function nestAction(
         members.filter((m) => related.has(m.id)).map((m) => [m.id, m.name]),
       ),
     };
+  }
+  // New salaries must use staffPay. Only existing salary bills may keep their category.
+  if (b.action === "expense" && staffKind(b.kind)) {
+    check(expenseTarget?.edit, 400);
+    const [previous] = await q(
+      'SELECT kind FROM "Expense" WHERE "stayId"=$1 AND month=$2 AND id=$3',
+      [b.stay, b.month, expenseTarget.id],
+    );
+    check(previous?.kind === b.kind, 400);
   }
   if (b.action !== "save")
     return mutate(

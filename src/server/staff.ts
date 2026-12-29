@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { period, statement } from "../domain/staff.ts";
 import { type StaffRequest } from "../contracts/staff.ts";
 import type { NestRequest } from "../contracts/nest.ts";
-import { indiaToday } from "../domain/ledger.ts";
+import { indiaToday, staffKind } from "../domain/ledger.ts";
 import type { Query } from "./db.ts";
 import { mutate } from "./ledger.ts";
 import { encode } from "./profile-photo.ts";
@@ -20,7 +20,10 @@ export async function staffAction(
 ) {
   const today = indiaToday(),
     stay = b.stay;
-  const read = b.action === "staffList" || b.action === "staffDue";
+  const read =
+    b.action === "staffLinks" ||
+    b.action === "staffList" ||
+    b.action === "staffDue";
   await q(
     'SELECT id FROM "Stay" WHERE id=$1 FOR ' + (read ? "SHARE" : "UPDATE"),
     [stay],
@@ -30,6 +33,12 @@ export async function staffAction(
     [stay, account, today],
   );
   check(me);
+  if (b.action === "staffLinks")
+    return q(
+      `SELECT p.expense,p.staff,p.period::text,p.method,n.profile->>'name' AS name,n.profile->'roles' AS roles
+    FROM "StaffPayment" p JOIN "NestStaff" n ON n."stayId"=p."stayId" AND n.id=p.staff WHERE p."stayId"=$1 AND p.month=$2`,
+      [stay, b.month],
+    );
   if (b.action === "staffList")
     return readStaff(q, stay, b.month, undefined, true);
   if (b.action === "staffDue") {
@@ -42,11 +51,67 @@ export async function staffAction(
       pending: due.reduce((n, s) => n + s.pending, 0),
     };
   }
-  check(me.isAdmin || b.action === "staffPay" || b.action === "staffMark");
+  check(
+    me.isAdmin ||
+      b.action === "staffLink" ||
+      b.action === "staffPay" ||
+      b.action === "staffMark",
+  );
   await q(
     "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
     [account, b.action],
   );
+  if (b.action === "staffLink") {
+    const args = [stay, b.month, b.expense];
+    // Only the association changes. Even a finalized ledger stays byte-for-byte intact.
+    const [bill] = await q(
+      `SELECT e.kind,e."payerId" AS payer,e."startsOn"::text AS date,e."amountPaise"::int AS amount,m.revision
+    FROM "Expense" e JOIN "StayMonth" m USING ("stayId",month)
+    WHERE e."stayId"=$1 AND e.month=$2 AND e.id=$3 AND e."approvedAt" IS NOT NULL`,
+      args,
+    );
+    check(bill && (me.isAdmin || me.id === bill.payer));
+    check(staffKind(bill.kind) && b.revision === bill.revision, 409);
+    const [old] = await q(
+      'SELECT staff,period::text,method FROM "StaffPayment" WHERE "stayId"=$1 AND month=$2 AND expense=$3',
+      args,
+    );
+    check(
+      b.previous
+        ? old?.staff === b.previous.staff &&
+            old.period === b.previous.period &&
+            old.method === b.previous.method
+        : !old,
+      409,
+    );
+    if (!b.next) {
+      check(old, 409);
+      await q(
+        'DELETE FROM "StaffPayment" WHERE "stayId"=$1 AND month=$2 AND expense=$3',
+        args,
+      );
+      return {};
+    }
+    const { staff, period: salaryMonth, method, version } = b.next;
+    const [person] = await readStaff(q, stay, salaryMonth, staff);
+    check(
+      person &&
+        person.version === version &&
+        person.start <= bill.date &&
+        salaryMonth <= b.month,
+      409,
+    );
+    const totals = statement(person, salaryMonth, today);
+    const credit =
+      old?.staff === staff && old.period === salaryMonth ? bill.amount : 0;
+    check(totals.employed && bill.amount <= totals.pending + credit, 409);
+    await q(
+      `INSERT INTO "StaffPayment" ("stayId",month,expense,staff,period,method) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT ("stayId",month,expense) DO UPDATE SET staff=excluded.staff,period=excluded.period,method=excluded.method`,
+      [...args, staff, salaryMonth, method],
+    );
+    return {};
+  }
   const id = b.action === "staffAdd" ? randomUUID() : b.staff;
   const key = [stay, id];
   async function salary(month: string, amount: number, adjustment = false) {

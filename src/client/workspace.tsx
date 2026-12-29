@@ -1,3 +1,4 @@
+import { SalaryPicker } from "./salary-picker.tsx";
 import { StaffPage, StaffReminder } from "./staff.tsx";
 import { useBudgets, BudgetReview, type BudgetModel } from "./budgets.tsx";
 import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
@@ -141,6 +142,7 @@ type Props = {
 function Entry({
   budgets,
   initial,
+  refreshExpenses,
   members: residents,
   nest,
   month,
@@ -151,7 +153,14 @@ function Entry({
   cancel,
 }: Pick<
   Props,
-  "members" | "nest" | "month" | "busy" | "post" | "ledger" | "feedback"
+  | "members"
+  | "nest"
+  | "month"
+  | "busy"
+  | "post"
+  | "ledger"
+  | "feedback"
+  | "refreshExpenses"
 > & {
   budgets: BudgetModel;
   initial?: Expense;
@@ -163,6 +172,10 @@ function Entry({
       ? { ...initial.merchant, suggestedKind: initial.kind }
       : null,
   );
+  const salaryAllowed =
+    !initial &&
+    !ledger.splitParticipants &&
+    residents.find((m) => m.id === nest.me)?.role !== "GUEST";
   const kind = tag?.suggestedKind;
   const fixedSplit = !!kind && fixed(kind);
   const [note, setNote] = useState(initial?.title ?? ""),
@@ -192,6 +205,19 @@ function Entry({
     ids.length > 0 &&
     amount >= ids.length &&
     amount <= 100000000;
+  if (salaryAllowed && tag?.id === "staff-salary")
+    return (
+      <SalaryPicker
+        nest={nest}
+        ledger={ledger}
+        month={month + "-01"}
+        close={() => chooseTag(null)}
+        done={() => {
+          cancel();
+          void refreshExpenses();
+        }}
+      />
+    );
   return (
     <Sheet
       label={initial ? "Edit expense" : "Add expense"}
@@ -216,6 +242,7 @@ function Entry({
             expenses={ledger.expenses}
             tag={tag}
             choose={chooseTag}
+            allowSalary={salaryAllowed}
           />
           <div className="fields">
             <label>
@@ -1017,6 +1044,9 @@ export function Workspace(p: Props) {
               {tab === "Expenses" && (
                 <>
                   <Expenses
+                    nest={nest}
+                    month={month + "-01"}
+                    revision={p.ledger.revision}
                     guest={guest}
                     initialAll={allMonth === nest.id + month}
                     onEdit={add}

@@ -652,6 +652,61 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       });
       await call("admin", "finalize", { ...payroll, revision: 4 });
       const [lockedPayment] = (await staffRows())[0].payments;
+      const snapshot = await call("admin", "read", payroll);
+      const linkKey = {
+        ...payroll,
+        expense: lockedPayment.expense,
+        revision: snapshot.revision,
+      };
+      const association = {
+        staff: person.id,
+        period: payroll.month,
+        method: "Cash",
+      };
+      const unlink = { ...linkKey, previous: association, next: null };
+      const link = {
+        ...linkKey,
+        previous: null,
+        next: { ...association, version: 2 },
+      };
+      await call("visitor", "staffLinks", payroll, 403);
+      await call("visitor", "staffLink", unlink, 403);
+      await call("other", "staffLink", unlink, 403);
+      await call("admin", "staffLink", unlink);
+      assert.deepEqual(await call("admin", "staffLinks", payroll), []);
+      assert.equal((await call("guest", "staffDue", payroll)).pending, 40001);
+      await call("guest", "staffLink", { ...link, revision: 0 }, 409);
+      await call("guest", "staffLink", link);
+      await call("guest", "staffLink", link, 409);
+      await call("admin", "staffLink", {
+        ...link,
+        previous: association,
+        next: { ...link.next, method: "UPI" },
+      });
+      assert.equal(
+        (await call("guest", "staffLinks", payroll))[0].method,
+        "UPI",
+      );
+      assert.equal((await call("guest", "staffDue", payroll)).pending, 0);
+      assert.deepEqual(await call("admin", "read", payroll), snapshot);
+      for (const [kind, id] of [
+        ["COOK", "cook"],
+        ["MAID", "homehelp"],
+        ["STAFF_SALARY", "staff-salary"],
+      ]) {
+        await call(
+          "admin",
+          "expense",
+          {
+            ...bill,
+            kind,
+            merchant: { id },
+            date: "2026-02-01",
+            month: "2026-02-01",
+          },
+          400,
+        );
+      }
       await call(
         "guest",
         "removeExpense",
@@ -695,6 +750,34 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         });
         const [item] = (await call("admin", "read", { stay, month })).expenses;
         assert.equal(item.kind, kind);
+        const previous = { staff, period: month, method: "Cash" };
+        const changeLink = {
+          stay,
+          month,
+          revision: 1,
+          expense: item.id,
+          previous,
+          next: null,
+        };
+        await call("guest", "staffLink", changeLink, 403);
+        await call(
+          "admin",
+          "staffLink",
+          {
+            ...changeLink,
+            next: {
+              ...previous,
+              period: payroll.month,
+              staff: person.id,
+              version: 3,
+            },
+          },
+          409,
+        );
+        assert.equal(
+          (await call("guest", "staffLinks", { stay, month }))[0].staff,
+          staff,
+        );
         assert.equal(item.shares[visitorId], undefined);
       }
       assert.equal(

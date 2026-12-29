@@ -496,6 +496,15 @@ async function exerciseMcp(production: boolean) {
       (await propose({ ...add, payerId: member })).code,
       "INVALID_INPUT",
     );
+    for (const merchantId of ["cook", "homehelp", "staff-salary"]) {
+      const blocked = await propose({
+        ...add,
+        merchantId,
+        participantIds: undefined,
+        idempotencyKey: randomUUID(),
+      });
+      assert.equal(blocked.code, "INVALID_INPUT");
+    }
     const pending = await propose(add);
     assert.equal(pending.status, "PENDING", JSON.stringify(pending));
     assert.equal(

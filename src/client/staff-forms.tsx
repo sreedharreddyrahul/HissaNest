@@ -1,3 +1,6 @@
+import { LinkDialog } from "./staff-link.tsx";
+import type { StaffLink } from "../contracts/staff.ts";
+import { staffKind, lastDay, type Expense } from "../domain/ledger.ts";
 import { useState } from "react";
 import { Button, Row, Select } from "./ui.tsx";
 import { api } from "./api.ts";
@@ -393,12 +396,16 @@ export function PaymentForm({
   nest,
   month,
   ledger,
+  paymentMonth,
+  linked,
   submit,
 }: {
   person: Staff;
   nest: Nest;
   month: string;
   ledger: View;
+  paymentMonth?: string;
+  linked: () => void;
   submit: Submit;
 }) {
   const { pending, paid, salary } = statement(person, month);
@@ -407,6 +414,15 @@ export function PaymentForm({
   const [review, show] =
     useState<Extract<StaffRequest, { action: "staffPay" }>>();
   const today = indiaToday();
+  const latest =
+    paymentMonth && lastDay(paymentMonth) < today
+      ? lastDay(paymentMonth)
+      : today;
+  const earliest = [person.start, month, paymentMonth ?? month].sort()[2];
+  const [matches, setMatches] = useState<
+    { expense: Expense; link?: StaffLink }[]
+  >([]);
+  const [inspect, view] = useState<(typeof matches)[number]>();
   const shares = review ? equal(review.amount, review.participants) : {};
   return (
     <>
@@ -435,7 +451,7 @@ export function PaymentForm({
           wait(true);
           try {
             const data =
-              period(date) === month
+              period(date) === (paymentMonth ?? month)
                 ? ledger
                 : await api({
                     action: "read",
@@ -458,6 +474,23 @@ export function PaymentForm({
               return warn(
                 "Choose a date when you were a resident and allow at least one paisa per resident.",
               );
+            const possible = data.expenses.filter(
+              (e) =>
+                staffKind(e.kind) && e.payer === nest.me && e.amount === value,
+            );
+            const links = possible.length
+              ? await api({
+                  action: "staffLinks",
+                  stay: nest.id,
+                  month: period(date),
+                })
+              : [];
+            setMatches(
+              possible.map((expense) => ({
+                expense,
+                link: links.find((l) => l.expense === expense.id),
+              })),
+            );
             show({
               action: "staffPay",
               stay: nest.id,
@@ -489,9 +522,9 @@ export function PaymentForm({
               type="date"
               name="date"
               required
-              defaultValue={today}
-              min={person.start > month ? person.start : month}
-              max={today}
+              defaultValue={latest}
+              min={earliest}
+              max={latest}
             />
           </label>
           <Method value={person.profile.method} />
@@ -524,8 +557,46 @@ export function PaymentForm({
             Confirm only if you already paid. This adds one expense in{" "}
             {review.date.slice(0, 7)}. No money will be transferred.
           </small>
+          {matches.length > 0 && (
+            <div className="rounded-xl p-3 bg-amber-50 text-amber-950 grid gap-2">
+              <strong>Possible duplicate payment</strong>
+              <span>
+                You already recorded the same amount this month. Check before
+                adding another payment.
+              </span>
+              {matches.map((item) => (
+                <div key={item.expense.id} className="grid gap-1">
+                  <span>
+                    {displayDate(item.expense.date)} ·{" "}
+                    {money(item.expense.amount)} ·{" "}
+                    {item.link
+                      ? item.link.name + " · " + item.link.period.slice(0, 7)
+                      : "Unlinked"}
+                  </span>
+                  <Button variant="link" onClick={() => view(item)}>
+                    View existing expense
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          {inspect && (
+            <LinkDialog
+              stay={nest.id}
+              expense={inspect.expense}
+              link={inspect.link}
+              revision={review.revision}
+              payer="You"
+              canEdit={!inspect.link}
+              close={() => view(undefined)}
+              done={linked}
+              suggest={{ staff: person.id, month }}
+            />
+          )}
           <Button onClick={() => submit(review)}>
-            Confirm and add expense
+            {matches.length
+              ? "Continue anyway and add expense"
+              : "Confirm and add expense"}
           </Button>
           <Button variant="link" onClick={() => show(undefined)}>
             Back

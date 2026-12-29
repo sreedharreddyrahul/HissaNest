@@ -1,3 +1,7 @@
+import { api } from "./api.ts";
+import { LinkDialog } from "./staff-link.tsx";
+import type { Nest } from "../contracts/nest.ts";
+import type { StaffLink } from "../contracts/staff.ts";
 import { Button, Card, EmptyState, Row, Select, Tabs } from "./ui.tsx";
 import {
   CategoryDonut,
@@ -7,9 +11,22 @@ import {
 import { RowActions } from "./row-actions.tsx";
 import { nestSpending, projectionExpenses } from "../domain/trends.ts";
 import { displayDate } from "../shared/dates.ts";
-import { useState } from "react";
-import { ChevronDown, Search, Trash2, X, Pencil, Store } from "lucide-react";
-import { categories, type Expense, type Kind } from "../domain/ledger.ts";
+import { useState, useEffect } from "react";
+import {
+  ChevronDown,
+  Link2,
+  Search,
+  Trash2,
+  X,
+  Pencil,
+  Store,
+} from "lucide-react";
+import {
+  categories,
+  staffKind,
+  type Expense,
+  type Kind,
+} from "../domain/ledger.ts";
 import {
   MerchantPicker,
   MerchantIcon,
@@ -27,6 +44,9 @@ const money = (n: number) =>
   });
 const views = ["My share", "Paid by me", "All expenses", "By person"] as const;
 type Props = {
+  nest: Nest;
+  month: string;
+  revision: number;
   guest: boolean;
   initialAll: boolean;
   onEdit: (e: Expense) => void;
@@ -39,6 +59,9 @@ type Props = {
   post: (data: LedgerCommand, message: string) => Promise<boolean>;
 };
 export function Expenses({
+  nest,
+  month,
+  revision,
   guest,
   initialAll,
   onEdit,
@@ -59,6 +82,26 @@ export function Expenses({
     [edit, setEdit] = useState<Expense>(),
     [tag, choose] = useState<Tag>(null),
     [failed, fail] = useState(false);
+  const [links, setLinks] = useState<Map<string, StaffLink>>(),
+    [linkError, linkFailed] = useState(false),
+    [attempt, retry] = useState(0),
+    [detail, inspect] = useState<Expense>();
+  const hasStaff = !guest && expenses.some((e) => staffKind(e.kind));
+  useEffect(() => {
+    if (!hasStaff) return;
+    let live = true;
+    linkFailed(false);
+    api({ action: "staffLinks", stay: nest.id, month })
+      .then((rows) => {
+        if (live) setLinks(new Map(rows.map((r) => [r.expense, r])));
+      })
+      .catch(() => {
+        if (live) linkFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [hasStaff, nest.id, month, revision, attempt]);
   const q = query.trim().toLowerCase().replace(/[₹,]/g, "");
   const mine = view === "My share";
   const byPerson = view === "By person" && !guest;
@@ -70,6 +113,7 @@ export function Expenses({
       (!mine || e.shares[me]) &&
       [
         e.title,
+        ...(!guest ? [links?.get(e.id)?.name] : []),
         e.merchant?.name,
         e.amount / 100,
         categories[e.kind],
@@ -95,6 +139,27 @@ export function Expenses({
   return (
     <div className="expense-layout grid gap-3.5 desktop:grid-cols-[minmax(0,1fr)_clamp(310px,35%,395px)] desktop:gap-4.5">
       <Card className="expense-feed @container tabular-nums flex flex-col min-h-0">
+        {linkError && (
+          <Button variant="link" onClick={() => retry((n) => n + 1)}>
+            Couldn’t load salary links. Retry
+          </Button>
+        )}
+        {detail && !guest && (
+          <LinkDialog
+            stay={nest.id}
+            expense={detail}
+            link={links?.get(detail.id)}
+            payer={name(detail.payer)}
+            revision={revision}
+            canEdit={nest.isAdmin || detail.payer === me}
+            close={() => inspect(undefined)}
+            done={() => {
+              inspect(undefined);
+              setLinks(undefined);
+              retry((n) => n + 1);
+            }}
+          />
+        )}
         <Tabs
           label="Monthly expenses"
           options={views.filter((v) => !guest || v !== "By person")}
@@ -212,6 +277,12 @@ export function Expenses({
                     <b>{subtotal(list)}</b>
                   </div>
                   {list.map((e) => {
+                    const link = guest ? undefined : links?.get(e.id);
+                    const canLink =
+                      !guest &&
+                      links &&
+                      staffKind(e.kind) &&
+                      (nest.isAdmin || e.payer === me);
                     const own = e.payer === me,
                       part = e.shares[me] ?? 0,
                       lent = own && e.amount > part;
@@ -224,11 +295,18 @@ export function Expenses({
                           <summary>
                             <MerchantIcon tag={e.merchant} />
                             <span>
-                              {e.merchant?.name || e.title}
+                              {link
+                                ? link.name +
+                                  " · " +
+                                  link.period.slice(0, 7) +
+                                  " salary"
+                                : e.merchant?.name || e.title}
                               <small>
-                                {e.merchant && e.title !== e.merchant.name
-                                  ? e.title
-                                  : categories[e.kind]}{" "}
+                                {link
+                                  ? link.roles.join(" · ")
+                                  : e.merchant && e.title !== e.merchant.name
+                                    ? e.title
+                                    : categories[e.kind]}{" "}
                                 · {name(e.payer)} paid
                               </small>
                             </span>
@@ -259,37 +337,62 @@ export function Expenses({
                             ))}
                           </div>
                         </details>
-                        {!locked && own && (
+                        {link && (
+                          <button
+                            aria-label={"Salary details for " + link.name}
+                            title="Linked staff salary"
+                            onClick={() => inspect(e)}
+                            className="shrink-0 size-9 text-brand rounded-lg hover:bg-brand-soft"
+                          >
+                            <Link2 size={17} />
+                          </button>
+                        )}
+                        {(canLink || (!locked && own)) && (
                           <RowActions label={e.title} busy={busy}>
-                            <button onClick={() => onEdit(e)}>
-                              <Pencil size={16} />
-                              Edit expense
-                            </button>
-                            <button
-                              onClick={() => {
-                                fail(false);
-                                choose(e.merchant ?? null);
-                                setEdit(e);
-                              }}
-                            >
-                              <Store size={16} />
-                              {e.merchant ? "Change merchant" : "Add merchant"}
-                            </button>
-                            <button
-                              className="destructive"
-                              onClick={() =>
-                                confirm(
-                                  "Remove this expense and all its shares?",
-                                ) &&
-                                void post(
-                                  { action: "removeExpense", expense: e.id },
-                                  "Expense removed",
-                                )
-                              }
-                            >
-                              <Trash2 size={16} />
-                              Remove expense
-                            </button>
+                            {canLink && (
+                              <button onClick={() => inspect(e)}>
+                                <Link2 size={16} />
+                                {link ? "Manage salary link" : "Link to staff"}
+                              </button>
+                            )}
+                            {!locked && own && (
+                              <>
+                                <button onClick={() => onEdit(e)}>
+                                  <Pencil size={16} />
+                                  Edit expense
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    fail(false);
+                                    choose(e.merchant ?? null);
+                                    setEdit(e);
+                                  }}
+                                >
+                                  <Store size={16} />
+                                  {e.merchant
+                                    ? "Change merchant"
+                                    : "Add merchant"}
+                                </button>
+                                <button
+                                  className="destructive"
+                                  onClick={() =>
+                                    confirm(
+                                      "Remove this expense and all its shares?",
+                                    ) &&
+                                    void post(
+                                      {
+                                        action: "removeExpense",
+                                        expense: e.id,
+                                      },
+                                      "Expense removed",
+                                    )
+                                  }
+                                >
+                                  <Trash2 size={16} />
+                                  Remove expense
+                                </button>
+                              </>
+                            )}
                           </RowActions>
                         )}
                       </div>

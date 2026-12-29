@@ -47,7 +47,24 @@ const stay = { stay: id },
   target = { ...stay, staff: id },
   edit = { ...target, version: z.int().positive() };
 const photo = z.base64().max(30720).nullable().optional();
+const association = z.strictObject({ staff: id, period: month, method });
+const link = association.extend({
+  expense: id,
+  name: z.string(),
+  roles: profile.shape.roles,
+});
+export type StaffLink = z.infer<typeof link>;
 export const staffActions = [
+  z.strictObject({ action: z.literal("staffLinks"), ...stay, month }),
+  z.strictObject({
+    action: z.literal("staffLink"),
+    ...stay,
+    month,
+    expense: id,
+    revision: z.int().nonnegative(),
+    previous: association.nullable(),
+    next: association.extend({ version: z.int().positive() }).nullable(),
+  }),
   z.strictObject({ action: z.literal("staffList"), ...stay, month }),
   z.strictObject({ action: z.literal("staffDue"), ...stay, month }),
   z.strictObject({
@@ -90,6 +107,8 @@ export type Staff = z.infer<typeof row>;
 export type Profile = z.infer<typeof profile>;
 const empty = z.strictObject({});
 export const staffResponses = {
+  staffLink: empty,
+  staffLinks: z.array(link),
   staffList: z.array(row),
   staffDue: z.strictObject({ count: z.int(), pending: z.int() }),
   staffAdd: empty,

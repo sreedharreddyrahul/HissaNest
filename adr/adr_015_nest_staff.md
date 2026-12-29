@@ -20,6 +20,14 @@ The [staff contract](../src/contracts/staff.ts) extends the authenticated app AP
 - Use Cook or Maid for the matching single role, Staff salary for other combinations. Split equally among residents on the actual payment date, including absent residents. The existing ledger determines paise remainders, budget totals and settlements.
 - Payment history reads amounts and dates from linked expenses. Payer edits preserve category and cannot exceed outstanding salary. Deletion cascades to the link. Standalone expenses have no inferred staff identity. Never auto-link existing bills.
 
+## Unified entry and historical linking · 2026-12-29
+
+Expenses and Nest Staff share staffPay. Add expense presents a single Staff salary choice, with cooking and cleaning aliases. New payments require a staff profile. Generic expense creation and MCP change proposals reject these three salary categories. Historical category filters and payer edits remain supported.
+
+- Only current residents can read staffLinks. Keep staff identity separate from ledger responses exposed to guests and connected tools.
+- The payer or admin can use staffLink to attach, correct or clear one association. Check the expected link, expense revision, target profile version, salary month and remaining amount under the Nest lock. A finalized bill may be associated because the operation leaves all ledger and settlement data intact.
+- Show same-payer, same-amount salary bills in the payment month for review before recording another payment. Similarity alone never merges, deletes or links expenses. Only the payer can remove an eligible open-month bill.
+
 ## Alternatives and consequences
 
 Creating a membership per employee would expose private Nest data. Creating one salary per role would double-count combined pay. Retain only metadata for staff audit events under the existing retention policy.
