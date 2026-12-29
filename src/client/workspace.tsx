@@ -1,5 +1,6 @@
 import { SalaryPicker } from "./salary-picker.tsx";
-import { StaffPage, StaffReminder } from "./staff.tsx";
+import { Alerts } from "./alerts.tsx";
+import { StaffPage } from "./staff.tsx";
 import { useBudgets, BudgetReview, type BudgetModel } from "./budgets.tsx";
 import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
@@ -125,7 +126,7 @@ type Props = {
   month: string;
   tab: Tab;
   busy: boolean;
-  refreshExpenses: () => Promise<void>;
+  refreshExpenses: (silent?: boolean) => Promise<void>;
   go: (t: Tab) => void;
   open: (form: string) => void;
   change: (id: string) => void;
@@ -847,6 +848,14 @@ export function Workspace(p: Props) {
                 <ChevronRight size={17} />
               </button>
             </div>
+            {!guest && (
+              <Alerts
+                key={nest.id}
+                nest={nest}
+                refresh={() => p.refreshExpenses(true)}
+                disabled={busy || !!adding || !!p.overlay}
+              />
+            )}
             <Profile
               photo={p.photo.src}
               name={me.name}
@@ -927,14 +936,6 @@ export function Workspace(p: Props) {
               {tab === "Dashboard" && (
                 <>
                   {summary}
-                  {!guest && (
-                    <StaffReminder
-                      key={nest.id + month}
-                      stay={nest.id}
-                      month={month + "-01"}
-                      open={() => navigate("Nest Staff")}
-                    />
-                  )}
                   <Trends
                     budgets={budgets}
                     guest={guest}

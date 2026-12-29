@@ -40,6 +40,19 @@ export async function api(data: NestRequest) {
         } as Record<number, string>
       )[r.status] || "Service unavailable. Try again later.",
     );
+  if (
+    [
+      "staffAdd",
+      "staffEdit",
+      "staffRevise",
+      "staffArchive",
+      "staffPay",
+      "staffLink",
+      "removeExpense",
+    ].includes(data.action) ||
+    (data.action === "expense" && data.editId)
+  )
+    window.dispatchEvent(new Event("nest-alerts-changed"));
   return r.json().catch(() => {
     throw new RequestFailure(
       502,

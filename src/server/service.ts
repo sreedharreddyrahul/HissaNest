@@ -1,3 +1,4 @@
+import { reconcileAlerts } from "./alerts.ts";
 import { staffAction, isStaffAction } from "./staff.ts";
 import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
@@ -369,7 +370,21 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             check(result !== undefined);
             return result;
           }
-          if (isStaffAction(b)) return staffAction(q, account, b, check);
+          if (isStaffAction(b)) {
+            const result = await staffAction(q, account, b, check);
+            if (
+              [
+                "staffAdd",
+                "staffEdit",
+                "staffRevise",
+                "staffArchive",
+                "staffLink",
+                "staffPay",
+              ].includes(b.action)
+            )
+              await reconcileAlerts(q, b.stay);
+            return result;
+          }
           return nestAction(q, account, b);
         }),
       );
@@ -786,14 +801,18 @@ export async function nestAction(
     );
     check(previous?.kind === b.kind, 400);
   }
-  if (b.action !== "save")
-    return mutate(
+  if (b.action !== "save") {
+    const result = await mutate(
       q,
       b,
       { id: me.id, isAdmin: me.isAdmin },
       check,
       expenseTarget,
     );
+    if (expenseTarget?.edit || b.action === "removeExpense")
+      await reconcileAlerts(q, b.stay);
+    return result;
+  }
   const n = new Date(Date.parse(b.month.replace(/01$/, "28")) + 4 * 86400000);
   n.setUTCDate(0);
   check(b.days.length === n.getUTCDate(), 400);

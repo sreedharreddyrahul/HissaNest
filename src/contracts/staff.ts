@@ -54,7 +54,22 @@ const link = association.extend({
   roles: profile.shape.roles,
 });
 export type StaffLink = z.infer<typeof link>;
+const alert = z.strictObject({
+  kind: z.literal("salary"),
+  staff: id,
+  name: z.string(),
+  roles: z.array(z.string()),
+  period: month,
+  due: date,
+  pending: z.int(),
+  paid: z.int(),
+  resolved: z.boolean(),
+  daysLate: z.int().nonnegative(),
+});
+export type SalaryAlert = z.infer<typeof alert>;
 export const staffActions = [
+  z.strictObject({ action: z.literal("listAlerts"), ...stay }),
+  z.strictObject({ action: z.literal("getAlertCount"), ...stay }),
   z.strictObject({ action: z.literal("staffLinks"), ...stay, month }),
   z.strictObject({
     action: z.literal("staffLink"),
@@ -107,6 +122,8 @@ export type Staff = z.infer<typeof row>;
 export type Profile = z.infer<typeof profile>;
 const empty = z.strictObject({});
 export const staffResponses = {
+  listAlerts: z.array(alert),
+  getAlertCount: z.strictObject({ count: z.int() }),
   staffLink: empty,
   staffLinks: z.array(link),
   staffList: z.array(row),

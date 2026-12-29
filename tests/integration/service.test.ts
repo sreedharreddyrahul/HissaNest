@@ -1,3 +1,4 @@
+import { reconcileAlerts } from "../../src/server/alerts.ts";
 import { execute } from "../../src/server/tools.ts";
 import sharp from "sharp";
 import {
@@ -37,6 +38,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "016_emergency_contacts",
       "017_nest_staff",
       "018_staff_merchant",
+      "019_nest_alerts",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -573,6 +575,28 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       await call("admin", "staffAdd", hire);
       const staffRows = () => call("guest", "staffList", payroll);
       const [person] = await staffRows();
+      await call("visitor", "listAlerts", { stay }, 403);
+      await call("other", "getAlertCount", { stay }, 403);
+      const alerts = () => call("guest", "listAlerts", { stay });
+      const january = async () =>
+        (await alerts()).find(
+          (a: { period: string }) => a.period === payroll.month,
+        );
+      assert.equal(await january(), undefined);
+      await db.query(`UPDATE "NestStaff" SET "alertsFrom"=$1 WHERE id=$2`, [
+        payroll.month,
+        person.id,
+      ]);
+      const asOf = (day: string) => tx((q) => reconcileAlerts(q, stay, day));
+      assert.deepEqual(await asOf("2026-01-30"), []);
+      assert.equal((await asOf("2026-01-31"))[0].daysLate, 0);
+      assert.equal((await asOf("2026-02-28"))[1].due, "2026-02-28");
+      assert.equal((await asOf("2026-02-28")).length, 2);
+      assert.equal((await january()).pending, 40001);
+      assert.equal(
+        (await call("admin", "getAlertCount", { stay })).count,
+        (await alerts()).length,
+      );
       const key = { stay, staff: person.id },
         edit = { ...key, version: 1 };
       await call(
@@ -616,6 +640,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         409,
       );
       await call("guest", "staffPay", payment);
+      assert.equal((await january()).pending, 20001);
       await call("guest", "staffPay", payment, 409);
       await call(
         "admin",
@@ -639,18 +664,21 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       await call("guest", "expense", { ...change, amount: 40002 }, 409);
       await call("guest", "expense", { ...change, amount: 23000 });
       assert.equal((await staffRows())[0].payments[0].amount, 23000);
+      assert.equal((await january()).pending, 17001);
       await call("guest", "removeExpense", {
         ...payroll,
         expense: expense.id,
         revision: 2,
       });
       assert.equal((await staffRows())[0].payments.length, 0);
+      assert.equal((await january()).pending, 40001);
       await call("guest", "staffPay", {
         ...payment,
         revision: 3,
         amount: 40001,
       });
       await call("admin", "finalize", { ...payroll, revision: 4 });
+      assert.equal((await january()).resolved, true);
       const [lockedPayment] = (await staffRows())[0].payments;
       const snapshot = await call("admin", "read", payroll);
       const linkKey = {
@@ -673,10 +701,18 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       await call("visitor", "staffLink", unlink, 403);
       await call("other", "staffLink", unlink, 403);
       await call("admin", "staffLink", unlink);
+      assert.equal((await january()).resolved, false);
       assert.deepEqual(await call("admin", "staffLinks", payroll), []);
       assert.equal((await call("guest", "staffDue", payroll)).pending, 40001);
       await call("guest", "staffLink", { ...link, revision: 0 }, 409);
       await call("guest", "staffLink", link);
+      assert.equal((await january()).resolved, true);
+      await db.query(
+        `UPDATE "NestAlert" SET "resolvedAt"=now()-interval '3 months' WHERE reference=$1 AND period=$2`,
+        [person.id, payroll.month],
+      );
+      assert.equal(await january(), undefined);
+      assert.equal(await january(), undefined);
       await call("guest", "staffLink", link, 409);
       await call("admin", "staffLink", {
         ...link,

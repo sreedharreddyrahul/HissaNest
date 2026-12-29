@@ -8,6 +8,7 @@ export async function readStaff(
   month: string,
   id?: string,
   details = false,
+  allPeriods = false,
 ): Promise<Staff[]> {
   const rows = await q(
     `SELECT n.id,n.profile,n.start_date::text AS start,n.end_date::text AS end,n.version,
@@ -16,10 +17,10 @@ export async function readStaff(
  FROM "StaffSalary" r WHERE r."stayId"=$1 AND r.staff=n.id),'[]') salaries,
  COALESCE((SELECT json_agg(json_build_object('period',p.period,'amount',e."amountPaise",'payer',m."displayName",'date',e."startsOn",'method',p.method,'expense',p.expense) ORDER BY e."startsOn" DESC)
  FROM "StaffPayment" p JOIN "Expense" e ON e."stayId"=p."stayId" AND e.month=p.month AND e.id=p.expense
- JOIN "StayMember" m ON m."stayId"=e."stayId" AND m.id=e."payerId" WHERE p."stayId"=$1 AND p.staff=n.id AND ($4 OR p.period=$2)),'[]') payments,
+ JOIN "StayMember" m ON m."stayId"=e."stayId" AND m.id=e."payerId" WHERE p."stayId"=$1 AND p.staff=n.id AND ($5 OR $4 OR p.period=$2)),'[]') payments,
  COALESCE((SELECT json_object_agg(a.day,a.status) FROM "StaffAttendance" a WHERE $4 AND a."stayId"=$1 AND a.staff=n.id AND a.day>=$2::date AND a.day<$2::date+interval '1 month'),'{}') attendance
  FROM "NestStaff" n WHERE n."stayId"=$1 AND ($3::uuid IS NULL OR n.id=$3) ORDER BY n.end_date NULLS FIRST,n.profile->>'name'`,
-    [stay, month, id ?? null, details],
+    [stay, month, id ?? null, details, allPeriods],
   );
   for (const row of rows)
     if (row.photo) row.photo = Buffer.from(row.photo).toString("base64");

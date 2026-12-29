@@ -1,3 +1,4 @@
+import { reconcileAlerts } from "./alerts.ts";
 import { randomUUID } from "node:crypto";
 import { period, statement } from "../domain/staff.ts";
 import { type StaffRequest } from "../contracts/staff.ts";
@@ -9,7 +10,11 @@ import { encode } from "./profile-photo.ts";
 import { readStaff } from "./staff-data.ts";
 
 export function isStaffAction(b: NestRequest): b is StaffRequest {
-  return b.action.startsWith("staff");
+  return (
+    b.action === "listAlerts" ||
+    b.action === "getAlertCount" ||
+    b.action.startsWith("staff")
+  );
 }
 type Check = (ok: unknown, status?: number) => asserts ok;
 export async function staffAction(
@@ -33,6 +38,12 @@ export async function staffAction(
     [stay, account, today],
   );
   check(me);
+  if (b.action === "listAlerts" || b.action === "getAlertCount") {
+    const alerts = await reconcileAlerts(q, stay, today);
+    return b.action === "listAlerts"
+      ? alerts
+      : { count: alerts.filter((a) => !a.resolved).length };
+  }
   if (b.action === "staffLinks")
     return q(
       `SELECT p.expense,p.staff,p.period::text,p.method,n.profile->>'name' AS name,n.profile->'roles' AS roles

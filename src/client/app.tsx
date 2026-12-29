@@ -842,8 +842,20 @@ function App() {
       open={open}
       move={move}
       post={post}
-      refreshExpenses={() =>
+      refreshExpenses={(silent = false) =>
         run(async () => {
+          if (silent) {
+            // Preserve unsaved availability and its original conflict revision.
+            if (!dirty)
+              setView(
+                await api({
+                  action: "read",
+                  stay: nest.id,
+                  month: month + "-01",
+                }),
+              );
+            return;
+          }
           await load(nest, month);
           notice("Expenses refreshed");
         })

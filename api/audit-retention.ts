@@ -1,3 +1,4 @@
+import { refreshAlerts } from "../src/server/alerts.js";
 import { postgres } from "../src/server/db.js";
 import { pruneAudit } from "../src/server/retention.js";
 
@@ -14,6 +15,7 @@ export default {
 
     db ??= postgres(PRISMA_CONNECTION_STRING);
     const deleted = await db.tx(pruneAudit);
+    await refreshAlerts(db.tx);
     return Response.json({ deleted }, { headers: { "Cache-Control": "no-store" } });
   },
 };

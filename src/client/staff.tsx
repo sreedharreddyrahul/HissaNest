@@ -10,7 +10,6 @@ import {
   Wallet,
   UserRoundMinus,
   History,
-  ArrowRight,
   X,
 } from "lucide-react";
 import { api } from "./api.ts";
@@ -19,45 +18,11 @@ import { Sheet } from "./merchants.tsx";
 import { RowActions } from "./row-actions.tsx";
 import { money } from "./money.ts";
 import { displayDate } from "../shared/dates.ts";
-import type { Nest, Result, View } from "../contracts/nest.ts";
+import type { Nest, View } from "../contracts/nest.ts";
 import { statement } from "../domain/staff.ts";
 import { type Staff, type StaffRequest } from "../contracts/staff.ts";
 import { indiaToday } from "../domain/ledger.ts";
 import { StaffForm, PaymentForm, SalaryForm, week } from "./staff-forms.tsx";
-
-export function StaffReminder({
-  stay,
-  month,
-  open,
-}: {
-  stay: string;
-  month: string;
-  open: () => void;
-}) {
-  const [due, set] = useState<Result<"staffDue">>();
-  useEffect(() => {
-    let live = true;
-    api({ action: "staffDue", stay, month })
-      .then((x) => {
-        if (live) set(x);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [stay, month]);
-  if (!due?.count) return null;
-  return (
-    <button
-      onClick={open}
-      className="flex w-full justify-between rounded-xl bg-brand-soft text-brand p-4 my-4 text-body"
-    >
-      <Wallet size={18} />
-      Staff salary due · {money(due.pending)}
-      <ArrowRight size={17} />
-    </button>
-  );
-}
 
 const labels = {
   add: "Add staff",
@@ -103,7 +68,7 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
     return () => {
       live = false;
     };
-  }, [stay, month, attempt]);
+  }, [stay, month, attempt, ledger]);
   function show(mode: Mode, id?: string) {
     warn("");
     open({ mode, id });

@@ -78,6 +78,7 @@ export function MerchantIcon({ tag }: { tag?: Tag }) {
   );
 }
 export function Sheet({
+  tray = false,
   label,
   close,
   children,
@@ -87,6 +88,7 @@ export function Sheet({
   close: () => void;
   children: ReactNode;
   busy?: boolean;
+  tray?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -96,7 +98,7 @@ export function Sheet({
   }, []);
   return (
     <dialog
-      className="expense-sheet"
+      className={tray ? "expense-sheet alerts-tray" : "expense-sheet"}
       aria-label={label}
       ref={dialog}
       onCancel={(e) => {

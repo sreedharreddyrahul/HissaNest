@@ -64,6 +64,7 @@ model Account {
 }
 
 model Stay {
+  alerts NestAlert[]
   staff NestStaff[]
   id       String       @id @default(uuid()) @db.Uuid
   name     String
@@ -307,6 +308,7 @@ model Budget {
 }
 
 model NestStaff {
+  alertsFrom DateTime @default(dbgenerated("date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date")) @db.Date
   stayId String @db.Uuid
   stay Stay @relation(fields: [stayId], references: [id])
   id String @default(uuid()) @db.Uuid
@@ -354,5 +356,19 @@ model StaffPayment {
   method String
   @@id([stayId,month,expense])
   @@index([stayId,staff,period],map:"staff_period")
+  @@schema("hissanest")
+}
+
+model NestAlert {
+  stayId String @db.Uuid
+  stay Stay @relation(fields: [stayId], references: [id], onDelete: Cascade)
+  kind String
+  reference String @db.Uuid
+  period DateTime @db.Date
+  due DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @default(now()) @db.Timestamptz
+  resolvedAt DateTime? @db.Timestamptz
+  @@id([stayId,kind,reference,period])
   @@schema("hissanest")
 }
