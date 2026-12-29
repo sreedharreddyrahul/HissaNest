@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Bell, CheckCircle2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  CheckCircle2,
+  Clock3,
+  X,
+} from "lucide-react";
 import type { Nest, View } from "../contracts/nest.ts";
 import type { Staff, SalaryAlert } from "../contracts/staff.ts";
 import { statement } from "../domain/staff.ts";
@@ -7,7 +14,7 @@ import { api } from "./api.ts";
 import { Sheet } from "./merchants.tsx";
 import { PaymentForm } from "./staff-forms.tsx";
 import { money } from "./money.ts";
-import { Button, Row, Segments } from "./ui.tsx";
+import { Avatar } from "./ui.tsx";
 
 const key = (a: SalaryAlert) => a.staff + a.period;
 const monthLabel = (m: string) =>
@@ -120,7 +127,8 @@ export function Alerts({
         disabled={disabled}
         aria-label={`Alerts, ${count} active`}
         aria-haspopup="dialog"
-        className="relative grid place-items-center size-9 shrink-0 rounded-full hover:bg-brand-soft text-brand"
+        aria-expanded={open}
+        className="relative grid place-items-center size-9 shrink-0 rounded-full bg-brand-soft hover:bg-brand hover:text-white text-brand"
         onClick={() => {
           select("Active");
           show(true);
@@ -129,7 +137,7 @@ export function Alerts({
       >
         <Bell size={20} />
         {count > 0 && (
-          <span className="absolute -top-1 -right-1 rounded-full text-white bg-brand text-[11px] leading-4 min-w-4 px-1">
+          <span className="absolute -top-1 -right-1 grid place-items-center rounded-full text-white bg-brand text-[11px] h-4.5 min-w-4.5 px-1 ring-2 ring-surface">
             {count > 99 ? "99+" : count}
           </span>
         )}
@@ -149,114 +157,247 @@ export function Alerts({
           label={payment ? "Record payment" : "Alerts"}
           close={close}
         >
-          <Row>
-            <h2>{payment ? "Record payment" : "Alerts"}</h2>
-            <button
-              aria-label="Close"
-              onClick={close}
-              disabled={busy}
-              className="p-2"
-            >
-              <X size={19} />
-            </button>
-          </Row>
-          {error && <p role="alert">{error}</p>}
-          {payment ? (
-            <fieldset disabled={busy} className="min-w-0 m-0 p-0 border-0">
-              <p className="text-muted mb-4">
-                {payment.person.profile.name} · {monthLabel(payment.month)}
-              </p>
-              <PaymentForm
-                {...payment}
-                nest={nest}
-                linked={finish}
-                submit={async (b) => {
-                  wait(true);
-                  warn("");
-                  try {
-                    await api(b);
-                    finish();
-                  } catch (e) {
-                    warn(
-                      e instanceof Error
-                        ? e.message
-                        : "Unable to save payment.",
-                    );
-                  } finally {
-                    wait(false);
-                  }
-                }}
-              />
-            </fieldset>
-          ) : (
-            <div className="grid gap-4 mt-4">
-              <Segments
-                label="Alert status"
-                full
-                options={["Active", "Resolved"] as const}
-                value={tab}
-                onChange={select}
-                disabled={busy}
-              />
-              {rows === undefined ? (
-                <p role="status">Loading alerts…</p>
-              ) : !visible ? (
-                <button onClick={() => retry((n) => n + 1)}>
-                  Unable to load alerts. Retry
+          <header className="shrink-0 border-b border-line px-5 sm:px-6">
+            <div className="flex items-center gap-3 py-4">
+              {payment && (
+                <button
+                  aria-label="Back to alerts"
+                  disabled={busy}
+                  className="size-9 rounded-full hover:bg-brand-soft"
+                  onClick={() => {
+                    pay(undefined);
+                    warn("");
+                  }}
+                >
+                  <ArrowLeft size={19} />
                 </button>
-              ) : !visible.length ? (
-                <div className="text-center py-10 text-muted">
-                  <CheckCircle2 size={32} className="mx-auto mb-3 text-brand" />
+              )}
+              <h2 className="m-0 text-xl">
+                {payment ? "Record payment" : "Alerts"}
+              </h2>
+              <button
+                aria-label="Close"
+                onClick={close}
+                disabled={busy}
+                className="ml-auto size-9 rounded-full bg-canvas text-muted hover:bg-brand-soft"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {!payment && (
+              <div
+                role="group"
+                aria-label="Alert status"
+                className="flex gap-6"
+              >
+                {(["Active", "Resolved"] as const).map((t) => (
+                  <button
+                    key={t}
+                    aria-label={t}
+                    aria-pressed={tab === t}
+                    disabled={busy}
+                    onClick={() => {
+                      select(t);
+                      warn("");
+                    }}
+                    className="flex items-center gap-2 text-body text-muted aria-pressed:text-brand not-focus-visible:outline-none border-b-2 border-transparent aria-pressed:border-brand pb-3 pt-1"
+                  >
+                    {t}
+                    {rows && (
+                      <span
+                        aria-hidden="true"
+                        className={`rounded-full text-caption px-1.5 min-w-5 leading-5 ${tab === t ? "bg-brand-soft" : "bg-canvas"}`}
+                      >
+                        {t === "Active" ? count : rows.length - count}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </header>
+          {error && (
+            <p className="mx-5 text-negative" role="alert">
+              {error}
+            </p>
+          )}
+          <div
+            className="min-h-0 overflow-y-auto overscroll-contain"
+            key={payment ? "pay" : tab}
+          >
+            {payment ? (
+              <fieldset
+                disabled={busy}
+                className="min-w-0 m-0 p-5 sm:p-6 border-0"
+              >
+                <p className="text-muted mt-0 mb-4 wrap-anywhere">
+                  {payment.person.profile.name} · {monthLabel(payment.month)}
+                </p>
+                <PaymentForm
+                  {...payment}
+                  nest={nest}
+                  linked={finish}
+                  submit={async (b) => {
+                    wait(true);
+                    warn("");
+                    try {
+                      await api(b);
+                      finish();
+                    } catch (e) {
+                      warn(
+                        e instanceof Error
+                          ? e.message
+                          : "Unable to save payment.",
+                      );
+                    } finally {
+                      wait(false);
+                    }
+                  }}
+                />
+              </fieldset>
+            ) : rows === undefined ? (
+              <p role="status" className="p-5">
+                Loading alerts…
+              </p>
+            ) : !visible ? (
+              <button className="p-5" onClick={() => retry((n) => n + 1)}>
+                Unable to load alerts. Retry
+              </button>
+            ) : !visible.length ? (
+              <div className="grid justify-items-center text-center px-6 py-16 gap-2">
+                <span className="grid place-items-center size-14 rounded-full bg-brand-soft text-brand mb-2">
+                  <CheckCircle2 size={26} />
+                </span>
+                <strong>
                   {tab === "Active"
                     ? "You’re all caught up"
                     : "No recently resolved alerts"}
+                </strong>
+                <span className="text-muted text-body">
+                  {tab === "Active"
+                    ? "No staff salaries are due."
+                    : "Paid alerts stay here through the following month."}
+                </span>
+              </div>
+            ) : (
+              Array.from(groupByPeriod(visible), ([month, items]) => (
+                <div key={month}>
+                  <h3 className="m-0 bg-canvas text-muted text-[13px] font-medium px-5 sm:px-6 py-3">
+                    {monthLabel(month)} salaries
+                  </h3>
+                  <div className="divide-y divide-line mx-5 sm:mx-6">
+                    {items.map((a) => (
+                      <SalaryRow
+                        key={key(a)}
+                        alert={a}
+                        busy={busy}
+                        onPay={() => void prepare(a)}
+                      />
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                visible.map((a) => (
-                  <article
-                    key={key(a)}
-                    className="grid gap-3 border border-line rounded-2xl p-4"
-                  >
-                    <Row>
-                      <strong className="wrap-anywhere">{a.name}</strong>
-                      <span
-                        className={`shrink-0 text-caption rounded-full px-2 py-1 ${a.resolved ? "bg-emerald-50 text-emerald-800" : a.daysLate ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"}`}
-                      >
-                        {a.resolved
-                          ? "Paid"
-                          : a.daysLate
-                            ? `${a.daysLate} day${a.daysLate === 1 ? "" : "s"} overdue`
-                            : "Due today"}
-                      </span>
-                    </Row>
-                    <div className="text-muted text-body wrap-anywhere">
-                      {a.roles.join(" · ")}
-                      <br />
-                      {monthLabel(a.period)} salary
-                    </div>
-                    <div>
-                      <strong className="text-xl tabular-nums">
-                        {money(a.resolved ? a.paid : a.pending)}
-                      </strong>{" "}
-                      {a.resolved ? "paid" : "remaining"}
-                      {!a.resolved && a.paid > 0 && (
-                        <div className="text-muted text-caption">
-                          {money(a.paid)} already paid
-                        </div>
-                      )}
-                    </div>
-                    {!a.resolved && (
-                      <Button disabled={busy} onClick={() => void prepare(a)}>
-                        Record payment
-                      </Button>
-                    )}
-                  </article>
-                ))
-              )}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </Sheet>
       )}
     </>
+  );
+}
+
+function groupByPeriod(alerts: SalaryAlert[]) {
+  const groups = new Map<string, SalaryAlert[]>();
+  for (const alert of alerts) {
+    const group = groups.get(alert.period) ?? [];
+    group.push(alert);
+    groups.set(alert.period, group);
+  }
+  return groups;
+}
+
+function SalaryRow({
+  alert: a,
+  busy,
+  onPay,
+}: {
+  alert: SalaryAlert;
+  busy: boolean;
+  onPay: () => void;
+}) {
+  return (
+    <article className="py-5">
+      <div className="flex gap-3 items-start">
+        <span className="hidden min-[370px]:flex">
+          <Avatar name={a.name} />
+        </span>
+        <div className="flex-1 min-w-0 wrap-anywhere">
+          <strong className="block text-[15px] leading-5 font-semibold">
+            {a.name}
+          </strong>
+          <div className="mt-1 text-muted text-[13px]">
+            {a.roles.join(" · ")}
+          </div>
+        </div>
+        <div className="text-right">
+          <strong className="block text-base font-semibold leading-5 tabular-nums">
+            {money(a.resolved ? a.paid : a.pending)}
+          </strong>
+          <div className="mt-1 text-muted text-[13px]">
+            {a.resolved ? "Paid in full" : "Remaining"}
+          </div>
+        </div>
+      </div>
+      {!a.resolved && a.paid > 0 && (
+        <div className="mt-3">
+          <div className="h-1.5 bg-brand-soft rounded-full">
+            <div
+              className="h-full bg-brand rounded-full"
+              style={{
+                width: (100 * a.paid) / (a.paid + a.pending) + "%",
+              }}
+            />
+          </div>
+          <div className="mt-1.5 text-muted text-caption">
+            {money(a.paid)} of {money(a.paid + a.pending)} paid
+          </div>
+        </div>
+      )}
+      {!a.resolved && (
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-4">
+          <div
+            className={`flex gap-1.5 items-center text-caption font-medium ${a.daysLate ? "text-red-700" : "text-amber-800"}`}
+          >
+            <Clock3
+              className={a.daysLate ? "self-start mt-0.5" : ""}
+              size={14}
+            />
+            {a.daysLate ? (
+              <span>
+                {a.daysLate} day{a.daysLate === 1 ? "" : "s"} overdue
+                <span className="block text-muted font-normal mt-0.5">
+                  Due{" "}
+                  {new Date(a.due).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    timeZone: "UTC",
+                  })}
+                </span>
+              </span>
+            ) : (
+              "Due today"
+            )}
+          </div>
+          <button
+            disabled={busy}
+            onClick={onPay}
+            aria-description={a.name + " · " + monthLabel(a.period)}
+            className="inline-flex items-center gap-1.5 text-[13px] bg-brand-soft text-brand rounded-xl px-2.5 min-h-10 hover:bg-brand hover:text-white"
+          >
+            Record payment{" "}
+            <ArrowRight className="max-[340px]:hidden" size={15} />
+          </button>
+        </div>
+      )}
+    </article>
   );
 }
