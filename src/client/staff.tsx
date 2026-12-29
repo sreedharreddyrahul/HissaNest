@@ -1,3 +1,4 @@
+import { StaffAttendance } from "./staff-attendance.tsx";
 import { useState, useEffect } from "react";
 import {
   BriefcaseBusiness,
@@ -13,23 +14,15 @@ import {
   X,
 } from "lucide-react";
 import { api } from "./api.ts";
-import {
-  Avatar,
-  Button,
-  Card,
-  EmptyState,
-  Row,
-  Segments,
-  Select,
-} from "./ui.tsx";
+import { Avatar, Button, Card, EmptyState, Row, Segments } from "./ui.tsx";
 import { Sheet } from "./merchants.tsx";
 import { RowActions } from "./row-actions.tsx";
 import { money } from "./money.ts";
 import { displayDate } from "../shared/dates.ts";
 import type { Nest, Result, View } from "../contracts/nest.ts";
-import { statement, marks } from "../domain/staff.ts";
+import { statement } from "../domain/staff.ts";
 import { type Staff, type StaffRequest } from "../contracts/staff.ts";
-import { indiaToday, lastDay } from "../domain/ledger.ts";
+import { indiaToday } from "../domain/ledger.ts";
 import { StaffForm, PaymentForm, SalaryForm, week } from "./staff-forms.tsx";
 
 export function StaffReminder({
@@ -121,7 +114,7 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
     warn("");
     try {
       await api(b);
-      if (b.action !== "staffMark") open(undefined);
+      open(undefined);
       if (b.action === "staffAdd") {
         choose("All");
         search("");
@@ -395,7 +388,22 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
           )}
         </div>
       )}
-      {modal && (
+      {modal?.mode === "attendance" && selected && (
+        <StaffAttendance
+          person={selected}
+          stay={stay}
+          month={month}
+          close={() => open(undefined)}
+          onSaved={(attendance) =>
+            set((old) =>
+              old?.map((row) =>
+                row.id === selected.id ? { ...row, attendance } : row,
+              ),
+            )
+          }
+        />
+      )}
+      {modal && modal.mode !== "attendance" && (
         <Sheet
           busy={busy}
           label={labels[modal.mode]}
@@ -442,14 +450,6 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
                     person={selected}
                     stay={stay}
                     archive={modal.mode === "archive"}
-                    submit={submit}
-                  />
-                )}
-                {modal.mode === "attendance" && (
-                  <Attendance
-                    person={selected}
-                    stay={stay}
-                    month={month}
                     submit={submit}
                   />
                 )}
@@ -516,105 +516,6 @@ function HistoryList({ person }: { person: Staff }) {
           </small>
         </div>
       ))}
-    </div>
-  );
-}
-type FormProps = {
-  person: Staff;
-  stay: string;
-  month: string;
-  submit: (b: StaffRequest) => Promise<void>;
-};
-function Attendance({ person: p, stay, month, submit }: FormProps) {
-  const today = indiaToday();
-  const days = Array.from(
-    { length: Number(lastDay(month).slice(-2)) },
-    (_, i) => month.slice(0, 8) + String(i + 1).padStart(2, "0"),
-  );
-  const [day, select] = useState("");
-  const possible = (d: string) => d >= p.start && (!p.end || d <= p.end);
-  function status(d: string) {
-    return (
-      p.attendance[d] ??
-      (p.profile.days.length &&
-      !p.profile.days.includes((new Date(d).getUTCDay() + 6) % 7)
-        ? "Weekly off"
-        : undefined)
-    );
-  }
-  const colors = {
-    Present: "bg-emerald-100 text-emerald-800",
-    Leave: "bg-amber-100 text-amber-800",
-    Absent: "bg-red-100 text-red-800",
-    "Weekly off": "bg-slate-100 text-slate-600",
-  };
-  return (
-    <div className="grid gap-4 text-body">
-      <div className="grid grid-cols-7 gap-1 text-center">
-        {week.map((d) => (
-          <small key={d}>{d}</small>
-        ))}
-        {days.map((d) => {
-          const mark = status(d);
-          return (
-            <button
-              key={d}
-              disabled={!possible(d) || d > today}
-              style={
-                d === month
-                  ? { gridColumnStart: ((new Date(d).getUTCDay() + 6) % 7) + 1 }
-                  : undefined
-              }
-              aria-label={d + " " + (mark ?? "Unmarked")}
-              aria-pressed={day === d}
-              onClick={() => select(d)}
-              className={
-                "rounded-lg h-10 aria-pressed:ring-2 ring-brand disabled:opacity-40 " +
-                (mark && possible(d) ? colors[mark] : "bg-canvas")
-              }
-            >
-              {Number(d.slice(-2))}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {marks.map((m) => (
-          <span key={m} className={"text-caption p-2 rounded-lg " + colors[m]}>
-            {m} ·{" "}
-            {
-              days.filter((d) => possible(d) && d <= today && status(d) === m)
-                .length
-            }
-          </span>
-        ))}
-      </div>
-      {day ? (
-        <label>
-          {displayDate(day)}
-          <Select
-            aria-label="Attendance status"
-            value={p.attendance[day] ?? ""}
-            onChange={(e) =>
-              submit({
-                action: "staffMark",
-                stay,
-                staff: p.id,
-                date: day,
-                status: (e.target.value as (typeof marks)[number]) || null,
-              })
-            }
-          >
-            <option value="">Use schedule</option>
-            {marks.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </Select>
-        </label>
-      ) : (
-        <span>Choose a day to mark attendance.</span>
-      )}
-      <small>Attendance never changes salary.</small>
     </div>
   );
 }
