@@ -122,7 +122,7 @@ body:has(.expense-sheet[open]) {
 }
 .merchant-quick button {
   @apply text-[11px] flex-col gap-1.5 wrap-anywhere min-w-0;
-  padding: 9px 1px;
+  padding: 9px 6px;
 }
 .merchant-quick .merchant-icon,
 .merchant-select .merchant-icon {

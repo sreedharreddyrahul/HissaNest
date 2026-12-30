@@ -441,7 +441,10 @@ main.frame {
   gap: 7px;
 }
 .secondary {
-  @apply rounded-xl border border-solid border-line shadow-xs;
+  @apply min-h-11 max-w-full rounded-xl border border-solid border-line px-4 py-2.5 text-center wrap-anywhere shadow-xs;
+}
+.secondary > svg {
+  @apply shrink-0;
 }
 .summary {
   @apply overflow-hidden relative p-0;
@@ -777,6 +780,18 @@ summary strong,
   }
   summary {
     @apply gap-2 text-[13px];
+  }
+}
+/* Keep the narrowest navigation labels clear of the curved highlight. */
+@media (max-width: 440px) {
+  .rail nav[data-guest="false"] button {
+    @apply py-1 bg-transparent;
+  }
+  .rail nav[data-guest="false"] .rail-icon {
+    @apply w-8 py-1 rounded-control;
+  }
+  .rail nav[data-guest="false"] button:is([aria-current], :hover) .rail-icon {
+    @apply bg-brand-soft;
   }
 }
 @media (max-width: 380px) {

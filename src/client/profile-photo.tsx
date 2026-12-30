@@ -150,7 +150,7 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
           Cancel
         </button>
       </Row>
-      <div className="grid justify-items-center text-center gap-3.5 py-1 [&_p]:max-w-[32ch] [&_.secondary]:px-4.5 [&_.secondary]:py-3">
+      <div className="grid justify-items-center text-center gap-3.5 py-1 [&_p]:max-w-[32ch]">
         <div className="grid place-items-center rounded-full size-37 bg-brand-soft text-brand m-2 ring-2 ring-violet-200 ring-offset-4 [&>img]:size-full [&>img]:object-cover [&>img]:rounded-full">
           {photo.loading && !preview ? (
             <SkeletonAvatar size="size-full skeleton-delay" />

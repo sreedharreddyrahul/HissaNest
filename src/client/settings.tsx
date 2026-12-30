@@ -144,7 +144,7 @@ export function SettingsPage({
                 Choose participants for other purchases.
               </p>
             </details>
-            <div className="flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:gap-2 [&>button]:flex-1 [&>button]:whitespace-nowrap">
+            <div className="flex flex-wrap gap-2 [&>button]:gap-2 [&>button]:flex-1 [&>button]:whitespace-nowrap">
               <Button
                 variant="secondary"
                 disabled={busy}
