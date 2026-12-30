@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { SheetBusy } from "./loading.tsx";
 import { LinkDialog } from "./staff-link.tsx";
 import type { StaffLink } from "../contracts/staff.ts";
 import { staffKind, lastDay, type Expense } from "../domain/ledger.ts";
@@ -86,6 +88,7 @@ export function StaffForm({
   person?: Staff;
   submit: Submit;
 }) {
+  const saving = useContext(SheetBusy);
   const f = person?.profile;
   const [selected, select] = useState(
       f?.roles.filter((r) => roles.includes(r)) ?? [],
@@ -303,7 +306,10 @@ export function StaffForm({
         number or photo.
       </small>
       {error && <p role="alert">{error}</p>}
-      <Button disabled={processing}>
+      <Button
+        loading={processing ? "Preparing…" : saving && "Saving…"}
+        disabled={processing}
+      >
         {person ? "Save changes" : "Save staff"}
       </Button>
     </form>
@@ -321,6 +327,7 @@ export function SalaryForm({
   archive: boolean;
   submit: Submit;
 }) {
+  const saving = useContext(SheetBusy);
   const today = indiaToday(),
     start = [today, person.start].sort()[1].slice(0, 7);
   return (
@@ -364,7 +371,7 @@ export function SalaryForm({
             Leave blank to keep the scheduled salary. Future salaries stop after
             this month. Payment history stays available.
           </small>
-          <Button>Mark inactive</Button>
+          <Button loading={saving && "Saving…"}>Mark inactive</Button>
         </>
       ) : (
         <>
@@ -384,7 +391,7 @@ export function SalaryForm({
             Applies until the next revision. A first-month adjustment still
             takes priority.
           </small>
-          <Button>Save revision</Button>
+          <Button loading={saving && "Saving…"}>Save revision</Button>
         </>
       )}
     </form>
@@ -408,6 +415,7 @@ export function PaymentForm({
   linked: () => void;
   submit: Submit;
 }) {
+  const saving = useContext(SheetBusy);
   const { pending, paid, salary } = statement(person, month);
   const [error, warn] = useState(""),
     [loading, wait] = useState(false);
@@ -529,7 +537,7 @@ export function PaymentForm({
           </label>
           <Method value={person.profile.method} />
           {error && <p role="alert">{error}</p>}
-          <Button>Review payment</Button>
+          <Button loading={loading && "Checking…"}>Review payment</Button>
         </fieldset>
       </form>
       {review && (
@@ -593,7 +601,10 @@ export function PaymentForm({
               suggest={{ staff: person.id, month }}
             />
           )}
-          <Button onClick={() => submit(review)}>
+          <Button
+            loading={saving && "Recording…"}
+            onClick={() => submit(review)}
+          >
             {matches.length
               ? "Continue anyway and add expense"
               : "Confirm and add expense"}

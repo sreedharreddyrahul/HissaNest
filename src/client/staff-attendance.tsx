@@ -1,3 +1,4 @@
+import { Spinner } from "./loading.tsx";
 import { useRef, useState } from "react";
 import { Check, Sun, X, Coffee, RotateCcw, Undo2 } from "lucide-react";
 import type { Staff } from "../contracts/staff.ts";
@@ -270,7 +271,11 @@ export function StaffAttendance({
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="flex justify-between items-center gap-2 mt-4 pt-3 border-0 border-t border-solid border-line text-caption">
-        <span className="text-muted" role="status">
+        <span
+          className="text-muted inline-flex items-center gap-1"
+          role="status"
+        >
+          {saving && <Spinner />}
           {saving
             ? "Saving " + shortDate(saving.date) + "…"
             : notice || "Changes save automatically."}

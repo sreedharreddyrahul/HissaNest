@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { LoadingState, PageActivity } from "./loading.tsx";
 import { Button, Row, Segments, Avatar, Card } from "./ui.tsx";
 import { useEffect, useState } from "react";
 import {
@@ -117,6 +119,7 @@ function PaymentForm({
   props: Props;
   close: () => void;
 }) {
+  const recording = useContext(PageActivity) === "recordPayment";
   const { me, busy, settle } = props;
   const name = (id: string) =>
     id === me ? "You" : (view.relatedNames?.[id] ?? props.name(id));
@@ -270,6 +273,7 @@ function PaymentForm({
         </p>
       )}
       <Button
+        loading={recording && "Recording…"}
         disabled={busy || !valid || failed}
         onClick={async () => {
           const details = specific
@@ -334,8 +338,9 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
   const [failed, fail] = useState(false);
   const { nest, busy } = props;
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
-    api({ action: "read", stay: nest, month }).then(
+    api({ action: "read", stay: nest, month }, controller.signal).then(
       (v) => {
         if (live) load(v);
       },
@@ -344,6 +349,7 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
       },
     );
     return () => {
+      controller.abort();
       live = false;
     };
   }, [nest, month]);
@@ -387,9 +393,11 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
           />
         ) : (
           <p>
-            {failed
-              ? "Couldn’t load balances. Close and try again."
-              : "Loading balances…"}
+            {failed ? (
+              "Couldn’t load balances. Close and try again."
+            ) : (
+              <LoadingState>Loading balances…</LoadingState>
+            )}
           </p>
         )}
       </div>
@@ -519,6 +527,7 @@ function Activity({
 }
 
 export function Settlements(props: Props) {
+  const finalizing = useContext(PageActivity) === "finalize";
   const {
     payments,
     expenses,
@@ -691,7 +700,12 @@ export function Settlements(props: Props) {
               </small>
             )}
             {finalize && (
-              <Button className="mt-4" disabled={busy} onClick={finalize}>
+              <Button
+                className="mt-4"
+                disabled={busy}
+                loading={finalizing && "Finalizing…"}
+                onClick={finalize}
+              >
                 Finalize month
               </Button>
             )}

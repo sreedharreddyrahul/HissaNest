@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { api } from "./api.ts";
 import { LinkDialog } from "./staff-link.tsx";
 import type { Nest } from "../contracts/nest.ts";
@@ -88,10 +89,11 @@ export function Expenses({
     [detail, inspect] = useState<Expense>();
   const hasStaff = !guest && expenses.some((e) => staffKind(e.kind));
   useEffect(() => {
+    const controller = new AbortController();
     if (!hasStaff) return;
     let live = true;
     linkFailed(false);
-    api({ action: "staffLinks", stay: nest.id, month })
+    api({ action: "staffLinks", stay: nest.id, month }, controller.signal)
       .then((rows) => {
         if (live) setLinks(new Map(rows.map((r) => [r.expense, r])));
       })
@@ -99,6 +101,7 @@ export function Expenses({
         if (live) linkFailed(true);
       });
     return () => {
+      controller.abort();
       live = false;
     };
   }, [hasStaff, nest.id, month, revision, attempt]);
@@ -111,18 +114,19 @@ export function Expenses({
       (!kind || e.kind === kind) &&
       (view !== "Paid by me" || e.payer === me) &&
       (!mine || e.shares[me]) &&
-      [
-        e.title,
-        ...(!guest ? [links?.get(e.id)?.name] : []),
-        e.merchant?.name,
-        e.amount / 100,
-        categories[e.kind],
-        name(e.payer),
-        ...(byPerson ? Object.keys(e.shares).map(name) : []),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
+      (!q ||
+        [
+          e.title,
+          ...(!guest ? [links?.get(e.id)?.name] : []),
+          e.merchant?.name,
+          e.amount / 100,
+          categories[e.kind],
+          name(e.payer),
+          ...(byPerson ? Object.keys(e.shares).map(name) : []),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)),
   );
   const visible = filter
     ? matches.filter((e) => tagKey(e.merchant) === tagKey(filter))
@@ -135,10 +139,25 @@ export function Expenses({
   const subtotal = (list: Expense[]) =>
     money(list.reduce((s, e) => s + (mine ? e.shares[me] : e.amount), 0));
   const active = q || filter || kind;
-  const viewKey = JSON.stringify([view, q, kind, tagKey(filter)]);
+  const viewKey = JSON.stringify([month, view, q, kind, tagKey(filter)]);
+  // Limit DOM work only. Search, charts and daily totals use the entire result.
+  const batch = 80;
+  const [windowSize, resize] = useState({ key: viewKey, count: batch });
+  const limit = windowSize.key === viewKey ? windowSize.count : batch;
+  const more = () => resize({ key: viewKey, count: limit + batch });
+  let remaining = limit;
+  const groups = [];
+  for (const [date, list] of days) {
+    if (remaining <= 0) break;
+    groups.push({ date, list, shown: list.slice(0, remaining) });
+    remaining -= list.length;
+  }
   return (
     <div className="expense-layout grid gap-3.5 desktop:grid-cols-[minmax(0,1fr)_clamp(310px,35%,395px)] desktop:gap-4.5">
       <Card className="expense-feed @container tabular-nums flex flex-col min-h-0">
+        {hasStaff && !links && !linkError && (
+          <LoadingState>Loading salary links…</LoadingState>
+        )}
         {linkError && (
           <Button variant="link" onClick={() => retry((n) => n + 1)}>
             Couldn’t load salary links. Retry
@@ -227,11 +246,18 @@ export function Expenses({
           aria-label={view + " list"}
           tabIndex={0}
           key={viewKey}
-          onScroll={(e) =>
-            e.currentTarget
-              .querySelector<HTMLElement>(".row-options:popover-open")
-              ?.hidePopover()
-          }
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            el.querySelector<HTMLElement>(
+              ".row-options:popover-open",
+            )?.hidePopover();
+            if (
+              !byPerson &&
+              limit < visible.length &&
+              el.scrollHeight - el.scrollTop - el.clientHeight < 350
+            )
+              more();
+          }}
         >
           {!visible.length && (
             <EmptyState>
@@ -270,13 +296,13 @@ export function Expenses({
             ? visible.length > 0 && (
                 <PersonList expenses={visible} name={name} />
               )
-            : [...days].map(([date, list]) => (
+            : groups.map(({ date, list, shown }) => (
                 <div key={date}>
                   <div className="feed-date">
                     {displayDate(date)}
                     <b>{subtotal(list)}</b>
                   </div>
-                  {list.map((e) => {
+                  {shown.map((e) => {
                     const link = guest ? undefined : links?.get(e.id);
                     const canLink =
                       !guest &&
@@ -400,6 +426,11 @@ export function Expenses({
                   })}
                 </div>
               ))}
+          {!byPerson && limit < visible.length && (
+            <Button variant="link" className="w-full py-3" onClick={more}>
+              Show more expenses
+            </Button>
+          )}
         </div>
         {edit && (
           <Sheet
@@ -428,6 +459,7 @@ export function Expenses({
               </p>
             )}
             <Button
+              loading={busy && "Saving…"}
               disabled={busy || !tag?.id || tag.id === edit.merchant?.id}
               onClick={async () => {
                 if (!tag?.id) return;

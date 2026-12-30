@@ -1,3 +1,4 @@
+import { Spinner } from "./loading.tsx";
 import { ChevronDown } from "lucide-react";
 import { roleLabel } from "../domain/roles.ts";
 import type { ComponentProps } from "react";
@@ -15,13 +16,41 @@ const buttons = {
 export function Button({
   variant = "primary",
   className = "",
+  loading,
+  children,
   ...props
-}: ComponentProps<"button"> & { variant?: keyof typeof buttons }) {
+}: ComponentProps<"button"> & {
+  variant?: keyof typeof buttons;
+  loading?: string | false;
+}) {
   return (
     <button
       {...props}
-      className={`${buttons[variant]} motion-safe:transition-colors disabled:pointer-events-none ${className}`}
-    />
+      disabled={!!loading || props.disabled}
+      aria-busy={loading ? true : props["aria-busy"]}
+      aria-label={loading || props["aria-label"]}
+      className={`${loading ? "relative" : ""} ${buttons[variant]} motion-safe:transition-colors disabled:pointer-events-none ${className}`}
+    >
+      {loading ? (
+        <>
+          <span
+            className="invisible inline-flex items-center gap-[inherit]"
+            aria-hidden="true"
+          >
+            {children}
+          </span>
+          <span
+            role="status"
+            className="absolute inset-0 flex items-center justify-center gap-1.5 px-1"
+          >
+            <Spinner />
+            <span className="truncate">{loading}</span>
+          </span>
+        </>
+      ) : (
+        children
+      )}
+    </button>
   );
 }
 

@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import {
   getCountries,
   getCountryCallingCode,
@@ -41,9 +42,10 @@ export function useContacts(nest: Nest) {
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     fail(false);
-    api({ action: "contactStatus", stay: nest.id })
+    api({ action: "contactStatus", stay: nest.id }, controller.signal)
       .then((rows) => {
         if (active) setStatus(new Map(rows.map((r) => [r.member, r.saved])));
       })
@@ -51,6 +53,7 @@ export function useContacts(nest: Nest) {
         if (active) fail(true);
       });
     return () => {
+      controller.abort();
       active = false;
     };
   }, [nest.id, attempt]);
@@ -89,7 +92,9 @@ export function MyContact({ nest, me }: { nest: Nest; me: Resident }) {
           Couldn’t load contact. Retry
         </Button>
       ) : !status ? (
-        <small>Checking contact…</small>
+        <small>
+          <LoadingState>Checking contact…</LoadingState>
+        </small>
       ) : saved === undefined ? (
         <small>Available during your stay.</small>
       ) : (
@@ -123,8 +128,9 @@ function ContactDialog({
   const [copied, copy] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
-    api({ action: "getContact", stay, member })
+    api({ action: "getContact", stay, member }, controller.signal)
       .then((value) => {
         if (active) {
           set(value);
@@ -136,6 +142,7 @@ function ContactDialog({
           warn("Couldn’t open this contact. Check your access and try again.");
       });
     return () => {
+      controller.abort();
       active = false;
     };
   }, [stay, member, attempt, editable]);
@@ -205,7 +212,9 @@ function ContactDialog({
             Retry
           </Button>
         ) : (
-          <small>Loading contact…</small>
+          <small>
+            <LoadingState>Loading contact…</LoadingState>
+          </small>
         )
       ) : mode === "edit" ? (
         <form
@@ -278,13 +287,20 @@ function ContactDialog({
             {member === nest.me ? "you" : person.name} can see this contact.
             Please ask the contact’s permission before saving.
           </p>
-          <Button disabled={busy}>{busy ? "Saving…" : "Save contact"}</Button>
+          <Button disabled={busy} loading={busy && "Saving…"}>
+            Save contact
+          </Button>
         </form>
       ) : mode === "remove" ? (
         <>
           <p>Remove the emergency contact for {person.name}?</p>
           <div className="mt-4 flex justify-end">
-            <Button variant="remove" disabled={busy} onClick={() => save(null)}>
+            <Button
+              variant="remove"
+              disabled={busy}
+              loading={busy && "Removing…"}
+              onClick={() => save(null)}
+            >
               Confirm removal
             </Button>
           </div>

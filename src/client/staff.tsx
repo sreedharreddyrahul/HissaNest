@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { StaffAttendance } from "./staff-attendance.tsx";
 import { useState, useEffect } from "react";
 import {
@@ -53,9 +54,10 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
     [failure, fail] = useState(false);
   const stay = nest.id;
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
     fail(false);
-    api({ action: "staffList", stay, month })
+    api({ action: "staffList", stay, month }, controller.signal)
       .then((x) => {
         if (live) set(x);
       })
@@ -66,6 +68,7 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
         }
       });
     return () => {
+      controller.abort();
       live = false;
     };
   }, [stay, month, attempt, ledger]);
@@ -101,7 +104,12 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
         </Button>
       </Card>
     );
-  if (!rows) return <Card>Loading staff…</Card>;
+  if (!rows)
+    return (
+      <Card>
+        <LoadingState>Loading staff…</LoadingState>
+      </Card>
+    );
   const today = indiaToday();
   const data = rows.map((person) => ({
     person,

@@ -1,4 +1,5 @@
-import { useId, useRef, type ReactNode } from "react";
+import { Spinner } from "./loading.tsx";
+import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { EllipsisVertical } from "lucide-react";
 export function RowActions({
   label,
@@ -12,7 +13,12 @@ export function RowActions({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const [selected, select] = useState(false);
+  useEffect(() => {
+    if (selected && !busy) select(false);
+  }, [selected, busy]);
   const close = () => {
+    select(true);
     menu.current?.hidePopover();
     trigger.current?.focus();
   };
@@ -20,11 +26,16 @@ export function RowActions({
     <div className="row-actions ml-auto">
       <button
         ref={trigger}
+        aria-busy={busy && selected}
         disabled={busy}
         aria-label={"Actions for " + label}
         popoverTarget={id}
       >
-        <EllipsisVertical size={21} aria-hidden />
+        {busy && selected ? (
+          <Spinner />
+        ) : (
+          <EllipsisVertical size={21} aria-hidden />
+        )}
       </button>
       <div
         id={id}

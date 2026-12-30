@@ -14,17 +14,72 @@ export function api(
 ): Promise<PublicKeyCredentialRequestOptionsJSON>;
 export function api<T extends NestRequest>(
   data: T,
+  signal?: AbortSignal,
 ): Promise<Result<T["action"]>>;
-export async function api(data: NestRequest) {
+export async function api(data: NestRequest, signal?: AbortSignal) {
+  // Writes run to completion even if the initiating view unmounts.
+  if (
+    !("revision" in data && "stay" in data && "month" in data) ||
+    ![
+      "expense",
+      "removeExpense",
+      "staffPay",
+      "setExpenseMerchant",
+      "finalize",
+      "settle",
+      "recordPayment",
+      "undoPayment",
+    ].includes(data.action)
+  )
+    return request(data, signal);
+  const month =
+    data.action === "staffPay" ? data.date.slice(0, 7) + "-01" : data.month;
+  const key = data.stay + ":" + month;
+  if (writing.has(key))
+    throw new RequestFailure(409, "Another update is in progress.");
+  writing.add(key);
+  try {
+    // If an earlier response was lost, check the ledger before a manual retry.
+    // Never replay a write in the background. The server checks revision again.
+    if (uncertain.has(key)) {
+      const current = await request({ action: "read", stay: data.stay, month });
+      if (current.revision !== data.revision)
+        throw new RequestFailure(
+          409,
+          "Balances changed. Refresh and check the latest entries first.",
+        );
+      uncertain.delete(key);
+    }
+    return await request(data);
+  } catch (error) {
+    if (error instanceof RequestFailure && error.status >= 500) {
+      uncertain.add(key);
+      throw new RequestFailure(
+        error.status,
+        "Couldn’t confirm the update. Refresh and check the latest entries before retrying.",
+      );
+    }
+    throw error;
+  } finally {
+    writing.delete(key);
+  }
+}
+const writing = new Set<string>();
+const uncertain = new Set<string>();
+
+async function request(data: NestRequest, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20000);
   const r = await fetch("/api/stay", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-HissaNest": "1" },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(20000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch(() => {
     throw new RequestFailure(
       503,
-      "Could not reach the server. Please try again.",
+      timeout.aborted
+        ? "Request timed out. Check your connection and try again."
+        : "Could not reach the server. Please try again.",
     );
   });
   if (!r.ok)

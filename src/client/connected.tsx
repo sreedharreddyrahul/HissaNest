@@ -1,3 +1,4 @@
+import { LoadingState, ProgressBar, Spinner } from "./loading.tsx";
 import { Button, Card } from "./ui.tsx";
 import { displayDate, indiaDate } from "../shared/dates.ts";
 import { useEffect, useState } from "react";
@@ -70,7 +71,13 @@ export function Connected() {
   const [busy, setBusy] = useState(true),
     [login, setLogin] = useState(false),
     [error, setError] = useState("");
+  const [operation, track] = useState<{
+    action: string;
+    id?: string;
+    reduced?: string[];
+  }>();
   async function act(action: string, id?: string, reduced?: string[]) {
+    track({ action, id, reduced });
     setBusy(true);
     try {
       if (action === "login") {
@@ -91,6 +98,7 @@ export function Connected() {
         return;
       }
       const r = await fetch("/oauth/consent", {
+        signal: AbortSignal.timeout(20000),
         method: "POST",
         headers: { "content-type": "application/json", "x-hissanest": "1" },
         body: JSON.stringify({
@@ -132,6 +140,7 @@ export function Connected() {
           : "Unable to complete this request. Start a new connection from the app.",
       );
     } finally {
+      track(undefined);
       setBusy(false);
     }
   }
@@ -141,6 +150,11 @@ export function Connected() {
   }, []);
   return (
     <main className="connected bg-surface grid gap-4.5 wrap-anywhere w-[min(92%,500px)] mx-auto my-[6vh] p-[clamp(18px,5vw,36px)] border border-solid border-line rounded-card shadow-card leading-normal">
+      {busy && (
+        <div className="fixed top-0 inset-x-0">
+          <ProgressBar label="Checking access…" />
+        </div>
+      )}
       <a href="/">
         <Logo />
       </a>
@@ -153,14 +167,23 @@ export function Connected() {
             : "Connect " + (preview?.label ?? "an app")}
       </h1>
       {error ? (
-        <p role="alert">{error}</p>
+        <>
+          <p role="alert">{error}</p>
+          <Button onClick={() => location.reload()}>Reload status</Button>
+        </>
       ) : login ? (
-        <Button onClick={() => act("login")} disabled={busy}>
+        <Button
+          loading={operation?.action === "login" && "Signing in…"}
+          onClick={() => act("login")}
+          disabled={busy}
+        >
           Continue with Google
         </Button>
       ) : reviewId ? (
         !review ? (
-          <p>Checking request…</p>
+          <p>
+            <LoadingState>Checking request…</LoadingState>
+          </p>
         ) : review.status === "PENDING" ? (
           <>
             <ul className="change-details list-none p-0 m-0 tabular-nums">
@@ -176,7 +199,7 @@ export function Connected() {
               IST.
             </p>
             {review.join && (
-              <fieldset>
+              <fieldset disabled={busy}>
                 <legend>Private invitation</legend>
                 <input
                   aria-label="Invitation link"
@@ -190,7 +213,8 @@ export function Connected() {
                   disabled={busy || !link}
                   onClick={() => act("checkInvite")}
                 >
-                  Check invitation
+                  {operation?.action === "checkInvite" && <Spinner />} Check
+                  invitation
                 </button>
                 {checked && (
                   <p>
@@ -202,6 +226,7 @@ export function Connected() {
             )}
             <div className="actions">
               <Button
+                loading={operation?.action === "approve" && "Confirming…"}
                 disabled={busy || (review.join && !checked)}
 
                 onClick={() => act("approve", reviewId)}
@@ -209,7 +234,7 @@ export function Connected() {
                 Confirm change
               </Button>
               <button disabled={busy} onClick={() => act("reject", reviewId)}>
-                Reject
+                {operation?.action === "reject" && <Spinner />} Reject
               </button>
             </div>
           </>
@@ -261,6 +286,12 @@ export function Connected() {
                     {c.scopes.length > 1 && (
                       <Button
                         variant="link"
+                        loading={
+                          operation?.action === "restrict" &&
+                          operation.id === c.id &&
+                          !operation.reduced?.includes(s) &&
+                          "Removing…"
+                        }
                         disabled={busy}
                         onClick={() => {
                           if (
@@ -282,12 +313,20 @@ export function Connected() {
                 ))}
               </ul>
               <button disabled={busy} onClick={() => act("disconnect", c.id)}>
+                {operation?.action === "disconnect" &&
+                  operation.id === c.id && <Spinner />}{" "}
                 Disconnect
               </button>
             </Card>
           ))
         ) : (
-          <p>{busy ? "Checking access…" : "No active connections."}</p>
+          <p>
+            {busy ? (
+              <LoadingState>Checking access…</LoadingState>
+            ) : (
+              "No active connections."
+            )}
+          </p>
         )
       ) : preview ? (
         <>
@@ -366,17 +405,20 @@ export function Connected() {
                 !requested.length ||
                 (!selected.length && !requested.includes("onboarding:write"))
               }
+              loading={operation?.action === "allow" && "Connecting…"}
               onClick={() => act("allow")}
             >
               Allow access
             </Button>
             <button disabled={busy} onClick={() => act("deny")}>
-              Cancel
+              {operation?.action === "deny" && <Spinner />} Cancel
             </button>
           </div>
         </>
       ) : (
-        <p>Checking request…</p>
+        <p>
+          <LoadingState>Checking request…</LoadingState>
+        </p>
       )}
       <a href="/">Back to HissaNest</a>
     </main>

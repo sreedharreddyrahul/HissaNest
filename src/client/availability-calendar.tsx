@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { PageActivity } from "./loading.tsx";
 import { Card, Row, Button } from "./ui.tsx";
 import { displayDate } from "../shared/dates.ts";
 import { useState } from "react";
@@ -37,6 +39,7 @@ export function AvailabilityCalendar({
   change,
   save,
 }: Props) {
+  const saving = useContext(PageActivity) === "availability";
   const [mark, setMark] = useState<Mark>("H");
   const [range, setRange] = useState(false);
   const [start, setStart] = useState<number>();
@@ -229,7 +232,10 @@ export function AvailabilityCalendar({
         )}
       </div>
       {editable && (
-        <div className="date-footer flex items-center max-[601px]:grid" data-dirty={changed > 0}>
+        <div
+          className="date-footer flex items-center max-[601px]:grid"
+          data-dirty={changed > 0}
+        >
           <span aria-live="polite">
             {changed
               ? `${changed} unsaved ${changed === 1 ? "change" : "changes"}`
@@ -250,10 +256,11 @@ export function AvailabilityCalendar({
           </button>
           <Button
             disabled={!changed || pending || start !== undefined}
+            loading={saving && "Saving…"}
             onClick={save}
           >
             <Check size={17} />
-            {pending ? "Saving…" : "Save availability"}
+            Save availability
           </Button>
         </div>
       )}

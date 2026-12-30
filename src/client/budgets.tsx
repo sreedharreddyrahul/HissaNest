@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { useEffect, useState } from "react";
 import {
   Pencil,
@@ -35,8 +36,12 @@ export function useBudgets(
   const [attempt, retry] = useState(0);
   const key = JSON.stringify([stay, month, guest, admin]);
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
-    api({ action: "getBudgets", stay, month: month + "-01" }).then(
+    api(
+      { action: "getBudgets", stay, month: month + "-01" },
+      controller.signal,
+    ).then(
       (data) => {
         if (live) setState({ key, data });
       },
@@ -45,6 +50,7 @@ export function useBudgets(
       },
     );
     return () => {
+      controller.abort();
       live = false;
     };
   }, [key, stay, month, expenses, attempt]);
@@ -90,6 +96,7 @@ function Editor({
   const past = model.month < indiaToday().slice(0, 7);
   const [repeat, toggle] = useState(!past && config.recurring);
   const [saving, setSaving] = useState(false);
+  const [removing, remove] = useState(false);
   const [error, warn] = useState("");
   const label = new Date(model.month + "-01T12:00Z").toLocaleDateString(
     "en-IN",
@@ -100,6 +107,7 @@ function Editor({
     /^\d+(\.\d{1,2})?$/.test(amount) && paise > 0 && paise <= 1_000_000_000_000;
   async function submit(limit: number | null) {
     if (saving) return;
+    remove(limit === null);
     setSaving(true);
     warn("");
     try {
@@ -176,12 +184,18 @@ function Editor({
           Unused amounts do not carry over.
         </small>
         {error && <p role="alert">{error}</p>}
-        <Button disabled={!valid || saving}>Save budget</Button>
+        <Button
+          loading={saving && !removing && "Saving…"}
+          disabled={!valid || saving}
+        >
+          Save budget
+        </Button>
         {config.limitPaise !== null && (
           <Button
             type="button"
             variant="remove"
             disabled={saving}
+            loading={saving && removing && "Disabling…"}
             onClick={() => void submit(null)}
           >
             Disable budget {repeat ? "from " + label : "for " + label}
@@ -337,7 +351,11 @@ export function Budgets({
   const [editing, edit] = useState<SpendingScope>();
   const { data, admin, locked } = model;
   if (data === undefined)
-    return <small className="mt-4">Loading budgets…</small>;
+    return (
+      <small className="mt-4">
+        <LoadingState>Loading budgets…</LoadingState>
+      </small>
+    );
   if (!data)
     return (
       <small className="mt-4">
@@ -486,9 +504,11 @@ export function BudgetReview({
   if (!data)
     return (
       <small>
-        {data === null
-          ? "Budget check unavailable. You can still save."
-          : "Checking budgets…"}
+        {data === null ? (
+          "Budget check unavailable. You can still save."
+        ) : (
+          <LoadingState>Checking budgets…</LoadingState>
+        )}
       </small>
     );
   return (

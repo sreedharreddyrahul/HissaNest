@@ -1,3 +1,4 @@
+import { LoadingState, SheetBusy, ProgressBar } from "./loading.tsx";
 import { Row } from "./ui.tsx";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
@@ -106,7 +107,10 @@ export function Sheet({
         if (!busy) close();
       }}
     >
-      {children}
+      <SheetBusy.Provider value={!!busy}>
+        {busy && <ProgressBar label={label + " in progress"} />}
+        {children}
+      </SheetBusy.Provider>
     </dialog>
   );
 }
@@ -339,11 +343,13 @@ export function MerchantPicker({
               ))}
             {!matches.length && (
               <small>
-                {failed
-                  ? "Merchant list unavailable"
-                  : items
-                    ? "No matching merchants"
-                    : "Loading merchants…"}
+                {failed ? (
+                  "Merchant list unavailable"
+                ) : items ? (
+                  "No matching merchants"
+                ) : (
+                  <LoadingState>Loading merchants…</LoadingState>
+                )}
               </small>
             )}
             {fallback && (

@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { Row, Button } from "./ui.tsx";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, UserRound } from "lucide-react";
@@ -12,6 +13,7 @@ export function useProfilePhoto(nests: Nest[] | null) {
   const [editing, edit] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     if (!nests) {
       setImage(null);
@@ -20,7 +22,7 @@ export function useProfilePhoto(nests: Nest[] | null) {
     }
     load(true);
     fail(false);
-    api({ action: "getProfilePhoto" })
+    api({ action: "getProfilePhoto" }, controller.signal)
       .then(
         ({ photo }) => {
           if (active) setImage(photo);
@@ -33,6 +35,7 @@ export function useProfilePhoto(nests: Nest[] | null) {
         if (active) load(false);
       });
     return () => {
+      controller.abort();
       active = false;
     };
   }, [nests, attempt]);
@@ -148,7 +151,9 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
       </Row>
       <div className="grid justify-items-center text-center gap-3.5 py-1 [&_p]:max-w-[32ch] [&_.secondary]:px-4.5 [&_.secondary]:py-3">
         <div className="grid place-items-center rounded-full size-37 bg-brand-soft text-brand m-2 ring-2 ring-violet-200 ring-offset-4 [&>img]:size-full [&>img]:object-cover [&>img]:rounded-full">
-          {preview ? (
+          {photo.loading || (busy && draft === undefined) ? (
+            <LoadingState>Loading photo…</LoadingState>
+          ) : preview ? (
             <img src={preview} alt="Profile preview" />
           ) : (
             <UserRound size={64} aria-hidden />
@@ -197,12 +202,12 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <Button disabled={blocked || draft === undefined} onClick={save}>
-          {busy
-            ? "Please wait…"
-            : draft === null
-              ? "Confirm removal"
-              : "Save photo"}
+        <Button
+          disabled={blocked || draft === undefined}
+          loading={busy && draft !== undefined && "Saving…"}
+          onClick={save}
+        >
+          {draft === null ? "Confirm removal" : "Save photo"}
         </Button>
       </div>
     </Sheet>

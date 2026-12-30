@@ -71,3 +71,11 @@
     transform: none;
   }
 }
+
+.nest-loader .nest-slow {
+  visibility: hidden;
+  animation: show-delay 0s 5s forwards;
+}
+@keyframes show-delay {
+  to { visibility: visible; }
+}

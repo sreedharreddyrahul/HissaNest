@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { useContacts } from "./emergency-contact.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
 import { useState, type ReactNode } from "react";
@@ -100,6 +101,9 @@ export function Nestmates({
         <span>Availability</span>
         <span className="text-right">Monthly share</span>
       </div>
+      {!contacts.status && !contacts.failed && (
+        <LoadingState>Checking emergency contacts…</LoadingState>
+      )}
       {contacts.failed && (
         <Button variant="link" onClick={contacts.retry}>
           Couldn’t load emergency contacts. Retry

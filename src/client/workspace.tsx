@@ -1,3 +1,4 @@
+import { PageProgress, PageActivity, Spinner } from "./loading.tsx";
 import { SalaryPicker } from "./salary-picker.tsx";
 import { Alerts } from "./alerts.tsx";
 import { StaffPage } from "./staff.tsx";
@@ -23,7 +24,7 @@ import { Expenses } from "./expenses.tsx";
 import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
 import type { Resident, Nest, View } from "../contracts/nest.ts";
 import type { LedgerCommand } from "./api.ts";
-import { useState, type ReactNode } from "react";
+import { useMemo, useContext, useState, type ReactNode } from "react";
 import {
   House,
   BriefcaseBusiness,
@@ -414,6 +415,7 @@ function Entry({
             {feedback}
             <Button
               className="confirm-split"
+              loading={busy && "Saving…"}
               disabled={!valid}
               onClick={async () => {
                 if (!tag.id) return;
@@ -444,6 +446,7 @@ function Entry({
   );
 }
 export function Workspace(p: Props) {
+  const operation = useContext(PageActivity);
   const {
     nest,
     nests,
@@ -492,17 +495,22 @@ export function Workspace(p: Props) {
       : (members.find((m) => m.id === id)?.name ??
         p.ledger.relatedNames?.[id] ??
         "Former resident");
-  const paid = total(expenses, (e) => (e.payer === nest.me ? e.amount : 0)),
-    share = total(expenses, (e) => e.shares[nest.me] ?? 0),
-    allExpenses = total(expenses, (e) => e.amount),
-    shared = nestSpending(expenses).total;
-  const net = balances(expenses),
-    payments = locked
-      ? transfers
-      : (p.ledger.personalEstimate ?? estimatePayments(net, p.ledger.credits));
-  const debtors = new Map(
-    settlementGroups(transfers).map((group) => [group.from, group]),
-  );
+  const { paid, share, allExpenses, shared, net, payments, debtors } =
+    useMemo(() => {
+      const paid = total(expenses, (e) => (e.payer === nest.me ? e.amount : 0)),
+        share = total(expenses, (e) => e.shares[nest.me] ?? 0),
+        allExpenses = total(expenses, (e) => e.amount),
+        shared = nestSpending(expenses).total;
+      const net = balances(expenses),
+        payments = locked
+          ? transfers
+          : (p.ledger.personalEstimate ??
+            estimatePayments(net, p.ledger.credits));
+      const debtors = new Map(
+        settlementGroups(transfers).map((group) => [group.from, group]),
+      );
+      return { paid, share, allExpenses, shared, net, payments, debtors };
+    }, [expenses, nest.me, locked, transfers, p.ledger]);
   const shareLabel = (e: Expense, id: string) =>
     locked && (!guest || id === nest.me) && e.payer !== id && e.shares[id]
       ? name(id) + " · " + shareStatus(debtors.get(id), e.id)
@@ -791,7 +799,11 @@ export function Workspace(p: Props) {
             onClick={signOut}
             className="group relative grid size-10 shrink-0 place-items-center rounded-control text-muted hover:bg-rose-50 hover:text-negative"
           >
-            <LogOut size={19} aria-hidden />
+            {operation === "signOut" ? (
+              <Spinner />
+            ) : (
+              <LogOut size={19} aria-hidden />
+            )}
             <span
               aria-hidden="true"
               className={`pointer-events-none invisible absolute z-10 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-caption font-medium text-white shadow-float group-hover:visible group-focus-visible:visible ${collapsed ? "left-full ml-2 top-1/2 -translate-y-1/2" : "bottom-full mb-2 right-0"}`}
@@ -865,6 +877,7 @@ export function Workspace(p: Props) {
             />
           </div>
         </div>
+        <PageProgress />
         <main className="frame" aria-busy={busy}>
           {!adding && p.feedback}
           {p.overlay || (

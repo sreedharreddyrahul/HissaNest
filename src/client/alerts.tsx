@@ -1,3 +1,4 @@
+import { LoadingState, Spinner } from "./loading.tsx";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -47,12 +48,19 @@ export function Alerts({
   const [notice, notify] = useState("");
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    set((rows) => (rows === null ? undefined : rows));
     let seq = 0;
+    let controller: AbortController | undefined;
     let active: Set<string> | undefined;
     const load = async () => {
+      controller?.abort();
+      controller = new AbortController();
       const request = ++seq;
       try {
-        const list = await api({ action: "listAlerts", stay });
+        const list = await api(
+          { action: "listAlerts", stay },
+          controller.signal,
+        );
         if (request !== seq) return;
         const done = list.find((a) => a.resolved && active?.has(key(a)));
         if (done)
@@ -78,6 +86,7 @@ export function Alerts({
     const timer = setInterval(poll, 60000);
     return () => {
       seq++;
+      controller?.abort();
       clearInterval(timer);
       window.removeEventListener("focus", change);
       window.removeEventListener("nest-alerts-changed", change);
@@ -99,7 +108,10 @@ export function Alerts({
     close();
     void refresh();
   }
+  const [preparing, prepareKey] = useState("");
   async function prepare(a: SalaryAlert) {
+    if (busy) return;
+    prepareKey(key(a));
     wait(true);
     warn("");
     try {
@@ -117,6 +129,7 @@ export function Alerts({
     } catch {
       warn("Unable to load this salary. Please try again.");
     } finally {
+      prepareKey("");
       wait(false);
     }
   }
@@ -256,8 +269,8 @@ export function Alerts({
                 />
               </fieldset>
             ) : rows === undefined ? (
-              <p role="status" className="p-5">
-                Loading alerts…
+              <p className="p-5">
+                <LoadingState>Loading alerts…</LoadingState>
               </p>
             ) : !visible ? (
               <button className="p-5" onClick={() => retry((n) => n + 1)}>
@@ -290,6 +303,7 @@ export function Alerts({
                       <SalaryRow
                         key={key(a)}
                         alert={a}
+                        preparing={preparing === key(a)}
                         busy={busy}
                         onPay={() => void prepare(a)}
                       />
@@ -317,10 +331,12 @@ function groupByPeriod(alerts: SalaryAlert[]) {
 
 function SalaryRow({
   alert: a,
+  preparing,
   busy,
   onPay,
 }: {
   alert: SalaryAlert;
+  preparing: boolean;
   busy: boolean;
   onPay: () => void;
 }) {
@@ -389,12 +405,26 @@ function SalaryRow({
           </div>
           <button
             disabled={busy}
+            aria-busy={preparing}
             onClick={onPay}
             aria-description={a.name + " · " + monthLabel(a.period)}
-            className="inline-flex items-center gap-1.5 text-[13px] bg-brand-soft text-brand rounded-xl px-2.5 min-h-10 hover:bg-brand hover:text-white"
+            className="relative inline-flex items-center gap-1.5 text-[13px] bg-brand-soft text-brand rounded-xl px-2.5 min-h-10 hover:bg-brand hover:text-white"
           >
-            Record payment{" "}
-            <ArrowRight className="max-[340px]:hidden" size={15} />
+            <span
+              className={`inline-flex items-center gap-1.5 ${preparing ? "invisible" : ""}`}
+            >
+              Record payment{" "}
+              <ArrowRight className="max-[340px]:hidden" size={15} />
+            </span>
+            {preparing && (
+              <span
+                role="status"
+                className="absolute inset-0 flex items-center justify-center gap-1.5"
+              >
+                <Spinner />
+                Opening…
+              </span>
+            )}
           </button>
         </div>
       )}

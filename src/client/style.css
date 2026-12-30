@@ -942,3 +942,20 @@ summary strong,
 .row-options .destructive:hover {
   background: #fff1f3;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .nest-progress {
+    width: 40%;
+    animation: nest-progress 1.3s ease-in-out infinite;
+  }
+}
+@keyframes nest-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Keep feedback legible when both the form and its submit button are disabled. */
+fieldset:disabled:has(button[aria-busy="true"]),
+button:disabled[aria-busy="true"] {
+  @apply opacity-100;
+}

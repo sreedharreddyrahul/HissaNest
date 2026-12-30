@@ -1,3 +1,4 @@
+import { Spinner } from "./loading.tsx";
 import { Activity, type Step } from "./chat-activity.tsx";
 import { readChat } from "./chat-stream.ts";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -46,6 +47,7 @@ const errors: Record<number, string> = {
 };
 export function NestChat({ stay, month, name, disabled }: Props) {
   const [config, setConfig] = useState<{ enabled: boolean }>();
+  const [checking, check] = useState(false);
   const [lines, setLines] = useState<Line[]>([]),
     [input, setInput] = useState(""),
     [busy, setBusy] = useState(false),
@@ -72,13 +74,22 @@ export function NestChat({ stay, month, name, disabled }: Props) {
     controller = useRef<AbortController | null>(null);
   useEffect(() => {
     const ac = new AbortController();
-    fetch("/api/chat", { signal: ac.signal, cache: "no-store" })
+    const timer = setTimeout(() => check(true), 150);
+    fetch("/api/chat", {
+      signal: AbortSignal.any([ac.signal, AbortSignal.timeout(20000)]),
+      cache: "no-store",
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (c?.enabled) setConfig(c);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        if (!ac.signal.aborted) check(false);
+      });
     return () => {
+      clearTimeout(timer);
       ac.abort();
       controller.current?.abort();
     };
@@ -90,7 +101,16 @@ export function NestChat({ stay, month, name, disabled }: Props) {
   }, [lines, busy, error, draft]);
   const latest = lines.at(-1);
   const current = latest?.role === "user" ? latest.steps?.at(-1) : undefined;
-  if (!config?.enabled) return null;
+  if (!config?.enabled)
+    return checking ? (
+      <span
+        role="status"
+        className="inline-flex gap-1.5 items-center text-muted text-caption"
+      >
+        <Spinner />
+        Checking Ask Nest…
+      </span>
+    ) : null;
   function clear() {
     setLines([]);
     setInput("");
@@ -294,7 +314,11 @@ export function NestChat({ stay, month, name, disabled }: Props) {
             {busy &&
               !draft.length &&
               (!current || current.result || current.error) && (
-                <p role="status" className="chat-working">
+                <p
+                  role="status"
+                  className="chat-working inline-flex items-center gap-2"
+                >
+                  <Spinner />
                   <span className="tool-shine">
                     {current?.result ? "Preparing answer…" : "Thinking…"}
                   </span>

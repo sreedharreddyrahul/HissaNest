@@ -1,3 +1,10 @@
+import {
+  labels,
+  type Operation,
+  PageActivity,
+  ProgressBar,
+  Spinner,
+} from "./loading.tsx";
 import { Nestmates } from "./nestmates.tsx";
 import { Button, Card } from "./ui.tsx";
 import "./tailwind.generated.css";
@@ -12,7 +19,7 @@ import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Profile } from "./profile.tsx";
 import { Logo } from "./logo.tsx";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { startAuthentication } from "@simplewebauthn/browser";
 import {
@@ -98,7 +105,7 @@ function App() {
     [days, edit] = useState(""),
     [original, baseline] = useState(""),
     [page, show] = useState("loading"),
-    [pending, wait] = useState(false),
+    [operation, wait] = useState<Operation>(),
     [error, warn] = useState(""),
     [code, invite] = useState(""),
     [note, notice] = useState("");
@@ -108,17 +115,20 @@ function App() {
     const timer = window.setTimeout(() => notice(""), 2000);
     return () => window.clearTimeout(timer);
   }, [note]);
-  function nav(x: string) {
+  function nav(x: string, preserveScroll = false) {
     if (x === "home" && incoming) clearInvitation();
-    window.scrollTo(0, 0);
+    if (!preserveScroll) window.scrollTo(0, 0);
     show(x);
     warn("");
     notice("");
     invite("");
   }
-  async function run(job: () => Promise<void>) {
-    if (pending) return;
-    wait(true);
+  const running = useRef(false);
+  const pending = !!operation;
+  async function run(job: () => Promise<void>, action: Operation = "update") {
+    if (running.current) return;
+    running.current = true;
+    wait(action);
     warn("");
     notice("");
     try {
@@ -139,7 +149,8 @@ function App() {
             : message,
         );
     } finally {
-      wait(false);
+      running.current = false;
+      wait(undefined);
     }
   }
   async function load(s: Nest, m: string) {
@@ -153,7 +164,7 @@ function App() {
     setMonth(m);
     edit(mine);
     baseline(mine);
-    nav("home");
+    nav("home", s.id === nest?.id && m === month && page === "home");
   }
   async function refresh(id?: string) {
     const all: Nest[] = await api({ action: "list" });
@@ -280,7 +291,7 @@ function App() {
     } else await refresh();
   }
   useEffect(() => {
-    void run(initialize);
+    void run(initialize, "initialize");
   }, []);
   useEffect(() => {
     function changed() {
@@ -294,10 +305,16 @@ function App() {
       type={submit ? "submit" : "button"}
       className="google-signin"
       disabled={pending || !google}
-      onClick={submit ? undefined : () => void run(startGoogle)}
+      onClick={submit ? undefined : () => void run(startGoogle, "signIn")}
     >
       <img src="/google.svg" alt="" width="20" height="20" />
-      {pending ? "Please wait…" : "Continue with Google"}
+      {operation === "signIn" ? (
+        <>
+          <Spinner /> Signing in…
+        </>
+      ) : (
+        "Continue with Google"
+      )}
     </button>
   );
   async function restore() {
@@ -335,7 +352,8 @@ function App() {
       <Button
         variant="secondary"
         disabled={pending}
-        onClick={() => void run(restore)}
+        loading={operation === "restore" && labels.restore}
+        onClick={() => void run(restore, "restore")}
       >
         Restore my Nest
       </Button>
@@ -345,44 +363,55 @@ function App() {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "");
-    void run(async () => {
-      if (page === "login") {
-        if (google) await startGoogle();
-      } else if (page === "accept" && incoming) {
-        await join(incoming.code);
-      } else if (page === "join") {
-        await showInvitation(field("code"));
-      } else if (page === "add" && nest) {
-        const role = field("role");
-        if (role !== "GUEST" && role !== "MEMBER") throw Error("Choose a role");
-        const result = await api({
-          action: "add",
-          stay: nest.id,
-          person: field("person"),
-          date: field("date"),
-          role,
-        });
-        await load(nest, month);
-        setTab("Nestmates");
-        invite(result.code);
-      } else if (page === "create") {
-        const result = await api({
-          action: "create",
-          name: field("name"),
-          locality: field("locality"),
-          person: field("person"),
-          date: field("date"),
-        });
-        await refresh(result.id);
-      }
-    });
+    void run(
+      async () => {
+        if (page === "login") {
+          if (google) await startGoogle();
+        } else if (page === "accept" && incoming) {
+          await join(incoming.code);
+        } else if (page === "join") {
+          await showInvitation(field("code"));
+        } else if (page === "add" && nest) {
+          const role = field("role");
+          if (role !== "GUEST" && role !== "MEMBER")
+            throw Error("Choose a role");
+          const result = await api({
+            action: "add",
+            stay: nest.id,
+            person: field("person"),
+            date: field("date"),
+            role,
+          });
+          await load(nest, month);
+          setTab("Nestmates");
+          invite(result.code);
+        } else if (page === "create") {
+          const result = await api({
+            action: "create",
+            name: field("name"),
+            locality: field("locality"),
+            person: field("person"),
+            date: field("date"),
+          });
+          await refresh(result.id);
+        }
+      },
+      page === "login"
+        ? "signIn"
+        : page === "join"
+          ? "check"
+          : page === "accept"
+            ? "join"
+            : "create",
+    );
   }
   const dirty = days !== original;
   const leave = () => !dirty || confirm("Discard unsaved dates?");
   function move(step: number) {
     const date = new Date(month + "-01T00:00Z");
     date.setUTCMonth(date.getUTCMonth() + step);
-    if (leave()) void run(() => load(nest!, date.toISOString().slice(0, 7)));
+    if (leave())
+      void run(() => load(nest!, date.toISOString().slice(0, 7)), "month");
   }
   const auth = page === "login";
   const titles: Record<string, string> = {
@@ -397,7 +426,7 @@ function App() {
     void run(async () => {
       await api({ action: "logout" });
       location.reload();
-    });
+    }, "signOut");
   // Keep the root empty until we can replace the initial splash with content or a retry.
   if (page === "loading" && !error) return null;
   const form =
@@ -521,16 +550,21 @@ function App() {
           {auth ? (
             googleButton(true)
           ) : (
-            <Button disabled={pending}>
-              {pending
-                ? "Please wait…"
-                : page === "add"
-                  ? "Create invitation"
-                  : page === "accept"
-                    ? "Accept invitation"
-                    : page === "join"
-                      ? "Review invitation"
-                      : titles[page]}
+            <Button
+              disabled={pending}
+              loading={
+                operation &&
+                ["create", "join", "check"].includes(operation) &&
+                labels[operation]
+              }
+            >
+              {page === "add"
+                ? "Create invitation"
+                : page === "accept"
+                  ? "Accept invitation"
+                  : page === "join"
+                    ? "Review invitation"
+                    : titles[page]}
               <ArrowRight size={17} />
             </Button>
           )}
@@ -642,6 +676,7 @@ function App() {
             )}
           </div>
         </header>
+        {operation && <ProgressBar label={labels[operation]} />}
         <main className="wrap" aria-busy={pending}>
           {feedback}
           {nests && !incoming && recoveryActions && (
@@ -668,29 +703,32 @@ function App() {
   };
   const post = async (data: LedgerCommand, message: string) => {
     let saved = false;
-    await run(async () => {
-      const target =
-        data.action === "recordPayment" ? data.month.slice(0, 7) : month;
-      try {
-        await api({
-          month: target + "-01",
-          revision: view.revision,
-          ...data,
-          stay: nest.id,
-        });
-        saved = true;
-        await load(nest, target);
-        notice(message);
-      } catch (e) {
-        if (saved)
-          throw Error("Saved. Refresh the page to see the latest balances.");
-        if (e instanceof RequestFailure && e.status >= 500)
-          throw Error(
-            "Could not confirm the update. Refresh and check the expense list before trying again.",
-          );
-        throw e;
-      }
-    });
+    await run(
+      async () => {
+        const target =
+          data.action === "recordPayment" ? data.month.slice(0, 7) : month;
+        try {
+          await api({
+            month: target + "-01",
+            revision: view.revision,
+            ...data,
+            stay: nest.id,
+          });
+          saved = true;
+          await load(nest, target);
+          notice(message);
+        } catch (e) {
+          if (saved)
+            throw Error("Saved. Refresh the page to see the latest balances.");
+          throw e;
+        }
+      },
+      data.action === "finalize" ||
+        data.action === "removeExpense" ||
+        data.action === "recordPayment"
+        ? data.action
+        : "save",
+    );
     return saved;
   };
   const calendar = (
@@ -738,7 +776,7 @@ function App() {
           setView({ ...view, revision: result.revision });
           baseline(days);
           notice("Availability saved");
-        })
+        }, "availability")
       }
     />
   );
@@ -827,56 +865,60 @@ function App() {
   );
 
   return (
-    <Workspace
-      key={nest.id}
-      photo={photo}
-      nest={nest}
-      nests={nests}
-      members={view.members}
-      ledger={view}
-      days={days}
-      month={month}
-      tab={tab}
-      busy={pending}
-      go={go}
-      open={open}
-      move={move}
-      post={post}
-      refreshExpenses={(silent = false) =>
-        run(async () => {
-          if (silent) {
-            // Preserve unsaved availability and its original conflict revision.
-            if (!dirty)
-              setView(
-                await api({
-                  action: "read",
-                  stay: nest.id,
-                  month: month + "-01",
-                }),
-              );
-            return;
-          }
-          await load(nest, month);
-          notice("Expenses refreshed");
-        })
-      }
-      change={(id) => {
-        if (leave())
-          void run(() =>
-            load(
-              nests.find((s) => s.id === id)!,
-              month,
-            ),
-          );
-      }}
-      recovery={recoveryActions}
-      signOut={signOut}
-      calendar={calendar}
-      nestmates={nestmates}
-      art={<Illustration />}
-      feedback={feedback}
-      overlay={form}
-    />
+    <PageActivity.Provider value={operation}>
+      <Workspace
+        key={nest.id}
+        photo={photo}
+        nest={nest}
+        nests={nests}
+        members={view.members}
+        ledger={view}
+        days={days}
+        month={month}
+        tab={tab}
+        busy={pending}
+        go={go}
+        open={open}
+        move={move}
+        post={post}
+        refreshExpenses={(silent = false) =>
+          run(async () => {
+            if (silent) {
+              // Preserve unsaved availability and its original conflict revision.
+              if (!dirty)
+                setView(
+                  await api({
+                    action: "read",
+                    stay: nest.id,
+                    month: month + "-01",
+                  }),
+                );
+              return;
+            }
+            await load(nest, month);
+            notice("Expenses refreshed");
+          }, "refresh")
+        }
+        change={(id) => {
+          if (leave())
+            void run(
+              () =>
+                load(
+                  nests.find((s) => s.id === id)!,
+                  month,
+                ),
+              "initialize",
+            );
+        }}
+        recovery={recoveryActions}
+        signOut={signOut}
+        calendar={calendar}
+        nestmates={nestmates}
+        art={<Illustration />}
+        feedback={feedback}
+        overlay={form}
+      />
+    </PageActivity.Provider>
   );
 }
 import { Connected } from "./connected.tsx";

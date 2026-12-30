@@ -1,3 +1,4 @@
+import { LoadingState } from "./loading.tsx";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { Staff, StaffLink } from "../contracts/staff.ts";
@@ -14,9 +15,10 @@ export function useStaffList(stay: string, month: string) {
     [error, fail] = useState(false),
     [attempt, retry] = useState(0);
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
     fail(false);
-    api({ action: "staffList", stay, month })
+    api({ action: "staffList", stay, month }, controller.signal)
       .then((data) => {
         if (live) set(data);
       })
@@ -24,6 +26,7 @@ export function useStaffList(stay: string, month: string) {
         if (live) fail(true);
       });
     return () => {
+      controller.abort();
       live = false;
     };
   }, [stay, month, attempt]);
@@ -57,6 +60,7 @@ export function LinkDialog({
     [method, choose] = useState(link?.method ?? ""),
     [busy, wait] = useState(false),
     [message, warn] = useState("");
+  const [unlinking, unlinkMode] = useState(false);
   const person = rows?.find((r) => r.id === id);
   const bill = person && salary ? statement(person, salary) : null;
   const remaining =
@@ -71,6 +75,7 @@ export function LinkDialog({
     method;
   async function save(unlink: boolean) {
     if (busy || (!unlink && !permitted)) return;
+    unlinkMode(unlink);
     wait(true);
     warn("");
     try {
@@ -132,7 +137,9 @@ export function LinkDialog({
               Unable to load staff. Retry
             </Button>
           ) : !rows ? (
-            <small>Loading staff…</small>
+            <small>
+              <LoadingState>Loading staff…</LoadingState>
+            </small>
           ) : !rows.length ? (
             <small>
               Add a profile in Nest Staff before linking this expense.
@@ -210,6 +217,7 @@ export function LinkDialog({
                     link.method === method
                   )
                 }
+                loading={busy && !unlinking && "Linking…"}
                 onClick={() => save(false)}
               >
                 {link ? "Update link" : "Link expense"}
@@ -219,6 +227,7 @@ export function LinkDialog({
           {link && (
             <Button
               variant="remove"
+              loading={busy && unlinking && "Unlinking…"}
               disabled={busy}
               onClick={() => {
                 if (

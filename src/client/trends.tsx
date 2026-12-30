@@ -1,6 +1,7 @@
+import { LoadingState } from "./loading.tsx";
 import { Budgets, type BudgetModel } from "./budgets.tsx";
 import { Button, Card, Row, Segments } from "./ui.tsx";
-import { useEffect, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { ChevronDown, CircleHelp } from "lucide-react";
 import { indiaToday, type Expense } from "../domain/ledger.ts";
 import {
@@ -297,13 +298,17 @@ export function Trends({
   const today = indiaToday();
   const future = month > today.slice(0, 7);
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
     if (future || month === "2000-01") {
       load([]);
       return;
     }
     load(undefined);
-    api({ action: "read", stay: nest, month: before + "-01" }).then(
+    api(
+      { action: "read", stay: nest, month: before + "-01" },
+      controller.signal,
+    ).then(
       (v) => {
         if (live) load(v.expenses);
       },
@@ -312,19 +317,21 @@ export function Trends({
       },
     );
     return () => {
+      controller.abort();
       live = false;
     };
   }, [before, month, nest, retry, expenses, future]);
   const personal = scope === "Personal";
-  const trend = (s: SpendingScope) =>
-    spendingTrend(
-      month,
-      today,
-      projectionExpenses(expenses, s, me),
-      prior ? projectionExpenses(prior, s, me) : null,
-    );
-  const mine = trend("Personal");
-  const shared = guest ? null : trend("Nest");
+  const [mine, shared] = useMemo(() => {
+    const trend = (s: SpendingScope) =>
+      spendingTrend(
+        month,
+        today,
+        projectionExpenses(expenses, s, me),
+        prior ? projectionExpenses(prior, s, me) : null,
+      );
+    return [trend("Personal"), guest ? null : trend("Nest")] as const;
+  }, [month, today, expenses, me, prior, guest]);
   const meters = (
     <Budgets
       model={budgets}
@@ -423,7 +430,9 @@ export function Trends({
                     </Button>
                   </div>
                 ) : prior === undefined ? (
-                  <small>Loading comparison…</small>
+                  <small>
+                    <LoadingState>Loading comparison…</LoadingState>
+                  </small>
                 ) : t.forecast !== null ? (
                   <details className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
                     <summary>
