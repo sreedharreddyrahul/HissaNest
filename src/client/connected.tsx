@@ -7,6 +7,16 @@ import { Logo } from "./logo.tsx";
 import { invitationCode, invitationURL } from "./invitations.ts";
 import { api } from "./api.ts";
 const permissions: Record<string, string> = {
+  "bills:read":
+    "Recurring schedules, invoice dates, amounts and payment status",
+  "staff:read": "Staff names, roles and employment status",
+  "staff:salary:read":
+    "Salary statements and outstanding amounts with staff access",
+  "staff:attendance:read": "Daily attendance with staff access",
+  "alerts:read": "Reminders and dues for permitted bills and salaries",
+  "bills:write": "Propose invoice updates, payments and expense links",
+  "staff:salary:write": "Propose salary payments and expense link changes",
+  "staff:attendance:write": "Propose attendance changes",
   "members:remove": "Propose removing a Nestmate with no outstanding balance",
   "budgets:read":
     "Your private budget and eligible Nest limits and suggestions",

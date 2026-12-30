@@ -25,6 +25,11 @@ export function gateway(
     "availability:read",
     "reports:read",
     "history:read",
+    "bills:read",
+    "staff:read",
+    "staff:salary:read",
+    "staff:attendance:read",
+    "alerts:read",
     "budgets:read",
   ];
   if (process.env.MCP_WRITES_ENABLED === "true")
@@ -36,6 +41,9 @@ export function gateway(
       "onboarding:write",
       "members:write",
       "members:remove",
+      "bills:write",
+      "staff:salary:write",
+      "staff:attendance:write",
       "budgets:write",
       "months:finalize",
       "settlements:undo",

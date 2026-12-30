@@ -23,6 +23,7 @@ export async function billAction(
   account: string,
   b: BillRequest,
   check: Check,
+  paymentId?: string,
 ) {
   const { stay } = b,
     today = indiaToday();
@@ -102,7 +103,8 @@ export async function billAction(
       );
       check(changed.length, 409);
     } else {
-      const expense = b.action === "billPay" ? randomUUID() : b.expense;
+      const expense =
+        b.action === "billPay" ? (paymentId ?? randomUUID()) : b.expense;
       if (b.action === "billPay") {
         check(b.amount === o.amount, 409);
         await mutate(

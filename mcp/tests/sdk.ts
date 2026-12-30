@@ -17,7 +17,7 @@ export async function verifyClient(
     assert.deepEqual(client.getServerCapabilities()?.resources, {});
     const { resources } = await client.listResources();
     const { resourceTemplates } = await client.listResourceTemplates();
-    assert.equal(resourceTemplates.length, fullAccess ? 18 : 8);
+    assert.equal(resourceTemplates.length, fullAccess ? 24 : 8);
     assert.ok(resources.some((r) => r.uri === "hissanest://merchants"));
     assert.ok(resources.some((r) => r.uri.endsWith("/expenses")));
     assert.equal(
@@ -33,10 +33,10 @@ export async function verifyClient(
       code: -32602,
     });
     const { tools } = await client.listTools();
-    assert.equal(tools.length, fullAccess ? 39 : 11);
+    assert.equal(tools.length, fullAccess ? 55 : 11);
     assert.equal(
       tools.filter((t) => t.annotations?.readOnlyHint).length,
-      fullAccess ? 22 : 11,
+      fullAccess ? 31 : 11,
     );
     const response = await client.callTool({
       name: "list_stays",

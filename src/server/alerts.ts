@@ -18,13 +18,26 @@ export async function reconcileAlerts(
   stay: string,
   today = indiaToday(),
 ) {
+  const bills = await billAlerts(q, stay, today);
+  const salaries = await salaryAlerts(q, stay, today, true);
+  return [...salaries, ...bills].sort(
+    (a, b) =>
+      Number(a.resolved) - Number(b.resolved) ||
+      (a.resolved ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)),
+  );
+}
+export async function salaryAlerts(
+  q: Query,
+  stay: string,
+  today: string,
+  persist = false,
+) {
   const month = period(today);
   const floors = await q(
     'SELECT id,"alertsFrom"::text AS first FROM "NestStaff" WHERE "stayId"=$1',
     [stay],
   );
-  const bills = await billAlerts(q, stay, today);
-  if (!floors.length) return bills;
+  if (!floors.length) return [];
   const first = new Map<string, string>(floors.map((r) => [r.id, r.first]));
   const existing = await q(
     `SELECT reference,period::text,due::text,("resolvedAt" AT TIME ZONE 'Asia/Kolkata')::date::text AS resolved
@@ -58,7 +71,7 @@ export async function reconcileAlerts(
         continue;
       stale.delete(key);
       const due = resolved ? old!.due : deadline;
-      if (!old || old.due !== due || !!old.resolved !== resolved)
+      if (persist && (!old || old.due !== due || !!old.resolved !== resolved))
         await q(
           `INSERT INTO "NestAlert" ("stayId",kind,reference,period,due,"resolvedAt")
  VALUES ($1,'salary',$2,$3,$4,CASE WHEN $5 THEN now() END)
@@ -80,16 +93,13 @@ export async function reconcileAlerts(
       });
     }
   }
-  for (const a of stale.values())
-    await q(
-      `DELETE FROM "NestAlert" WHERE "stayId"=$1 AND kind='salary' AND reference=$2 AND period=$3`,
-      [stay, a.reference, a.period],
-    );
-  return [...result, ...bills].sort(
-    (a, b) =>
-      Number(a.resolved) - Number(b.resolved) ||
-      (a.resolved ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)),
-  );
+  if (persist)
+    for (const a of stale.values())
+      await q(
+        `DELETE FROM "NestAlert" WHERE "stayId"=$1 AND kind='salary' AND reference=$2 AND period=$3`,
+        [stay, a.reference, a.period],
+      );
+  return result;
 }
 
 export async function refreshAlerts(tx: Transaction) {

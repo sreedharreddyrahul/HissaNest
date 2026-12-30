@@ -1,3 +1,4 @@
+import { indiaToday } from "../../src/domain/ledger.ts";
 import { verifyClient } from "../../mcp/tests/sdk.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -337,7 +338,7 @@ async function exerciseMcp(production: boolean) {
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize budgets:read budgets:write reports:read history:read members:remove",
+            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize budgets:read budgets:write reports:read history:read members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read",
           )
         )()
       ).json()
@@ -370,7 +371,7 @@ async function exerciseMcp(production: boolean) {
       entry,
     );
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
-    assert.equal(tools.length, 39);
+    assert.equal(tools.length, 55);
     for (const tool of tools) {
       const field = tool.inputSchema.properties.month;
       if (!field) continue;
@@ -389,6 +390,8 @@ async function exerciseMcp(production: boolean) {
         .map((t: any) => t.name)
         .sort(),
       [
+        "request_unlink_bill_expense",
+        "request_update_staff_expense_link",
         "request_availability_update",
         "request_record_payment",
         "request_update_expense",
@@ -406,14 +409,14 @@ async function exerciseMcp(production: boolean) {
     );
     assert.equal(
       tools.filter((t: any) => !t.annotations.readOnlyHint).length,
-      17,
+      24,
     );
     assert.ok(
       (await write("list_merchants", {})).merchants.some(
         (m: any) => m.id === "netflix",
       ),
     );
-    assert.equal(new Set(tools.map((t: any) => t.name)).size, 39);
+    assert.equal(new Set(tools.map((t: any) => t.name)).size, 55);
     assert.ok((await call("list_merchants")).merchants.length);
     assert.equal((await call("get_budgets", month)).code, "FORBIDDEN");
     assert.equal(
@@ -767,7 +770,7 @@ async function exerciseMcp(production: boolean) {
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write expenses:delete members:write budgets:read budgets:write reports:read history:read members:remove",
+            "stays:read ledger:read availability:read expenses:write expenses:delete members:write budgets:read budgets:write reports:read history:read members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read",
             hosted.id,
           )
         )()
@@ -786,6 +789,25 @@ async function exerciseMcp(production: boolean) {
     await unavailable(visitorToken, guestUri + "/spending/Nest/categories");
     const asGuest = (name: string, args: object) =>
       call(name, args, visitorToken);
+    assert.ok(
+      !(await rpcResult(visitorToken, "resources/list")).result.resources.some(
+        (r: { uri: string }) => /\/(bills|staff|alerts|dues)(\/|$)/.test(r.uri),
+      ),
+    );
+    for (const name of [
+      "list_recurring_bills",
+      "list_nest_staff",
+      "get_pending_dues",
+      "list_alerts",
+    ])
+      assert.equal(
+        (await asGuest(name, { stayId: hosted.id })).code,
+        "FORBIDDEN",
+      );
+    await unavailable(
+      visitorToken,
+      "hissanest://nests/" + hosted.id + "/staff",
+    );
     const roster = (await asGuest("list_housemates", visit)).members;
     assert.equal(roster.length, 2);
     assert.equal(
@@ -1221,7 +1243,7 @@ async function exerciseMcp(production: boolean) {
     const metadata = await disabled(
       new Request(origin + "/.well-known/oauth-authorization-server"),
     );
-    assert.equal((await metadata.json()).scopes_supported.length, 6);
+    assert.equal((await metadata.json()).scopes_supported.length, 11);
     const pageIds = [
       stayId,
       other.id,
@@ -1257,6 +1279,302 @@ async function exerciseMcp(production: boolean) {
       ).error.code,
       -32602,
     );
+    // A separate Nest and OAuth grant keep the settlement fixture independent.
+    {
+      const { id: stayId } = await create("Resident tools");
+      const today = indiaToday(),
+        month = today.slice(0, 7) + "-01",
+        base = { stayId },
+        m = { stayId, month };
+      const all = (
+        await (
+          await (
+            await grant(
+              "stays:read ledger:read expenses:write bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read",
+              stayId,
+            )
+          )()
+        ).json()
+      ).access_token;
+      const onlyBills = (
+        await (
+          await (
+            await grant("stays:read bills:read alerts:read", stayId)
+          )()
+        ).json()
+      ).access_token;
+      const run = (tool: string, args: object = base) => call(tool, args, all);
+      const propose = async (tool: string, args: object) => {
+        const input = { ...args, idempotencyKey: randomUUID() };
+        const result = await run(tool, input);
+        assert.equal(result.status, "PENDING", JSON.stringify(result));
+        assert.deepEqual(await run(tool, input), result);
+        const review = await decide("review", result.changeId);
+        assert.doesNotMatch(JSON.stringify(review), /SECRET/);
+        return result.changeId;
+      };
+      const approve = async (tool: string, args: object) => {
+        const changeId = await propose(tool, args);
+        const result = await decide("approve", changeId);
+        assert.equal(result.status, "APPLIED", JSON.stringify(result));
+        assert.deepEqual(await run("get_change_status", { changeId }), result);
+        return result.receipt;
+      };
+      const awayId = randomUUID(),
+        visitorId = randomUUID();
+      await tx(async (q) => {
+        await q(
+          `INSERT INTO "StayMember" ("stayId",id,"displayName") VALUES ($1,$2,'Away'),($1,$3,'Guest')`,
+          [stayId, awayId, visitorId],
+        );
+        await q(
+          `INSERT INTO "MembershipPeriod" ("stayId","memberId","startsOn",responsibility) VALUES ($1,$2,$4,'MEMBER'),($1,$3,$4,'GUEST')`,
+          [stayId, awayId, visitorId, month],
+        );
+        await q(
+          `INSERT INTO "AvailabilityDay" ("stayId","memberId","periodStart",day,presence) VALUES ($1,$2,$3,$4,'AWAY')`,
+          [stayId, awayId, month, today],
+        );
+      });
+      const billId = randomUUID(),
+        staffId = randomUUID();
+      await tx(async (q) => {
+        await q(
+          'INSERT INTO "RecurringBill" ("stayId",id,profile) VALUES ($1,$2,$3)',
+          [
+            stayId,
+            billId,
+            {
+              kind: "ELECTRICITY",
+              merchant: "bescom",
+              name: "Meter",
+              account: "SECRET001",
+              first: today,
+              interval: 1,
+              amount: null,
+              notes: "SECRET",
+            },
+          ],
+        );
+        await q(
+          'INSERT INTO "NestStaff" ("stayId",id,profile,start_date,"alertsFrom") VALUES ($1,$2,$3,$4,$5)',
+          [
+            stayId,
+            staffId,
+            {
+              name: "Alex",
+              roles: ["Cooking", "Cleaning"],
+              phone: "SECRET",
+              notes: "SECRET",
+              due: 1,
+            },
+            month,
+            month,
+          ],
+        );
+        await q(
+          'INSERT INTO "StaffSalary" ("stayId",staff,month,amount) VALUES ($1,$2,$3,5000)',
+          [stayId, staffId, month],
+        );
+      });
+      const root = "hissanest://nests/" + stayId + "/";
+      for (const path of [
+        "bills",
+        "bills/" + month,
+        "staff",
+        "staff/" + month,
+        "dues",
+        "alerts",
+      ]) {
+        const data = await readResource(all, root + path);
+        assert.doesNotMatch(
+          JSON.stringify(data),
+          /SECRET|account|phone|notes|photo/,
+        );
+        await unavailable(token, root + path);
+      }
+      assert.equal((await run("list_nest_staff")).staff.length, 1);
+      assert.equal((await run("list_recurring_bills")).schedules.length, 1);
+      assert.equal((await run("list_bill_invoices", m)).invoices.length, 1);
+      assert.equal((await run("get_pending_dues")).knownTotalPaise, 5000);
+      assert.equal((await run("get_pending_dues")).unknownCount, 1);
+      assert.equal(
+        (await call("get_pending_dues", base, onlyBills)).knownTotalPaise,
+        0,
+      );
+      assert.equal(
+        (await call("list_nest_staff", base, onlyBills)).code,
+        "FORBIDDEN",
+      );
+      assert.equal((await run("list_alerts")).alerts.length, 2);
+      assert.equal(
+        (await run("list_alerts", { stayId: other.id })).code,
+        "NOT_FOUND",
+      );
+      for (const table of ["BillOccurrence", "NestAlert"])
+        assert.equal(
+          (
+            await tx((q) =>
+              q(`SELECT 1 FROM "${table}" WHERE "stayId"=$1`, [stayId]),
+            )
+          ).length,
+          0,
+        );
+      const cycle = { stayId, billId, period: month },
+        versioned = { ...cycle, scheduleVersion: 1, version: 1 };
+      assert.equal(
+        (await run("preview_bill_payment", { ...cycle, date: today })).code,
+        "PRECONDITION_FAILED",
+      );
+      const update = {
+        ...versioned,
+        due: today,
+        issued: today,
+        amountPaise: 2001,
+      };
+      await tx((q) =>
+        q(
+          `INSERT INTO "BillOccurrence" ("stayId",bill,period,profile,due,number) SELECT "stayId",id,$3,profile,$4,'SECRET-INVOICE' FROM "RecurringBill" WHERE "stayId"=$1 AND id=$2`,
+          [stayId, billId, month, today],
+        ),
+      );
+      const stale = await propose("request_update_bill_invoice", update);
+      await approve("request_update_bill_invoice", update);
+      assert.equal((await decide("approve", stale)).status, "STALE");
+      assert.equal((await run("get_bill_invoice", cycle)).invoice.version, 2);
+      assert.equal(
+        (
+          await tx((q) =>
+            q(
+              'SELECT number FROM "BillOccurrence" WHERE "stayId"=$1 AND period=$2',
+              [stayId, month],
+            ),
+          )
+        )[0].number,
+        "SECRET-INVOICE",
+      );
+      assert.doesNotMatch(
+        JSON.stringify(await run("get_bill_invoice", cycle)),
+        /SECRET/,
+      );
+      const preview = await run("preview_bill_payment", {
+        ...cycle,
+        date: today,
+      });
+      assert.deepEqual(Object.values(preview.shares).sort(), [1000, 1001]);
+      assert.ok(preview.shares[awayId]);
+      assert.equal(preview.shares[visitorId], undefined);
+      const payment = {
+        ...versioned,
+        version: 2,
+        month,
+        revision: 0,
+        date: today,
+        amountPaise: 2001,
+      };
+      const receipt = await approve("request_record_bill_payment", payment);
+      assert.ok(receipt.expenseId);
+      const link = {
+        ...versioned,
+        month,
+        revision: 1,
+        expenseId: receipt.expenseId,
+      };
+      await approve("request_unlink_bill_expense", { ...link, version: 3 });
+      assert.equal((await run("get_bill_invoice", cycle)).invoice.paid, false);
+      await approve("request_link_bill_expense", { ...link, version: 4 });
+      assert.equal((await run("get_bill_invoice", cycle)).invoice.paid, true);
+      const mark = { stayId, staffId, date: today, status: "Present" };
+      const conflict = await propose("request_mark_staff_attendance", {
+        ...mark,
+        status: "Leave",
+      });
+      await approve("request_mark_staff_attendance", mark);
+      assert.equal((await decide("approve", conflict)).status, "STALE");
+      assert.equal(
+        (await run("get_staff_attendance", { ...m, staffId })).counts.Present,
+        1,
+      );
+      const association = {
+        staffId,
+        period: month,
+        version: 1,
+        method: "Cash",
+      };
+      const salary = {
+        ...m,
+        ...association,
+        date: today,
+        amountPaise: 3000,
+        revision: 1,
+      };
+      const partial = await approve("request_record_staff_payment", salary);
+      assert.ok(partial.expenseId);
+      const salaryLink = { ...m, revision: 2, expenseId: partial.expenseId };
+      await approve("request_update_staff_expense_link", {
+        ...salaryLink,
+        next: null,
+      });
+      await approve("request_update_staff_expense_link", {
+        ...salaryLink,
+        next: association,
+      });
+      assert.equal(
+        (await run("get_staff_salary_statement", m)).statements[0].pendingPaise,
+        2000,
+      );
+      assert.equal(
+        (
+          await run("request_record_staff_payment", {
+            ...salary,
+            revision: 2,
+            idempotencyKey: randomUUID(),
+          })
+        ).code,
+        "PRECONDITION_FAILED",
+      );
+      await approve("request_record_staff_payment", {
+        ...salary,
+        amountPaise: 2000,
+        revision: 2,
+      });
+      assert.equal((await run("list_alerts")).alerts.length, 0);
+      assert.equal(
+        (await run("list_alerts", { ...base, resolved: true })).alerts.length,
+        2,
+      );
+      const recorded = (await run("list_expenses", m)).expenses;
+      assert.equal(recorded.length, 3);
+      assert.deepEqual(
+        recorded.find(
+          (e: { expenseId: string }) => e.expenseId === receipt.expenseId,
+        ).shares,
+        preview.shares,
+      );
+      const denied = await propose("request_mark_staff_attendance", {
+        ...mark,
+        status: null,
+      });
+      await tx((q) =>
+        q(
+          `UPDATE mcp_grant SET scopes=array_remove(scopes,'staff:attendance:write') WHERE id=(SELECT grant_id FROM mcp_change WHERE id=$1)`,
+          [denied],
+        ),
+      );
+      assert.equal(
+        (await post("/oauth/consent", { action: "approve", id: denied }))
+          .status,
+        403,
+      );
+      assert.equal(
+        (await run("get_change_status", { changeId: denied })).code,
+        "NOT_FOUND",
+      );
+      assert.equal(
+        (await run("get_staff_attendance", { ...m, staffId })).counts.Present,
+        1,
+      );
+    }
     const historyUri = "hissanest://nests/" + stayId + "/history";
     const historyPage = await readResource(access, historyUri);
     assert.ok(historyPage.nextUri?.startsWith(historyUri + "?before="));

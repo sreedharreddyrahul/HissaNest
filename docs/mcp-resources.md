@@ -43,3 +43,16 @@ Append these paths to `hissanest://nests/{stayId}/months/{month}/` for monthly d
 | `payments`, `credits`, `breakdown`, `spending/people`, `spending/{scope}/categories`, `spending/{scope}/trends` | reports:read and ledger:read |
 
 Use `Personal` or `Nest` for scope. Guests can only use Personal. The breakdown covers the caller. The Nest index needs stays:read, merchants need ledger:read, outstanding months need reports:read and ledger:read, and history needs history:read. All requests require an active grant. Reads reuse [tool permissions and visibility rules](mcp-tools.md). Invalid or inaccessible URIs return the same JSON-RPC error code, -32602. No resource reads arbitrary URLs or files.
+
+## Optional resident resources on Dev
+
+Append each path directly to `hissanest://nests/{stayId}/`. All require stays:read, a selected Nest and current resident status. Read tools and resources enforce the [same permissions](mcp-tools.md#resident-tools).
+
+| Path | Additional scopes |
+|---|---|
+| `bills`, `bills/{month}` | bills:read |
+| `staff` | staff:read |
+| `staff/{month}` | staff:read and staff:salary:read |
+| `alerts`, `dues` | alerts:read plus bills or salary access, limited to those domains |
+
+For example, `hissanest://nests/{stayId}/bills/2026-12` returns December invoices. Unknown amounts are counted separately in dues.

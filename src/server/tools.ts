@@ -1,3 +1,4 @@
+import { residentReads, readResident, canReadAlerts } from "./mcp-resident.ts";
 import { monthInput, monthHint, invalidInput } from "./mcp-input.ts";
 import {
   changeTools,
@@ -73,20 +74,22 @@ function tool(
 ) {
   const args = object(input),
     result = object(
-      [
-        "list_stays",
-        "list_merchants",
-        "get_change_history",
-        "get_outstanding_months",
-      ].includes(name)
-        ? output
-        : {
-            stayId: id,
-            month: z.string().regex(/^20\d{2}-(?:0[1-9]|1[0-2])-01$/),
-            revision: z.int(),
-            locked: z.boolean(),
-            ...output,
-          },
+      residentReads.some(([n]) => n === name)
+        ? { stayId: id, ...output }
+        : [
+              "list_stays",
+              "list_merchants",
+              "get_change_history",
+              "get_outstanding_months",
+            ].includes(name)
+          ? output
+          : {
+              stayId: id,
+              month: z.string().regex(/^20\d{2}-(?:0[1-9]|1[0-2])-01$/),
+              revision: z.int(),
+              locked: z.boolean(),
+              ...output,
+            },
     );
   return {
     permissions,
@@ -105,6 +108,7 @@ const reports = [ledger, "reports:read"];
 const scope = z.enum(["Personal", "Nest"]);
 const scopedMonth = { ...month, scope };
 const tools = [
+  ...residentReads.map((spec) => tool(...spec)),
   tool(
     "get_budgets",
     "Effective private and eligible Nest limits and suggested amounts in paise.",
@@ -453,7 +457,8 @@ const fail = (code = "INVALID_INPUT"): never => {
 export function allowedReads(g: Grant) {
   return tools.filter(
     (t) =>
-      t.permissions.every((x) => g.scopes.includes(x)) ||
+      (t.permissions.every((x) => g.scopes.includes(x)) &&
+        (!t.permissions.includes("alerts:read") || canReadAlerts(g))) ||
       (t.definition.name === "list_merchants" && g.scopes.includes(ledger)),
   );
 }
@@ -519,6 +524,11 @@ export async function execute(
   }
   const { stayId, month } = a;
   const me = accessible.find((s) => s.id === stayId)?.me ?? fail("NOT_FOUND");
+  if (residentReads.some(([n]) => n === name))
+    return t.result.parse({
+      stayId,
+      ...(await readResident(q, g, name, a, page)),
+    });
   if (name === "get_change_history") {
     const rows = responses.history.parse(
       await nestAction(

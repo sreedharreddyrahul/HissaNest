@@ -1,3 +1,10 @@
+import {
+  residentChanges,
+  residentPlan,
+  residentAction,
+  applyResident,
+} from "./mcp-resident-changes.ts";
+import { currentResident } from "./mcp-resident.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -36,6 +43,9 @@ export const writeScopes = [
   "onboarding:write",
   "members:write",
   "members:remove",
+  "bills:write",
+  "staff:salary:write",
+  "staff:attendance:write",
   "budgets:write",
   "months:finalize",
   "settlements:undo",
@@ -64,7 +74,7 @@ const standard = [
   {
     name: "request_add_expense",
     description:
-      "Propose a bill paid by you. Record Cook, Maid and Staff salary payments in the HissaNest app only. Use list_merchants. Omit participantIds for common bills, otherwise specify all participants.",
+      "Propose a bill paid by you. Use request_record_staff_payment for staff salaries when available, otherwise use the app. Use list_merchants. Omit participantIds for common bills, otherwise specify all participants.",
     permissions: expenseScopes,
     args: z.strictObject(bill),
   },
@@ -210,7 +220,7 @@ const extra = [
     args: z.strictObject({ ...base, paymentId: id }),
   },
 ] as const;
-const changes = [...standard, ...extra];
+const changes = [...standard, ...extra, ...residentChanges];
 const result = z.strictObject({
   changeId: id,
   status: z.enum(["PENDING", "APPLIED", "REJECTED", "STALE", "EXPIRED"]),
@@ -262,6 +272,8 @@ export function changeTools(g: Grant) {
         openWorldHint: false,
         idempotentHint: true,
         destructiveHint: [
+          "request_unlink_bill_expense",
+          "request_update_staff_expense_link",
           "request_remove_expense",
           "request_remove_nestmate",
           "request_set_personal_budget",
@@ -483,18 +495,23 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
 type Effects = {
   title: string;
   details: string[];
-  action: Parameters<typeof nestAction>[2] | { action: "enterInvitation" };
+  action:
+    | Parameters<typeof applyResident>[2]
+    | Parameters<typeof nestAction>[2]
+    | { action: "enterInvitation" };
 };
 type LabelArgs<T> = T extends { name: infer N; args: infer S extends z.ZodType }
   ? z.infer<S> & { tool: N }
   : never;
-type ChangeArgs = LabelArgs<(typeof changes)[number]>;
+type ChangeArgs = LabelArgs<(typeof standard)[number] | (typeof extra)[number]>;
 async function plan(
   q: Query,
   g: Grant,
   name: string,
   parsed: z.infer<(typeof changes)[number]["args"]>,
 ): Promise<Effects> {
+  if (residentChanges.some((t) => t.name === name))
+    return residentPlan(q, g, name, parsed);
   const a = { ...parsed, tool: name } as ChangeArgs;
   if (a.tool === "request_create_stay" && "locality" in a)
     return {
@@ -776,6 +793,8 @@ export async function requestChange(
       row && available(g).some((t) => t.name === row.tool),
       "NOT_FOUND",
     );
+    if (residentChanges.some((t) => t.name === row.tool))
+      await currentResident(q, g, row.args.stayId);
     return summary(row, origin);
   }
   requireValue("idempotencyKey" in parsed.data);
@@ -789,6 +808,8 @@ export async function requestChange(
       prior.tool === name && isDeepStrictEqual(prior.args, a),
       "KEY_CONFLICT",
     );
+    if (residentChanges.some((t) => t.name === name))
+      await currentResident(q, g, prior.args.stayId);
     return summary(prior, origin);
   }
   const effects = await plan(q, g, name, a);
@@ -823,6 +844,8 @@ export async function reviewChange(
     tool && tool.permissions.every((p) => g.scopes.includes(p)),
     "FORBIDDEN",
   );
+  if (decision === "review" && residentChanges.some((t) => t.name === row.tool))
+    await currentResident(q, g, row.args.stayId);
   if (summary(row, origin).status !== "PENDING") return summary(row, origin);
   let invitationCode: string | undefined;
   if (decision === "review")
@@ -865,7 +888,9 @@ export async function reviewChange(
                 .parse(invitation),
             }
           : current.action;
-      const applied = await nestAction(q, account, action, target);
+      const applied = residentAction(action)
+        ? await applyResident(q, account, action)
+        : await nestAction(q, account, action, target);
       if (action.action === "add" || action.action === "invite")
         invitationCode = responses.invite.parse(applied).code;
       status = "APPLIED";
@@ -881,7 +906,9 @@ export async function reviewChange(
               )[0]?.revision
             : undefined,
         appliedAt: new Date().toISOString(),
-        expenseId: target?.id,
+        expenseId:
+          target?.id ??
+          ("expenseId" in applied ? applied.expenseId : undefined),
       };
     }
   }

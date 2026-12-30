@@ -24,15 +24,16 @@ export const coveredElsewhere = `(o.profile->>'account' <> '' AND EXISTS (
  AND ${connection("paid.profile")} = ${connection("o.profile")}))`;
 
 // Always add intervals to the original date so February never shifts March.
-export async function generateBills(q: Query, stay: string, today: string) {
-  await q(
-    `INSERT INTO "BillOccurrence" ("stayId",bill,period,profile,due,amount)
- SELECT "stayId",id,date_trunc('month',d)::date,profile,d::date,(profile->>'amount')::int
+export const scheduledBills = ` SELECT "stayId",id,date_trunc('month',d)::date,profile,d::date,(profile->>'amount')::int
  FROM "RecurringBill" r CROSS JOIN LATERAL (
  SELECT (profile->>'first')::date + make_interval(months=>n*(profile->>'interval')::int) d
  FROM generate_series(0, greatest(0,((extract(year from $2::date)-extract(year from (profile->>'first')::date))*12+
  extract(month from $2::date)-extract(month from (profile->>'first')::date)+1)::int)/(profile->>'interval')::int) n
- ) dates WHERE "stayId"=$1 AND NOT archived
+ ) dates WHERE "stayId"=$1 AND NOT archived`;
+export async function generateBills(q: Query, stay: string, today: string) {
+  await q(
+    `INSERT INTO "BillOccurrence" ("stayId",bill,period,profile,due,amount)
+ ${scheduledBills}
  ON CONFLICT DO NOTHING`,
     [stay, today],
   );

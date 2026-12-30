@@ -28,7 +28,7 @@ Every request requires a unique idempotencyKey. The first four and all rows with
 
 Budget changes use a server-side snapshot in place of a ledger revision. A conflicting change makes approval stale. Limits range from 1 to 1,000,000,000,000 paise. Set recurring to false for one month or true to replace the default from this month forward, including the starting month's override. Recurring changes cannot start in the past. Finalized months are locked.
 
-Adding an expense, creating or joining a Nest and inviting a new person have destructiveHint false. All other proposals have destructiveHint true. All proposals require confirmation. New memberships require new consent for external access.
+Adding an expense, creating or joining a Nest and inviting a new person have destructiveHint false. The other legacy proposals have destructiveHint true. Among the resident tools, unlinking a bill or changing a salary link has destructiveHint true. All proposals require confirmation. New memberships require new consent for external access.
 
 Use `list_merchants` with empty arguments and ledger:read to look up merchant IDs. The merchant determines the category. Common bills include SOCIETY_MAINTENANCE. Amount-only payments may carry forward credit. Use `get_change_status` with changeId on the same connection. No MCP tool confirms changes or sends money.
 
@@ -42,7 +42,7 @@ Use `list_merchants` with empty arguments and ledger:read to look up merchant ID
 
 ## Reads and previews
 
-All 22 tools have `readOnlyHint: true`. A plus sign requires both scopes. A question mark marks an optional field.
+All 31 reads including the nine resident tools below have `readOnlyHint: true`. A plus sign requires both scopes. A question mark marks an optional field.
 
 | Tool | Inputs | Scope | Output and limits |
 | --- | --- | --- | --- |
@@ -103,3 +103,38 @@ The first member owes ₹50.01 and the second ₹50.00 as their shares. For an o
 ## Approval and retries
 
 Open the returned reviewUrl as the account that requested the change. Review the exact effects and approve or reject. No MCP tool approves changes. Get status using the same connection and changeId. Only APPLIED confirms a change. Repeat the same idempotency key only for an identical retry. A changed payload returns KEY_CONFLICT. Refresh state and request fresh approval for STALE. Reconcile against the ledger after disconnection or expiry. Independent connections do not share retry keys.
+
+## Resident tools
+
+Dev adds nine reads and seven reviewed proposals. All require `stays:read`, a selected `stayId` and current resident membership. Every proposal requires `idempotencyKey`. Permission groups below are cumulative.
+
+- Bills require `bills:read`. Invoice changes also require `bills:write`.
+- Staff directory requires `staff:read`. Salary and attendance add `staff:salary:read` and `staff:attendance:read` respectively. Changes add the corresponding write scope.
+- Payment and link proposals additionally require `ledger:read expenses:write`. Their month and revision belong to the expense. Only the payer or admin can change links. Removing a link leaves the expense intact.
+- Alerts require `alerts:read` plus bills or salary access. Only permitted domains contribute to results.
+
+Here `period` is the original invoice or salary month. Both month fields accept YYYY-MM or YYYY-MM-01. A cycle consists of billId, period, version and scheduleVersion from an invoice. P means the usual optional limit and cursor. Financial amounts are INR paise.
+
+| Read | Additional input | Permission and result |
+|---|---|---|
+| list_recurring_bills | P | Bills. Active schedules, frequency and nullable fixed amount |
+| list_bill_invoices | month, paid?, P | Bills. Monthly invoices ordered by due date |
+| get_bill_invoice | billId, period | Bills. One invoice with both versions. Expense ID and payment month require ledger:read |
+| preview_bill_payment | billId, period, date | Bills and ledger:read. Full shares including away residents, payer, payment month and revision |
+| list_nest_staff | P | Staff directory. Names, roles, active status and versions |
+| get_staff_salary_statement | month, staffId?, P | Salary. Rate, paid, pending, due and status. Expense IDs require ledger:read |
+| get_staff_attendance | month, staffId | Attendance. Recorded dates and status totals |
+| list_alerts | resolved?, P | Alerts. Active by default or retained resolutions |
+| get_pending_dues | P | Alerts. Active reminders, knownTotalPaise and unknownCount across all pages |
+
+| Proposal | Additional input | Effect |
+|---|---|---|
+| request_update_bill_invoice | cycle, amountPaise, issued, due | Replace invoice details, keeping its private number. Use null for unknown amount or issue date |
+| request_record_bill_payment | cycle, month, revision, date, amountPaise | Record your full payment and create a common expense |
+| request_link_bill_expense | cycle, month, revision, expenseId | Match provider, category, amount and common split |
+| request_unlink_bill_expense | cycle, month, revision, expenseId | Reopen the invoice |
+| request_mark_staff_attendance | staffId, date, status | Present, Leave, Absent, Weekly off or null to clear |
+| request_record_staff_payment | staffId, version, period, month, revision, date, amountPaise, method | Record full or partial salary. Use UPI, Cash or Bank transfer |
+| request_update_staff_expense_link | month, revision, expenseId, next | Set next to {staffId, version, period, method} to link or correct, or null to unlink |
+
+For example, call `list_bill_invoices` with `{"stayId":"<Nest UUID>","month":"2026-12","paid":false}`. Preview the selected invoice with `preview_bill_payment` and the actual payment date. Submit the returned versions, payment month and revision with a fresh intent UUID. If an existing expense covers the payment, propose a link instead. Confirm in the browser and check `get_change_status`. A stale review needs fresh inputs and a new intent.

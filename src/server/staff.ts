@@ -23,6 +23,7 @@ export async function staffAction(
   account: string,
   b: StaffRequest,
   check: Check,
+  paymentId?: string,
 ) {
   const today = indiaToday(),
     stay = b.stay;
@@ -187,7 +188,7 @@ export async function staffAction(
         : single === "Cleaning"
           ? (["MAID", "homehelp"] as const)
           : (["STAFF_SALARY", "staff-salary"] as const);
-    const expense = randomUUID(),
+    const expense = paymentId ?? randomUUID(),
       paidMonth = period(b.date);
     await mutate(
       q,

@@ -36,6 +36,14 @@ assert.deepEqual(
   [...issuer.scopes_supported].sort(),
 );
 for (const scope of [
+  "bills:read",
+  "bills:write",
+  "staff:read",
+  "staff:attendance:read",
+  "staff:attendance:write",
+  "staff:salary:read",
+  "staff:salary:write",
+  "alerts:read",
   "settlements:undo",
   "budgets:read",
   "budgets:write",

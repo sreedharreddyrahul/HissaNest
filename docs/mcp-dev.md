@@ -32,13 +32,13 @@ In production or Dev, open the Resources tab in MCP Inspector after connecting. 
 
 ## Tool permissions
 
-The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. With all scopes there are 22 reads including change status. All 17 write proposals require browser review. The [catalogue](mcp-tools.md) lists inputs and permissions.
+The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. Dev has 31 reads including change status and 24 browser-reviewed proposals with all scopes. The 16 additional tools require fresh opt-in permissions. Production retains 39 tools until promoted. The [catalogue](mcp-tools.md) lists inputs and permissions.
 
 Each call checks the current Nest role. Guests can preview, add, edit and remove their own open-month bills. They receive only involved expenses, personal balances and settlements, and the split participants with overlapping eligibility dates. Their calendar reads cover only themselves. Only an admin may invite people, change roles, transfer admin or finalize a month.
 
 ## Reviewed writes
 
-For all 39 tools, request `stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete members:write onboarding:write months:finalize settlements:undo reports:read history:read budgets:read budgets:write members:remove` when starting a fresh connection. Omitted scopes default to reads. Select only the Nests you need.
+For all 55 Dev tools, request `stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete members:write onboarding:write months:finalize settlements:undo reports:read history:read budgets:read budgets:write members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read` when starting a fresh connection. Omitted scopes default to reads. Select only the Nests you need.
 
 1. Read the current month and revision. Use `list_merchants` for the merchant ID and suggested kind. Amounts are integer INR paise.
 2. Send one of the requests in the [catalogue](mcp-tools.md) with a fresh UUID idempotencyKey. Reuse it only for retries of the same request within this grant.
@@ -51,7 +51,7 @@ Consent parameters survive the Google round trip in tab session storage keyed by
 
 Install both lockfiles with `npm ci` and `npm ci --prefix mcp`. Run `npm run verify` for the application, disposable database integration test and SDK client. Run `node scripts/smoke-mcp-dev.mjs` for signed-out live checks. The SDK fixture uses synthetic data. Neither check signs into Google.
 
-Dev deployment is manual. Apply [migration 002](../prisma/migrations/002_mcp/migration.sql) and [migration 011](../prisma/migrations/011_mcp_changes/migration.sql) once on the dev database alongside the app migrations, followed by 012_nest_roles, 013_history, 014_connections and 015_budgets. Set MCP_WRITES_ENABLED=true on both dev projects to advertise and enable reviews. Remove the flag and redeploy both to return to read-only mode. The server has MCP_SERVICE_SECRET, a random 48-byte base64url value. The app has only its SHA-256 hex digest as MCP_SERVICE_VERIFIER. Both variables are sensitive. Deploy the app from the root to hissanest-dev and the standalone mcp directory to hissanest-mcp-dev with explicit isolated project links. Roll back the dev app and server independently. To disable issuance and tool exchange, remove the dev verifier and redeploy the dev app. Access tokens last at most ten minutes. Revoke renewable grants before a rollback.
+Dev deployment is manual. Apply [migration 002](../prisma/migrations/002_mcp/migration.sql) and [migration 011](../prisma/migrations/011_mcp_changes/migration.sql) once on the dev database alongside the app migrations, followed by 012_nest_roles, 013_history, 014_connections and 015_budgets. Resident tools require the existing app migrations through 022_electricity_providers. Set MCP_WRITES_ENABLED=true on both dev projects to advertise and enable reviews. Remove the flag and redeploy both to return to read-only mode. The server has MCP_SERVICE_SECRET, a random 48-byte base64url value. The app has only its SHA-256 hex digest as MCP_SERVICE_VERIFIER. Both variables are sensitive. Deploy the app from the root to hissanest-dev and the standalone mcp directory to hissanest-mcp-dev with explicit isolated project links. Roll back the dev app and server independently. To disable issuance and tool exchange, remove the dev verifier and redeploy the dev app. Access tokens last at most ten minutes. Revoke renewable grants before a rollback.
 
 ## Production deployment
 

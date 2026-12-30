@@ -241,7 +241,17 @@ export function issuer(
   writes = process.env.MCP_WRITES_ENABLED === "true",
 ) {
   const resource = mcpOrigins.get(origin);
-  const reads = [...scopes, "reports:read", "history:read", "budgets:read"];
+  const reads = [
+    ...scopes,
+    "reports:read",
+    "history:read",
+    "bills:read",
+    "staff:read",
+    "staff:salary:read",
+    "staff:attendance:read",
+    "alerts:read",
+    "budgets:read",
+  ];
   const supported = writes ? [...reads, ...writeScopes] : reads;
   return async (req: Request) => {
     try {
