@@ -33,7 +33,7 @@ export function Spinner() {
   );
 }
 
-function useDelay(ms: number) {
+export function useDelay(ms: number) {
   const [ready, set] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => set(true), ms);

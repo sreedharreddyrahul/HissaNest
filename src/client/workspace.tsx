@@ -718,7 +718,7 @@ export function Workspace(p: Props) {
     </section>
   );
   return (
-    <div className="workspace" data-compact={collapsed}>
+    <div className="workspace content-arrival" data-compact={collapsed}>
       <div className="rail fixed z-5 flex flex-col bg-surface">
         <div className="rail-header">
           {logo}

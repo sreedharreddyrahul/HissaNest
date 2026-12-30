@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { SkeletonLine } from "./skeletons.tsx";
 import { Budgets, type BudgetModel } from "./budgets.tsx";
 import { Button, Card, Row, Segments } from "./ui.tsx";
 import { useMemo, useEffect, useState } from "react";
@@ -304,7 +304,8 @@ export function Trends({
       load([]);
       return;
     }
-    load(undefined);
+    // Trends is keyed by Nest and month. Keep this month's comparison on refresh.
+    load((current) => current ?? undefined);
     api(
       { action: "read", stay: nest, month: before + "-01" },
       controller.signal,
@@ -430,9 +431,7 @@ export function Trends({
                     </Button>
                   </div>
                 ) : prior === undefined ? (
-                  <small>
-                    <LoadingState>Loading comparison…</LoadingState>
-                  </small>
+                  <SkeletonLine label="Loading comparison…" width="w-48" />
                 ) : t.forecast !== null ? (
                   <details className="text-caption first-of-type:mt-0 [&>summary]:border-0 [&>summary]:pt-0 [&>summary]:text-brand [&>summary]:text-caption open:[&_svg]:rotate-180">
                     <summary>

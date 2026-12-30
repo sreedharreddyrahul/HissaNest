@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { Skeleton } from "./skeletons.tsx";
 import { api } from "./api.ts";
 import { LinkDialog } from "./staff-link.tsx";
 import type { Nest } from "../contracts/nest.ts";
@@ -156,7 +156,9 @@ export function Expenses({
     <div className="expense-layout grid gap-3.5 desktop:grid-cols-[minmax(0,1fr)_clamp(310px,35%,395px)] desktop:gap-4.5">
       <Card className="expense-feed @container tabular-nums flex flex-col min-h-0">
         {hasStaff && !links && !linkError && (
-          <LoadingState>Loading salary links…</LoadingState>
+          <span className="sr-only" role="status">
+            Loading salary links…
+          </span>
         )}
         {linkError && (
           <Button variant="link" onClick={() => retry((n) => n + 1)}>
@@ -321,12 +323,19 @@ export function Expenses({
                           <summary>
                             <MerchantIcon tag={e.merchant} />
                             <span>
-                              {link
-                                ? link.name +
-                                  " · " +
-                                  link.period.slice(0, 7) +
-                                  " salary"
-                                : e.merchant?.name || e.title}
+                              {hasStaff &&
+                              !links &&
+                              !linkError &&
+                              staffKind(e.kind) ? (
+                                <Skeleton className="h-3 w-28 skeleton-delay" />
+                              ) : link ? (
+                                link.name +
+                                " · " +
+                                link.period.slice(0, 7) +
+                                " salary"
+                              ) : (
+                                e.merchant?.name || e.title
+                              )}
                               <small>
                                 {link
                                   ? link.roles.join(" · ")

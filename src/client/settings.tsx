@@ -1,3 +1,4 @@
+import { SkeletonAvatar } from "./skeletons.tsx";
 import { MyContact } from "./emergency-contact.tsx";
 import { useState, type ReactNode } from "react";
 import {
@@ -92,7 +93,11 @@ export function SettingsPage({
         <div className="grid gap-4 min-w-0">
           <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-linear-to-r from-brand-soft to-surface">
             <div className="[&>span]:size-15 [&>span]:bg-surface [&>span]:shadow-xs [&>span]:text-2xl">
-              <Avatar name={me.name} src={photo.src} />
+              {photo.loading && !photo.src ? (
+                <SkeletonAvatar size="size-15 skeleton-delay" />
+              ) : (
+                <Avatar name={me.name} src={photo.src} />
+              )}
             </div>
             <div className="flex-1 min-w-24">
               <h2 className="wrap-anywhere">{me.name}</h2>

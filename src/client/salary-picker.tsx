@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { ListSkeleton } from "./skeletons.tsx";
 import { api } from "./api.ts";
 import { useState } from "react";
 import { X, Plus } from "lucide-react";
@@ -94,9 +94,7 @@ export function SalaryPicker({
               />
             </label>
             {!rows ? (
-              <small>
-                <LoadingState>Loading staff…</LoadingState>
-              </small>
+              <ListSkeleton label="Loading staff…" />
             ) : !salary || salary > month ? (
               <small>Select a salary month up to {month.slice(0, 7)}.</small>
             ) : (

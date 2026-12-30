@@ -1,4 +1,5 @@
-import { LoadingState, ProgressBar, Spinner } from "./loading.tsx";
+import { ListSkeleton, DetailSkeleton } from "./skeletons.tsx";
+import { ProgressBar, Spinner } from "./loading.tsx";
 import { Button, Card } from "./ui.tsx";
 import { displayDate, indiaDate } from "../shared/dates.ts";
 import { useEffect, useState } from "react";
@@ -181,9 +182,7 @@ export function Connected() {
         </Button>
       ) : reviewId ? (
         !review ? (
-          <p>
-            <LoadingState>Checking request…</LoadingState>
-          </p>
+          <DetailSkeleton label="Checking request…" />
         ) : review.status === "PENDING" ? (
           <>
             <ul className="change-details list-none p-0 m-0 tabular-nums">
@@ -319,14 +318,10 @@ export function Connected() {
               </button>
             </Card>
           ))
+        ) : busy ? (
+          <ListSkeleton label="Checking access…" amount={false} count={2} />
         ) : (
-          <p>
-            {busy ? (
-              <LoadingState>Checking access…</LoadingState>
-            ) : (
-              "No active connections."
-            )}
-          </p>
+          <p>No active connections.</p>
         )
       ) : preview ? (
         <>
@@ -416,9 +411,7 @@ export function Connected() {
           </div>
         </>
       ) : (
-        <p>
-          <LoadingState>Checking request…</LoadingState>
-        </p>
+        <DetailSkeleton label="Checking request…" />
       )}
       <a href="/">Back to HissaNest</a>
     </main>

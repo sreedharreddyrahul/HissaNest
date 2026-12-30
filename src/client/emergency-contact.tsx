@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { DetailSkeleton, SkeletonLine } from "./skeletons.tsx";
 import {
   getCountries,
   getCountryCallingCode,
@@ -92,9 +92,7 @@ export function MyContact({ nest, me }: { nest: Nest; me: Resident }) {
           Couldn’t load contact. Retry
         </Button>
       ) : !status ? (
-        <small>
-          <LoadingState>Checking contact…</LoadingState>
-        </small>
+        <SkeletonLine label="Checking contact…" />
       ) : saved === undefined ? (
         <small>Available during your stay.</small>
       ) : (
@@ -212,9 +210,7 @@ function ContactDialog({
             Retry
           </Button>
         ) : (
-          <small>
-            <LoadingState>Loading contact…</LoadingState>
-          </small>
+          <DetailSkeleton label="Loading contact…" />
         )
       ) : mode === "edit" ? (
         <form

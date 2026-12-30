@@ -1,5 +1,6 @@
+import { DetailSkeleton } from "./skeletons.tsx";
 import { useContext } from "react";
-import { LoadingState, PageActivity } from "./loading.tsx";
+import { PageActivity } from "./loading.tsx";
 import { Button, Row, Segments, Avatar, Card } from "./ui.tsx";
 import { useEffect, useState } from "react";
 import {
@@ -391,14 +392,10 @@ function PaymentSheet({ props, close }: { props: Props; close: () => void }) {
             props={props}
             close={close}
           />
+        ) : failed ? (
+          <p role="alert">Couldn’t load balances. Close and try again.</p>
         ) : (
-          <p>
-            {failed ? (
-              "Couldn’t load balances. Close and try again."
-            ) : (
-              <LoadingState>Loading balances…</LoadingState>
-            )}
-          </p>
+          <DetailSkeleton label="Loading balances…" />
         )}
       </div>
     </Sheet>

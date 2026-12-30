@@ -1,4 +1,5 @@
-import { LoadingState, SheetBusy, ProgressBar } from "./loading.tsx";
+import { ListSkeleton } from "./skeletons.tsx";
+import { SheetBusy, ProgressBar } from "./loading.tsx";
 import { Row } from "./ui.tsx";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
@@ -341,15 +342,16 @@ export function MerchantPicker({
                     ))}
                 </div>
               ))}
-            {!matches.length && (
+            {!matches.length && !items && !failed && (
+              <ListSkeleton
+                label="Loading merchants…"
+                count={6}
+                amount={false}
+              />
+            )}
+            {!matches.length && (items || failed) && (
               <small>
-                {failed ? (
-                  "Merchant list unavailable"
-                ) : items ? (
-                  "No matching merchants"
-                ) : (
-                  <LoadingState>Loading merchants…</LoadingState>
-                )}
+                {failed ? "Merchant list unavailable" : "No matching merchants"}
               </small>
             )}
             {fallback && (

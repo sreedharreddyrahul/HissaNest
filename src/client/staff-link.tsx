@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { ListSkeleton } from "./skeletons.tsx";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { Staff, StaffLink } from "../contracts/staff.ts";
@@ -137,9 +137,7 @@ export function LinkDialog({
               Unable to load staff. Retry
             </Button>
           ) : !rows ? (
-            <small>
-              <LoadingState>Loading staff…</LoadingState>
-            </small>
+            <ListSkeleton label="Loading staff…" />
           ) : !rows.length ? (
             <small>
               Add a profile in Nest Staff before linking this expense.

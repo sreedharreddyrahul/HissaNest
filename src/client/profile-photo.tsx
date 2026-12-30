@@ -1,4 +1,5 @@
 import { LoadingState } from "./loading.tsx";
+import { SkeletonAvatar } from "./skeletons.tsx";
 import { Row, Button } from "./ui.tsx";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, UserRound } from "lucide-react";
@@ -151,8 +152,10 @@ export function PhotoEditor({ photo }: { photo: Photo }) {
       </Row>
       <div className="grid justify-items-center text-center gap-3.5 py-1 [&_p]:max-w-[32ch] [&_.secondary]:px-4.5 [&_.secondary]:py-3">
         <div className="grid place-items-center rounded-full size-37 bg-brand-soft text-brand m-2 ring-2 ring-violet-200 ring-offset-4 [&>img]:size-full [&>img]:object-cover [&>img]:rounded-full">
-          {photo.loading || (busy && draft === undefined) ? (
-            <LoadingState>Loading photo…</LoadingState>
+          {photo.loading && !preview ? (
+            <SkeletonAvatar size="size-full skeleton-delay" />
+          ) : busy && draft === undefined ? (
+            <LoadingState>Preparing photo…</LoadingState>
           ) : preview ? (
             <img src={preview} alt="Profile preview" />
           ) : (

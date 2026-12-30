@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { StaffSkeleton } from "./skeletons.tsx";
 import { StaffAttendance } from "./staff-attendance.tsx";
 import { useState, useEffect } from "react";
 import {
@@ -104,12 +104,7 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
         </Button>
       </Card>
     );
-  if (!rows)
-    return (
-      <Card>
-        <LoadingState>Loading staff…</LoadingState>
-      </Card>
-    );
+  if (!rows) return <StaffSkeleton />;
   const today = indiaToday();
   const data = rows.map((person) => ({
     person,
@@ -131,7 +126,7 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
   const selected = rows.find((r) => r.id === modal?.id);
   const name = selected?.profile.name;
   return (
-    <div className="@container grid gap-5">
+    <div className="@container grid gap-5 content-arrival">
       <div className="grid gap-3 grid-cols-1 @[530px]:grid-cols-3 @max-[530px]:bg-surface @max-[530px]:rounded-card @max-[530px]:border @max-[530px]:border-solid @max-[530px]:border-line @max-[530px]:p-4">
         {["Monthly salary", "Paid", "Pending"].map((label, i) => (
           <Card

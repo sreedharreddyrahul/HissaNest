@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { BudgetSkeleton, SkeletonLine } from "./skeletons.tsx";
 import { useEffect, useState } from "react";
 import {
   Pencil,
@@ -57,10 +57,14 @@ export function useBudgets(
   const data = state?.key === key ? state.data : undefined;
   return {
     data,
+    guest,
     month,
     locked,
     admin,
-    retry: () => retry((n) => n + 1),
+    retry: () => {
+      setState(undefined);
+      retry((n) => n + 1);
+    },
     save: async (
       scope: SpendingScope,
       recurring: boolean,
@@ -351,11 +355,7 @@ export function Budgets({
   const [editing, edit] = useState<SpendingScope>();
   const { data, admin, locked } = model;
   if (data === undefined)
-    return (
-      <small className="mt-4">
-        <LoadingState>Loading budgets…</LoadingState>
-      </small>
-    );
+    return <BudgetSkeleton dashboard={!!spent} personalOnly={model.guest} />;
   if (!data)
     return (
       <small className="mt-4">
@@ -381,7 +381,7 @@ export function Budgets({
         role="group"
         className={
           spent
-            ? "mt-4 grid gap-4 " +
+            ? "content-arrival mt-4 grid gap-4 " +
               (visible.length === 2 ? "min-[761px]:grid-cols-2" : "")
             : "mt-2"
         }
@@ -507,7 +507,7 @@ export function BudgetReview({
         {data === null ? (
           "Budget check unavailable. You can still save."
         ) : (
-          <LoadingState>Checking budgets…</LoadingState>
+          <SkeletonLine label="Checking budgets…" />
         )}
       </small>
     );

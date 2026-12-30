@@ -1,4 +1,4 @@
-import { LoadingState } from "./loading.tsx";
+import { SkeletonAvatar } from "./skeletons.tsx";
 import { useContacts } from "./emergency-contact.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
 import { useState, type ReactNode } from "react";
@@ -102,7 +102,9 @@ export function Nestmates({
         <span className="text-right">Monthly share</span>
       </div>
       {!contacts.status && !contacts.failed && (
-        <LoadingState>Checking emergency contacts…</LoadingState>
+        <span className="sr-only" role="status">
+          Checking emergency contacts…
+        </span>
       )}
       {contacts.failed && (
         <Button variant="link" onClick={contacts.retry}>
@@ -127,6 +129,9 @@ export function Nestmates({
                       {self ? " (you)" : ""}
                     </b>
                     <RoleBadge role={m.role} />
+                    {!contacts.status && !contacts.failed && (
+                      <SkeletonAvatar size="size-9 skeleton-delay" />
+                    )}
                     {contacts.status?.has(m.id) && (
                       <button
                         type="button"

@@ -1,4 +1,5 @@
-import { LoadingState, Spinner } from "./loading.tsx";
+import { AlertSkeleton } from "./skeletons.tsx";
+import { Spinner } from "./loading.tsx";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -269,9 +270,7 @@ export function Alerts({
                 />
               </fieldset>
             ) : rows === undefined ? (
-              <p className="p-5">
-                <LoadingState>Loading alerts…</LoadingState>
-              </p>
+              <AlertSkeleton />
             ) : !visible ? (
               <button className="p-5" onClick={() => retry((n) => n + 1)}>
                 Unable to load alerts. Retry
@@ -294,7 +293,7 @@ export function Alerts({
               </div>
             ) : (
               Array.from(groupByPeriod(visible), ([month, items]) => (
-                <div key={month}>
+                <div className="content-arrival" key={month}>
                   <h3 className="m-0 bg-canvas text-muted text-[13px] font-medium px-5 sm:px-6 py-3">
                     {monthLabel(month)} salaries
                   </h3>

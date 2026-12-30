@@ -1,3 +1,4 @@
+import { DashboardSkeleton } from "./skeletons.tsx";
 import {
   labels,
   type Operation,
@@ -427,8 +428,11 @@ function App() {
       await api({ action: "logout" });
       location.reload();
     }, "signOut");
-  // Keep the root empty until we can replace the initial splash with content or a retry.
-  if (page === "loading" && !error) return null;
+  // Only a successful Nest list confirms a session. The ledger determines the role.
+  if (page === "loading" && !error)
+    return nests?.length && !incoming ? (
+      <DashboardSkeleton month={month} />
+    ) : null;
   const form =
     page !== "loading" && page !== "home" ? (
       <div className="welcome grid grid-cols-2 max-[851px]:grid-cols-1 max-[851px]:max-w-135 overflow-hidden max-w-242.5">
