@@ -267,6 +267,9 @@ code {
 .rail nav button {
   @apply text-muted rounded-xl font-medium motion-safe:transition-colors;
 }
+.rail nav .rail-more {
+  display: none;
+}
 .rail nav button[aria-current],
 .rail nav button:hover {
   @apply bg-brand-soft text-brand font-semibold;
@@ -695,7 +698,7 @@ summary strong,
   }
   .rail nav {
     @apply gap-0;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .rail nav[data-guest="true"] {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -752,11 +755,21 @@ summary strong,
     max-width: 38vw;
   }
   .rail nav button {
-    font-size: clamp(9px, 2.45vw, 11px);
+    font-size: clamp(10px, 2.95vw, 12px);
     letter-spacing: -0.32px;
   }
-  .rail nav {
-    grid-template-columns: 1.1fr 1fr 1.08fr 1.14fr 0.7fr 1.15fr 0.86fr;
+  .rail nav,
+  .rail nav[data-guest="true"] {
+    grid-template-columns: 1.08fr 1fr 1fr 1.19fr 0.9fr;
+  }
+  .rail nav[data-guest="false"] {
+    grid-template-columns: 1.15fr 1fr 0.76fr 1.25fr 0.8fr;
+  }
+  .rail nav button[data-overflow] {
+    display: none;
+  }
+  .rail nav .rail-more {
+    display: flex;
   }
   .empty {
     padding-top: 17px;
@@ -782,22 +795,7 @@ summary strong,
     @apply gap-2 text-[13px];
   }
 }
-/* Keep the narrowest navigation labels clear of the curved highlight. */
-@media (max-width: 440px) {
-  .rail nav[data-guest="false"] button {
-    @apply py-1 bg-transparent;
-  }
-  .rail nav[data-guest="false"] .rail-icon {
-    @apply w-8 py-1 rounded-control;
-  }
-  .rail nav[data-guest="false"] button:is([aria-current], :hover) .rail-icon {
-    @apply bg-brand-soft;
-  }
-}
 @media (max-width: 380px) {
-  .rail nav button {
-    @apply text-[8.8px];
-  }
   .buttons button {
     @apply text-caption gap-1;
   }

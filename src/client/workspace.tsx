@@ -8,7 +8,7 @@ import {
   type Bills,
 } from "./bills.tsx";
 import { ListSkeleton } from "./skeletons.tsx";
-import { CalendarSync, X } from "lucide-react";
+import { CalendarSync, LayoutGrid, X } from "lucide-react";
 import { PageProgress, PageActivity, Spinner } from "./loading.tsx";
 import { SalaryPicker } from "./salary-picker.tsx";
 import { Alerts } from "./alerts.tsx";
@@ -35,7 +35,13 @@ import { Expenses } from "./expenses.tsx";
 import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
 import type { Resident, Nest, View } from "../contracts/nest.ts";
 import type { LedgerCommand } from "./api.ts";
-import { useMemo, useContext, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   House,
   BriefcaseBusiness,
@@ -87,6 +93,12 @@ export const tabs = [
   "Settings",
 ] as const;
 export type Tab = (typeof tabs)[number];
+const moreTabs: readonly Tab[] = [
+  "Availability",
+  "Nestmates",
+  "Nest Staff",
+  "Settings",
+];
 const icons = [
   LayoutDashboard,
   ReceiptText,
@@ -676,8 +688,17 @@ export function Workspace(p: Props) {
   const signOut = () => {
     if (!adding || confirm("Discard this expense draft?")) p.signOut();
   };
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const phone = window.matchMedia("(max-width: 720px)");
+    const close = () => setMoreOpen(false);
+    phone.addEventListener("change", close);
+    return () => phone.removeEventListener("change", close);
+  }, [moreOpen]);
   const navigate = (t: Tab) => {
     if (adding && !confirm("Discard this expense draft?")) return;
+    setMoreOpen(false);
     add(false);
     setAllMonth(undefined);
     go(t);
@@ -890,9 +911,7 @@ export function Workspace(p: Props) {
             return (
               <button
                 disabled={busy}
-                className={
-                  t === "Recurring bills" ? "max-[900px]:hidden!" : undefined
-                }
+                data-overflow={(!guest && moreTabs.includes(t)) || undefined}
                 aria-label={t}
                 title={collapsed ? t : undefined}
                 aria-current={!p.overlay && tab === t ? "page" : undefined}
@@ -906,9 +925,12 @@ export function Workspace(p: Props) {
                   <Icon size={19} />
                 </span>
                 <span className="rail-label">
-                  {t === "Nest Staff" ? (
+                  {t === "Recurring bills" ? (
                     <>
-                      <span className="max-[720px]:hidden">Nest </span>Staff
+                      <span className="desktop:inline hidden">
+                        Recurring bills
+                      </span>
+                      <span className="desktop:hidden">Bills</span>
                     </>
                   ) : (
                     t
@@ -917,7 +939,56 @@ export function Workspace(p: Props) {
               </button>
             );
           })}
+          {!guest && (
+            <button
+              type="button"
+              className="rail-more"
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              aria-current={
+                !p.overlay && moreTabs.includes(tab) ? "true" : undefined
+              }
+              disabled={busy}
+              onClick={() => setMoreOpen(true)}
+            >
+              <LayoutGrid size={19} aria-hidden />
+              More
+            </button>
+          )}
         </nav>
+        {moreOpen && !guest && (
+          <Sheet label="More pages" close={() => setMoreOpen(false)}>
+            <Row>
+              <h2>More pages</h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setMoreOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </Row>
+            <div className="grid gap-1">
+              {moreTabs.map((t) => {
+                const Icon = icons[tabs.indexOf(t)];
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-current={tab === t ? "page" : undefined}
+                    disabled={busy}
+                    onClick={() => navigate(t)}
+                    className="flex min-h-12 items-center justify-start! gap-3 rounded-xl px-3 text-body hover:bg-brand-soft aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
+                  >
+                    <Icon aria-hidden size={19} />
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+          </Sheet>
+        )}
+
         <div
           className={`hidden desktop:flex shrink-0 items-center gap-1 border-0 border-t border-solid border-line pt-3 ${collapsed ? "flex-col" : ""}`}
         >
