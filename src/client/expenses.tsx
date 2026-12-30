@@ -305,7 +305,11 @@ export function Expenses({
                 <div key={date}>
                   <div className="feed-date">
                     {displayDate(date)}
-                    <b>{subtotal(list)}</b>
+                    {list.length > 1 && (
+                      <b>
+                        {list.length} expenses · {subtotal(list)}
+                      </b>
+                    )}
                   </div>
                   {shown.map((e) => {
                     const invoice = guest
