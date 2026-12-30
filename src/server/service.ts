@@ -1,4 +1,5 @@
 import { reconcileAlerts } from "./alerts.ts";
+import { isBill, billAction } from "./bills.ts";
 import { staffAction, isStaffAction } from "./staff.ts";
 import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
@@ -370,6 +371,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
             check(result !== undefined);
             return result;
           }
+          if (isBill(b)) return billAction(q, account, b, check);
           if (isStaffAction(b)) {
             const result = await staffAction(q, account, b, check);
             if (

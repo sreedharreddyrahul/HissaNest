@@ -18,10 +18,13 @@
 | 13 | [Audit retention](adr_013_audit_retention.md) | Proposed |
 | 14 | [Emergency contacts](adr_014_emergency_contacts.md) | Accepted |
 | 15 | [Nest Staff and salary accounting](adr_015_nest_staff.md) | Accepted |
+| 16 | [Shared Nest alerts](adr_016_nest_alerts.md) | Accepted for dev |
+| 17 | [Recurring bills](adr_017_recurring_bills.md) | Accepted for dev |
+| 18 | [Recurring bill conflicts](adr_018_bill_conflicts.md) | Accepted for dev |
 
 ## Adding a feature decision
 
-1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 016. Never reuse an ID.
+1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 019. Never reuse an ID.
 2. Add a row above with status **Proposed**. Link the record from the change that implements it.
 3. On agreement, record the date and mark it **Accepted** here and in the file. Keep rejected proposals with their rationale.
 4. When an accepted decision changes, write a new record. Mark the old one **Superseded** and link both directions. Preserve its original reasoning.

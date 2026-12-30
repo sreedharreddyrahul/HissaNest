@@ -1,4 +1,7 @@
 export const categories = {
+  WATER: "Water",
+  PIPED_GAS: "Piped gas",
+  CUSTOM_BILL: "Custom bill",
   RENT: "Rent",
   ELECTRICITY: "Electricity",
   WIFI: "Wi-Fi",
@@ -24,6 +27,9 @@ export function staffKind(kind: Kind) {
 }
 export function fixed(kind: Kind) {
   return [
+    "WATER",
+    "PIPED_GAS",
+    "CUSTOM_BILL",
     "RENT",
     "ELECTRICITY",
     "WIFI",

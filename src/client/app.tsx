@@ -160,7 +160,10 @@ function App() {
     const mine = daysFor(self, m);
     setView(v);
     setNest({ ...s, isAdmin: self.role === "ADMIN" });
-    if (self.role === "GUEST" && (tab === "Nestmates" || tab === "Nest Staff"))
+    if (
+      self.role === "GUEST" &&
+      (tab === "Nestmates" || tab === "Nest Staff" || tab === "Recurring bills")
+    )
       setTab("Dashboard");
     setMonth(m);
     edit(mine);

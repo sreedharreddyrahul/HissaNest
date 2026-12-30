@@ -1,3 +1,7 @@
+import { dueLabel } from "./bills.tsx";
+import type { BillAlert } from "../contracts/bills.ts";
+import { displayDate } from "../shared/dates.ts";
+type Alert = BillAlert | SalaryAlert;
 import { AlertSkeleton } from "./skeletons.tsx";
 import { Spinner } from "./loading.tsx";
 import { useEffect, useState } from "react";
@@ -18,7 +22,7 @@ import { PaymentForm } from "./staff-forms.tsx";
 import { money } from "./money.ts";
 import { Avatar } from "./ui.tsx";
 
-const key = (a: SalaryAlert) => a.staff + a.period;
+const key = (a: Alert) => (a.kind === "salary" ? a.staff : a.bill) + a.period;
 const monthLabel = (m: string) =>
   new Date(m).toLocaleString("en-IN", {
     month: "long",
@@ -27,10 +31,12 @@ const monthLabel = (m: string) =>
   });
 
 export function Alerts({
+  onBill,
   nest,
   refresh,
   disabled,
 }: {
+  onBill: (a: BillAlert) => void;
   nest: Nest;
   refresh: () => Promise<void>;
   disabled: boolean;
@@ -38,7 +44,7 @@ export function Alerts({
   const stay = nest.id;
   const [open, show] = useState(false),
     [tab, select] = useState<"Active" | "Resolved">("Active");
-  const [rows, set] = useState<SalaryAlert[] | null>(),
+  const [rows, set] = useState<Alert[] | null>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
   const [payment, pay] = useState<{
@@ -69,7 +75,9 @@ export function Alerts({
             done.name +
               " · " +
               monthLabel(done.period) +
-              " salary paid in full",
+              (done.kind === "bill"
+                ? " bill paid in full"
+                : " salary paid in full"),
           );
         active = new Set(list.filter((a) => !a.resolved).map(key));
         set(list);
@@ -287,7 +295,7 @@ export function Alerts({
                 </strong>
                 <span className="text-muted text-body">
                   {tab === "Active"
-                    ? "No staff salaries are due."
+                    ? "No bills or staff salaries are due."
                     : "Paid alerts stay here through the following month."}
                 </span>
               </div>
@@ -295,18 +303,48 @@ export function Alerts({
               Array.from(groupByPeriod(visible), ([month, items]) => (
                 <div className="content-arrival" key={month}>
                   <h3 className="m-0 bg-canvas text-muted text-[13px] font-medium px-5 sm:px-6 py-3">
-                    {monthLabel(month)} salaries
+                    {monthLabel(month)}
                   </h3>
                   <div className="divide-y divide-line mx-5 sm:mx-6">
-                    {items.map((a) => (
-                      <SalaryRow
-                        key={key(a)}
-                        alert={a}
-                        preparing={preparing === key(a)}
-                        busy={busy}
-                        onPay={() => void prepare(a)}
-                      />
-                    ))}
+                    {items.map((a) =>
+                      a.kind === "bill" ? (
+                        <button
+                          key={key(a)}
+                          disabled={busy}
+                          className="grid gap-1 text-left py-4 w-full"
+                          onClick={() => {
+                            close();
+                            onBill(a);
+                          }}
+                        >
+                          <strong>
+                            {a.name} ·{" "}
+                            {a.amount ? money(a.amount) : "Amount pending"}
+                          </strong>
+                          <span className="text-muted text-body">
+                            {a.resolved
+                              ? "Due " + displayDate(a.due)
+                              : dueLabel(a.due)}
+                          </span>
+                          <span className="text-brand text-body">
+                            {a.resolved
+                              ? "View payment"
+                              : a.amount
+                                ? "Mark as paid"
+                                : "Enter bill"}{" "}
+                            →
+                          </span>
+                        </button>
+                      ) : (
+                        <SalaryRow
+                          key={key(a)}
+                          alert={a}
+                          preparing={preparing === key(a)}
+                          busy={busy}
+                          onPay={() => void prepare(a)}
+                        />
+                      ),
+                    )}
                   </div>
                 </div>
               ))
@@ -318,8 +356,8 @@ export function Alerts({
   );
 }
 
-function groupByPeriod(alerts: SalaryAlert[]) {
-  const groups = new Map<string, SalaryAlert[]>();
+function groupByPeriod(alerts: Alert[]) {
+  const groups = new Map<string, Alert[]>();
   for (const alert of alerts) {
     const group = groups.get(alert.period) ?? [];
     group.push(alert);

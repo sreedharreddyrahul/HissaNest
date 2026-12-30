@@ -1,3 +1,4 @@
+import { billAlert } from "./bills.ts";
 import { z } from "zod";
 import { validContactPhone } from "../shared/contact-phone.ts";
 import { methods, marks } from "../domain/staff.ts";
@@ -122,7 +123,7 @@ export type Staff = z.infer<typeof row>;
 export type Profile = z.infer<typeof profile>;
 const empty = z.strictObject({});
 export const staffResponses = {
-  listAlerts: z.array(alert),
+  listAlerts: z.array(z.union([alert, billAlert])),
   getAlertCount: z.strictObject({ count: z.int() }),
   staffLink: empty,
   staffLinks: z.array(link),

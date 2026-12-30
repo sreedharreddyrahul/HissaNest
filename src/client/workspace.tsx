@@ -1,3 +1,14 @@
+import {
+  dueLabel,
+  inBillingWindow,
+  mask,
+  useBills,
+  BillDialog,
+  BillsPage,
+  type Bills,
+} from "./bills.tsx";
+import { ListSkeleton } from "./skeletons.tsx";
+import { CalendarSync, X } from "lucide-react";
 import { PageProgress, PageActivity, Spinner } from "./loading.tsx";
 import { SalaryPicker } from "./salary-picker.tsx";
 import { Alerts } from "./alerts.tsx";
@@ -68,6 +79,7 @@ import { roleLabel } from "../domain/roles.ts";
 export const tabs = [
   "Dashboard",
   "Expenses",
+  "Recurring bills",
   "Availability",
   "Nestmates",
   "Nest Staff",
@@ -78,6 +90,7 @@ export type Tab = (typeof tabs)[number];
 const icons = [
   LayoutDashboard,
   ReceiptText,
+  CalendarSync,
   CalendarDays,
   Users,
   BriefcaseBusiness,
@@ -142,6 +155,7 @@ type Props = {
   overlay?: ReactNode;
 };
 function Entry({
+  bills,
   budgets,
   initial,
   refreshExpenses,
@@ -165,6 +179,7 @@ function Entry({
   | "refreshExpenses"
 > & {
   budgets: BudgetModel;
+  bills: Bills;
   initial?: Expense;
   cancel: () => void;
 }) {
@@ -174,7 +189,7 @@ function Entry({
       ? { ...initial.merchant, suggestedKind: initial.kind }
       : null,
   );
-  const salaryAllowed =
+  const residentEntry =
     !initial &&
     !ledger.splitParticipants &&
     residents.find((m) => m.id === nest.me)?.role !== "GUEST";
@@ -207,7 +222,113 @@ function Entry({
     ids.length > 0 &&
     amount >= ids.length &&
     amount <= 100000000;
-  if (salaryAllowed && tag?.id === "staff-salary")
+  const [services, showBills] = useState<NonNullable<Tag>[]>();
+  const [oneOff, showOneOff] = useState(false);
+  if (services) {
+    const label = oneOff ? "One-off bill" : "Recurring bills";
+    const close = () => showBills(undefined);
+    const outstanding = bills.rows.filter(
+      (o) =>
+        !o.payment &&
+        (o.period < bills.month || inBillingWindow(o, bills.month)),
+    );
+    return (
+      <Sheet label={label} close={close}>
+        <Row>
+          <h2>{label}</h2>
+          <button aria-label="Close" onClick={close}>
+            <X size={18} />
+          </button>
+        </Row>
+        {oneOff ? (
+          <>
+            <p className="text-muted text-body">
+              Choose a service for this expense only.
+            </p>
+            <div className="merchant-options">
+              {services.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    chooseTag(t);
+                    close();
+                  }}
+                >
+                  <MerchantIcon tag={t} />
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            {residentEntry && (
+              <Button variant="link" onClick={() => showOneOff(false)}>
+                ← Recurring bills
+              </Button>
+            )}
+          </>
+        ) : (
+          <div className="grid gap-4">
+            {bills.failed ? (
+              <Button variant="secondary" onClick={bills.reload}>
+                Couldn’t load bills · Retry
+              </Button>
+            ) : bills.loading ? (
+              <ListSkeleton label="Loading bills" />
+            ) : outstanding.length ? (
+              <div className="divide-y divide-line max-h-[48dvh] overflow-auto">
+                {outstanding.map((o) => (
+                  <button
+                    key={o.bill + o.period}
+                    className="w-full flex items-center justify-between text-left gap-3 py-4 hover:bg-brand-soft"
+                    onClick={() => {
+                      cancel();
+                      bills.inspect(o);
+                    }}
+                  >
+                    <span className="grid gap-1 min-w-0 wrap-anywhere">
+                      <strong>
+                        {o.profile.name}
+                        {mask(o.profile.account)}
+                      </strong>
+                      <span className="text-muted text-[13px]">
+                        {o.period.slice(0, 7)} · {dueLabel(o.due)}
+                      </span>
+                    </span>
+                    <span className="grid gap-1 text-right shrink-0">
+                      <strong>
+                        {o.amount ? money(o.amount) : "Amount pending"}
+                      </strong>
+                      <span className="text-brand text-[13px]">
+                        {o.amount ? "Mark as paid" : "Enter bill"}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted text-body">
+                No outstanding bills through {month}.
+              </p>
+            )}
+            {nest.isAdmin && (
+              <Button
+                onClick={() => {
+                  cancel();
+                  bills.show({ mode: "Add bill" });
+                }}
+              >
+                Add new bill
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => showOneOff(true)}>
+              One-off bill
+            </Button>
+          </div>
+        )}
+      </Sheet>
+    );
+  }
+  if (residentEntry && tag?.id === "staff-salary")
     return (
       <SalaryPicker
         nest={nest}
@@ -244,7 +365,15 @@ function Entry({
             expenses={ledger.expenses}
             tag={tag}
             choose={chooseTag}
-            allowSalary={salaryAllowed}
+            onBills={
+              initial
+                ? undefined
+                : (items) => {
+                    showOneOff(!residentEntry);
+                    showBills(items);
+                  }
+            }
+            allowSalary={residentEntry}
           />
           <div className="fields">
             <label>
@@ -481,6 +610,13 @@ export function Workspace(p: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const me = members.find((m) => m.id === nest.me)!;
   const guest = me.role === "GUEST";
+  const bills = useBills(
+    nest,
+    !guest && (tab === "Expenses" || tab === "Recurring bills"),
+    month + "-01",
+    p.ledger.revision,
+    () => p.refreshExpenses(true),
+  );
   const budgets = useBudgets(
     nest.id,
     month,
@@ -743,11 +879,20 @@ export function Workspace(p: Props) {
           aria-label="Main navigation"
         >
           {tabs.map((t, i) => {
-            if (guest && (t === "Nestmates" || t === "Nest Staff")) return null;
+            if (
+              guest &&
+              (t === "Nestmates" ||
+                t === "Nest Staff" ||
+                t === "Recurring bills")
+            )
+              return null;
             const Icon = icons[i];
             return (
               <button
                 disabled={busy}
+                className={
+                  t === "Recurring bills" ? "max-[900px]:hidden!" : undefined
+                }
                 aria-label={t}
                 title={collapsed ? t : undefined}
                 aria-current={!p.overlay && tab === t ? "page" : undefined}
@@ -862,6 +1007,10 @@ export function Workspace(p: Props) {
             </div>
             {!guest && (
               <Alerts
+                onBill={(a) => {
+                  go("Recurring bills");
+                  bills.select(a);
+                }}
                 key={nest.id}
                 nest={nest}
                 refresh={() => p.refreshExpenses(true)}
@@ -919,6 +1068,15 @@ export function Workspace(p: Props) {
                 </div>
                 <div className="buttons">
                   {(tab === "Dashboard" || tab === "Nestmates") && invite}
+                  {!guest && tab === "Expenses" && !adding && (
+                    <Button
+                      className="min-[901px]:hidden!"
+                      variant="secondary"
+                      onClick={() => navigate("Recurring bills")}
+                    >
+                      Bills
+                    </Button>
+                  )}
                   {tab === "Expenses" && !adding && (
                     <Button
                       type="button"
@@ -1044,6 +1202,10 @@ export function Workspace(p: Props) {
                   </div>
                 </>
               )}
+              {!guest && tab === "Recurring bills" && (
+                <BillsPage model={bills} back={() => navigate("Expenses")} />
+              )}
+              {!guest && <BillDialog model={bills} />}
               {tab === "Availability" && p.calendar}
               {!guest && tab === "Nestmates" && p.nestmates}
               {!guest && tab === "Nest Staff" && (
@@ -1058,6 +1220,7 @@ export function Workspace(p: Props) {
               {tab === "Expenses" && (
                 <>
                   <Expenses
+                    bills={bills}
                     nest={nest}
                     month={month + "-01"}
                     revision={p.ledger.revision}
@@ -1075,6 +1238,7 @@ export function Workspace(p: Props) {
                   />
                   {adding && (
                     <Entry
+                      bills={bills}
                       budgets={budgets}
                       initial={typeof adding === "object" ? adding : undefined}
                       {...p}

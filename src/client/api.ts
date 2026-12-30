@@ -23,6 +23,7 @@ export async function api(data: NestRequest, signal?: AbortSignal) {
     ![
       "expense",
       "removeExpense",
+      "billPay",
       "staffPay",
       "setExpenseMerchant",
       "finalize",
@@ -97,10 +98,17 @@ async function request(data: NestRequest, signal?: AbortSignal) {
     );
   if (
     [
+      "billAdd",
+      "billEdit",
+      "billArchive",
+      "billInvoice",
+      "billLink",
+      "billUnlink",
       "staffAdd",
       "staffEdit",
       "staffRevise",
       "staffArchive",
+      "billPay",
       "staffPay",
       "staffLink",
       "removeExpense",

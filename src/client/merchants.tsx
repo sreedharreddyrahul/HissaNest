@@ -1,3 +1,4 @@
+import { providers } from "../contracts/bills.ts";
 import { ListSkeleton } from "./skeletons.tsx";
 import { SheetBusy, ProgressBar } from "./loading.tsx";
 import { Row } from "./ui.tsx";
@@ -20,6 +21,9 @@ import {
   AirVent,
   WashingMachine,
   Droplets,
+  Flame,
+  Wifi,
+  ReceiptText,
 } from "lucide-react";
 import { api } from "./api.ts";
 import type { Result } from "../contracts/nest.ts";
@@ -43,6 +47,9 @@ const icons: Record<string, typeof Store> = {
   other: Ellipsis,
   rent: House,
   building: Building2,
+  gas: Flame,
+  wifi: Wifi,
+  bill: ReceiptText,
   cleaning: BrushCleaning,
   cook: ChefHat,
   games: Gamepad2,
@@ -122,6 +129,7 @@ export function MerchantPicker({
   filter = false,
   onlyKind,
   allowSalary = false,
+  onBills,
 }: {
   expenses: Expense[];
   tag: Tag;
@@ -129,6 +137,7 @@ export function MerchantPicker({
   filter?: boolean;
   onlyKind?: Kind;
   allowSalary?: boolean;
+  onBills?: (services: Catalogue) => void;
 }) {
   const [section, changeSection] = useState("");
   const [open, show] = useState(false),
@@ -156,14 +165,32 @@ export function MerchantPicker({
   for (const e of expenses)
     if (e.merchant) used.set(tagKey(e.merchant), e.merchant);
   const options = new Map<string, Merchant>();
+  // The shortcut is UI-only. Only a real catalogue merchant can enter the ledger.
+  const services = onBills
+    ? (items?.filter((t) => Object.hasOwn(providers, t.suggestedKind)) ?? [])
+    : [];
+  const shortcut = {
+    id: "recurring-bills",
+    name: allowSalary ? "Recurring bills" : "One-off bill",
+    iconKey: "bill",
+  };
+  if (services.length) options.set(shortcut.id, shortcut);
+  const aliases = services.flatMap((t) => [
+    t.name,
+    categories[t.suggestedKind],
+    t.id,
+    ...t.aliases,
+  ]);
+
   if (filter) for (const [key, value] of used) options.set(key, value);
   else
     for (const t of items ?? [])
       if (
-        onlyKind
+        !services.includes(t) &&
+        (onlyKind
           ? t.suggestedKind === onlyKind
           : !staffKind(t.suggestedKind) ||
-            (allowSalary && t.id === "staff-salary")
+            (allowSalary && t.id === "staff-salary"))
       )
         options.set(t.id, t);
   if (filter && expenses.some((e) => !e.merchant))
@@ -177,13 +204,16 @@ export function MerchantPicker({
   const groups = new Map<string, Merchant[]>();
   for (const merchant of options.values()) {
     const item = items?.find((m) => m.id === merchant.id);
-    const group = item
-      ? ["RENT", "SOCIETY_MAINTENANCE"].includes(item.suggestedKind)
+    const group =
+      merchant === shortcut
         ? "Nest"
-        : categories[item.suggestedKind]
-      : merchant.id
-        ? "Other"
-        : "Custom merchants";
+        : item
+          ? ["RENT", "SOCIETY_MAINTENANCE"].includes(item.suggestedKind)
+            ? "Nest"
+            : categories[item.suggestedKind]
+          : merchant.id
+            ? "Other"
+            : "Custom merchants";
     sections.add(group);
     if (section && group !== section) continue;
     if (
@@ -191,6 +221,7 @@ export function MerchantPicker({
         merchant.name,
         group,
         ...(item?.aliases ?? []),
+        ...(merchant === shortcut ? aliases : []),
         ...(!filter && allowSalary && merchant.id === "staff-salary"
           ? ["cook", "cooking", "maid", "cleaning", "helper", "homehelp"]
           : []),
@@ -204,7 +235,8 @@ export function MerchantPicker({
   const fallback =
     !filter && !onlyKind && !matches.length && q && options.get("other");
   function pick(t: Tag) {
-    choose(t);
+    if (t === shortcut && onBills) onBills(services);
+    else choose(t);
     show(false);
   }
   const label = filter ? "Filter by merchant" : "Choose a merchant";
@@ -256,9 +288,12 @@ export function MerchantPicker({
             <div className="merchant-quick">
               {(onlyKind
                 ? [...options.values()].slice(0, 4)
-                : ["swiggy", "blinkit", "bescom", "staff-salary"].flatMap(
-                    (id) => options.get(id) ?? [],
-                  )
+                : [
+                    "swiggy",
+                    "blinkit",
+                    onBills ? shortcut.id : "bescom",
+                    "staff-salary",
+                  ].flatMap((id) => options.get(id) ?? [])
               ).map((m) => (
                 <button type="button" key={tagKey(m)} onClick={() => pick(m)}>
                   <MerchantIcon tag={m} />

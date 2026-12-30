@@ -1,3 +1,4 @@
+import { billAlerts } from "./bill-data.ts";
 import type { SalaryAlert } from "../contracts/staff.ts";
 import { indiaToday } from "../domain/ledger.ts";
 import { period, statement } from "../domain/staff.ts";
@@ -22,7 +23,8 @@ export async function reconcileAlerts(
     'SELECT id,"alertsFrom"::text AS first FROM "NestStaff" WHERE "stayId"=$1',
     [stay],
   );
-  if (!floors.length) return [];
+  const bills = await billAlerts(q, stay, today);
+  if (!floors.length) return bills;
   const first = new Map<string, string>(floors.map((r) => [r.id, r.first]));
   const existing = await q(
     `SELECT reference,period::text,due::text,("resolvedAt" AT TIME ZONE 'Asia/Kolkata')::date::text AS resolved
@@ -83,7 +85,7 @@ export async function reconcileAlerts(
       `DELETE FROM "NestAlert" WHERE "stayId"=$1 AND kind='salary' AND reference=$2 AND period=$3`,
       [stay, a.reference, a.period],
     );
-  return result.sort(
+  return [...result, ...bills].sort(
     (a, b) =>
       Number(a.resolved) - Number(b.resolved) ||
       (a.resolved ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)),
@@ -91,7 +93,11 @@ export async function reconcileAlerts(
 }
 
 export async function refreshAlerts(tx: Transaction) {
-  const stays = await tx((q) => q('SELECT DISTINCT "stayId" FROM "NestStaff"'));
+  const stays = await tx((q) =>
+    q(
+      'SELECT DISTINCT "stayId" FROM "NestStaff" UNION SELECT "stayId" FROM "RecurringBill"',
+    ),
+  );
   for (const { stayId } of stays)
     await tx(async (q) => {
       await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [stayId]);

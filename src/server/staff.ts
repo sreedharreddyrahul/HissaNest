@@ -1,3 +1,4 @@
+import { resident } from "./resident.ts";
 import { reconcileAlerts } from "./alerts.ts";
 import { randomUUID } from "node:crypto";
 import { period, statement } from "../domain/staff.ts";
@@ -29,15 +30,7 @@ export async function staffAction(
     b.action === "staffLinks" ||
     b.action === "staffList" ||
     b.action === "staffDue";
-  await q(
-    'SELECT id FROM "Stay" WHERE id=$1 FOR ' + (read ? "SHARE" : "UPDATE"),
-    [stay],
-  );
-  const [me] = await q(
-    `SELECT m.id,m."isAdmin" FROM "StayMember" m JOIN "MembershipPeriod" p ON m."stayId"=p."stayId" AND p."memberId"=m.id WHERE m."stayId"=$1 AND m."accountId"=$2 AND p.responsibility='MEMBER' AND $3::date BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date)`,
-    [stay, account, today],
-  );
-  check(me);
+  const me = await resident(q, stay, account, check, read);
   if (b.action === "listAlerts" || b.action === "getAlertCount") {
     const alerts = await reconcileAlerts(q, stay, today);
     return b.action === "listAlerts"

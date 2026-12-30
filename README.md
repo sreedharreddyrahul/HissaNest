@@ -79,3 +79,5 @@ The earlier mock dashboard is in demo/. To rebuild it use `cd demo && npm run --
 6. Promote a tested build. Keep database changes additive so the previous app still runs. Check sign-in and reads. Revert to the prior deployment if needed. App rollback does not undo database changes. Monitor the application and database separately. Free plans may suspend requests under heavy use.
 
 Configure a separate `CRON_SECRET` for each Vercel project before deployment. Daily cleanup keeps the current and previous calendar months of audit events in India time. See [ADR 13](adr/adr_013_audit_retention.md).
+
+For recurring bills, commit [020](prisma/migrations/020_bill_kinds/migration.sql) before applying [021](prisma/migrations/021_bills/migration.sql). See [ADR 017](adr/adr_017_recurring_bills.md).

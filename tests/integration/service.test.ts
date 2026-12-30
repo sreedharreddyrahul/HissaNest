@@ -39,6 +39,9 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "017_nest_staff",
       "018_staff_merchant",
       "019_nest_alerts",
+      "020_bill_kinds",
+      "021_bills",
+      "022_electricity_providers",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -205,7 +208,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     };
     await call("", "listMerchants", {}, 401);
     const lookup = await call("admin", "listMerchants");
-    assert.equal(lookup.merchants.length, 50);
+    assert.equal(lookup.merchants.length, 59);
     const ticketing = ["District", "BookMyShow"];
     const subscriptions = [
       "JioHotstar",
@@ -589,7 +592,10 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       ]);
       const asOf = (day: string) => tx((q) => reconcileAlerts(q, stay, day));
       assert.deepEqual(await asOf("2026-01-30"), []);
-      assert.equal((await asOf("2026-01-31"))[0].daysLate, 0);
+      assert.equal(
+        (await asOf("2026-01-31")).find((a) => a.kind === "salary")?.daysLate,
+        0,
+      );
       assert.equal((await asOf("2026-02-28"))[1].due, "2026-02-28");
       assert.equal((await asOf("2026-02-28")).length, 2);
       assert.equal((await january()).pending, 40001);
@@ -1195,6 +1201,332 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       { stay: nest2, member: current.id },
       422,
     );
+    {
+      const month = "2025-01-01";
+      const { id: stay } = await call("admin", "create", {
+        name: "Bills",
+        locality: "Test",
+        person: "Me",
+        date: month,
+      });
+      for (const [actor, role] of [
+        ["guest", "MEMBER"],
+        ["visitor", "GUEST"],
+      ]) {
+        const link = await call("admin", "add", {
+          stay,
+          person: actor,
+          role,
+          date: month,
+        });
+        await call(actor, "join", link);
+      }
+      const profile = {
+        name: "Electricity",
+        account: "0012",
+        notes: "",
+        kind: "ELECTRICITY",
+        merchant: "bescom",
+        first: "2025-01-31",
+        amount: null,
+        interval: 1,
+      };
+      await call("visitor", "billList", { stay }, 403);
+      await call("guest", "billAdd", { stay, profile }, 403);
+      for (const account of ["", "   "])
+        await call(
+          "admin",
+          "billAdd",
+          { stay, profile: { ...profile, account } },
+          400,
+        );
+      for (const merchant of ["mescom", "hescom", "gescom", "cesc-mysuru"])
+        assert.ok(
+          lookup.merchants.some(
+            (m: any) => m.id === merchant && m.suggestedKind === "ELECTRICITY",
+          ),
+        );
+      await call("admin", "billAdd", { stay, profile });
+      const list = () => call("guest", "billList", { stay });
+      const { rows } = await list();
+      assert.deepEqual(
+        rows.slice(0, 3).map((o: any) => o.due),
+        ["2025-01-31", "2025-02-28", "2025-03-31"],
+      );
+      // Same utility and account cannot be scheduled again under another label.
+      await call(
+        "admin",
+        "billAdd",
+        {
+          stay,
+          profile: { ...profile, account: "00 12", name: "Second meter" },
+        },
+        422,
+      );
+      assert.equal((await list()).schedules.length, 1);
+      const asOf = (today: string) =>
+        tx((q) => reconcileAlerts(q, stay, today));
+      assert.equal((await asOf("2025-01-27")).length, 0);
+      assert.equal((await asOf("2025-01-28")).length, 1);
+      assert.equal(rows[0].profile.account, "0012");
+      await call(
+        "admin",
+        "billEdit",
+        {
+          stay,
+          bill: rows[0].bill,
+          version: 1,
+          profile: {
+            ...profile,
+            merchant: "electricity",
+            account: "   ",
+            first: "2099-01-01",
+          },
+        },
+        400,
+      );
+      const target = { stay, bill: rows[0].bill, period: month };
+      await call("guest", "billInvoice", {
+        ...target,
+        version: 1,
+        number: "INV01",
+        issued: null,
+        due: profile.first,
+        amount: 50001,
+      });
+      const read = () => call("admin", "read", { stay, month });
+      await call("admin", "save", {
+        stay,
+        month,
+        revision: 0,
+        days: "A".repeat(31),
+      });
+      const ids = (await read()).members.map((m: any) => m.id);
+      const pay = {
+        ...target,
+        month,
+        version: 2,
+        amount: 50001,
+        date: profile.first,
+        revision: 1,
+        participants: ids.slice(0, 2),
+      };
+      await call("guest", "billPay", { ...pay, participants: ids }, 409);
+      await call("guest", "billPay", { ...pay, amount: 1 }, 409);
+      await call("guest", "billPay", pay);
+      await call("admin", "billPay", pay, 409);
+      const [e] = (await read()).expenses;
+      assert.equal(e.payer, ids[1]);
+      assert.deepEqual(Object.values(e.shares).sort(), [25000, 25001]);
+      assert.equal(
+        (await call("guest", "listAlerts", { stay })).find(
+          (a: any) => a.period === month,
+        ).resolved,
+        true,
+      );
+      const link = { ...target, month, expense: e.id };
+      await call("admin", "billUnlink", { ...link, version: 3 });
+      await call("guest", "billLink", { ...link, revision: 2, version: 4 });
+      assert.equal((await read()).expenses.length, 1);
+      await call("guest", "removeExpense", {
+        stay,
+        month,
+        expense: e.id,
+        revision: 2,
+      });
+      assert.equal((await list()).rows[0].payment, null);
+      assert.equal(
+        (await call("guest", "listAlerts", { stay })).find(
+          (a: any) => a.period === month,
+        ).resolved,
+        false,
+      );
+      await call("admin", "billEdit", {
+        stay,
+        bill: target.bill,
+        version: 1,
+        profile: { ...profile, first: "2099-01-31", amount: 50000 },
+      });
+      assert.equal((await list()).rows[0].amount, 50001);
+      await call("admin", "billArchive", {
+        stay,
+        bill: target.bill,
+        version: 2,
+      });
+      assert.equal((await list()).schedules.length, 0);
+      for (const [kind, merchant, interval] of [
+        ["PIPED_GAS", "piped-gas", 2],
+        ["WATER", "water", 3],
+        ["RENT", "rent", 6],
+        ["CUSTOM_BILL", "custom-bill", 12],
+        ["WIFI", "wifi", 1],
+        ["SOCIETY_MAINTENANCE", "society-maintenance", 3],
+      ] as const) {
+        await call("admin", "billAdd", {
+          stay,
+          profile: { ...profile, kind, merchant, interval, amount: 7200 },
+        });
+        const bills = (await list()).rows.filter(
+          (o: any) => o.profile.kind === kind,
+        );
+        assert.equal(
+          bills[1].period,
+          new Date(Date.UTC(2025, interval, 1)).toISOString().slice(0, 10),
+        );
+        await call("guest", "billPay", {
+          ...pay,
+          bill: bills[0].bill,
+          amount: 7200,
+          version: 1,
+          revision: (await read()).revision,
+        });
+      }
+      const final = await read();
+      assert.equal(final.expenses.length, 6);
+      await call("admin", "finalize", {
+        stay,
+        month,
+        revision: final.revision,
+      });
+      await call(
+        "guest",
+        "billPay",
+        {
+          ...pay,
+          revision: final.revision + 1,
+          version: 5,
+          scheduleVersion: 3,
+        },
+        409,
+      );
+      const paid = (await list()).rows.find((o: any) => o.payment);
+      const existing = {
+        stay,
+        month,
+        expense: paid.payment.expense,
+        bill: paid.bill,
+        period: paid.period,
+      };
+      await call("admin", "billUnlink", { ...existing, version: paid.version });
+      await call("admin", "billLink", {
+        ...existing,
+        version: paid.version + 1,
+        revision: (await read()).revision,
+      });
+      assert.deepEqual((await read()).expenses, final.expenses);
+      const first = "2097-02-01",
+        paymentMonth = "2025-02-01";
+      const schedule = { ...profile, first, account: "ABC-001", amount: 50001 };
+      const addPower = async (account: string) => {
+        await call("admin", "billAdd", {
+          stay,
+          profile: { ...schedule, account },
+        });
+        return (await list()).rows.find(
+          (o: any) => o.profile.account === account,
+        );
+      };
+      const original = await addPower(schedule.account);
+      // Leading zeros matter. This distinct account must be allowed.
+      await addPower("ABC-01");
+      await call(
+        "admin",
+        "billAdd",
+        { stay, profile: { ...schedule, account: " abc-001 " } },
+        422,
+      );
+      const otherStay = await call("admin", "create", {
+        name: "Another",
+        locality: "Test",
+        date: month,
+        person: "Admin",
+      });
+      await call("admin", "billAdd", { stay: otherStay.id, profile: schedule });
+      const second = await addPower("ABC-002");
+      const editPower = { stay, bill: original.bill, version: 1 };
+      await call(
+        "admin",
+        "billEdit",
+        { ...editPower, profile: { ...schedule, account: "abc-002" } },
+        422,
+      );
+      const request = {
+        ...pay,
+        bill: original.bill,
+        period: first,
+        version: original.version,
+        scheduleVersion: original.scheduleVersion,
+        month: paymentMonth,
+        date: paymentMonth,
+        revision: 0,
+      };
+      await call("admin", "billEdit", {
+        ...editPower,
+        profile: { ...schedule, merchant: "mescom", account: "NEW-001" },
+      });
+      const replacement = (await list()).rows.find(
+        (o: any) => o.bill === original.bill,
+      );
+      assert.equal(replacement.version, original.version);
+      assert.equal(replacement.scheduleVersion, 2);
+      await call("guest", "billPay", request, 409);
+      await call(
+        "guest",
+        "billPay",
+        { ...request, scheduleVersion: undefined },
+        409,
+      );
+      const payments = () =>
+        call("admin", "read", { stay, month: paymentMonth });
+      assert.equal((await payments()).expenses.length, 0);
+      await call("guest", "billPay", {
+        ...request,
+        scheduleVersion: replacement.scheduleVersion,
+      });
+      const [expense] = (await payments()).expenses;
+      assert.equal(expense.merchant.id, "mescom");
+      // Simulate a legacy duplicate without changing any real records.
+      await tx((q) =>
+        q(
+          'UPDATE "BillOccurrence" SET profile=$3 WHERE "stayId"=$1 AND bill=$2',
+          [stay, second.bill, replacement.profile],
+        ),
+      );
+      assert.ok(
+        !(await list()).rows.some(
+          (o: any) => o.bill === second.bill && o.period === first,
+        ),
+      );
+      await call(
+        "guest",
+        "billPay",
+        { ...request, bill: second.bill, revision: 1 },
+        422,
+      );
+      assert.equal((await payments()).expenses.length, 1);
+      const reminders = () => tx((q) => reconcileAlerts(q, stay, first));
+      const duplicateAlert = (a: {
+        kind: string;
+        bill?: string;
+        period: string;
+      }) => a.kind === "bill" && a.bill === second.bill && a.period === first;
+      assert.ok(!(await reminders()).some(duplicateAlert));
+      await call("admin", "billUnlink", {
+        stay,
+        bill: original.bill,
+        period: first,
+        version: 2,
+        scheduleVersion: 2,
+        month: paymentMonth,
+        expense: expense.id,
+      });
+      assert.ok(
+        (await list()).rows.some(
+          (o: any) => o.bill === second.bill && o.period === first,
+        ),
+      );
+      assert.ok((await reminders()).some(duplicateAlert));
+    }
     await call("guest", "logout");
     await call("guest", "list", {}, 401);
   } finally {

@@ -1,3 +1,4 @@
+import { billActions, billResponses } from "./bills.ts";
 import { staffActions, staffResponses } from "./staff.ts";
 import { validContactPhone } from "../shared/contact-phone.ts";
 import { z } from "zod";
@@ -76,6 +77,7 @@ const contact = z.strictObject({
 const targetContact = { stay, member: z.uuid() };
 export const nestRequest = z.discriminatedUnion("action", [
   ...mutations,
+  ...billActions,
   ...staffActions,
   z.strictObject({ action: z.literal("contactStatus"), stay }),
   z.strictObject({ action: z.literal("getContact"), ...targetContact }),
@@ -229,6 +231,7 @@ const profilePhoto = z.strictObject({
   photo: z.base64().min(4).max(32768).nullable(),
 });
 export const responses = {
+  ...billResponses,
   ...staffResponses,
   contactStatus: z.array(
     z.strictObject({ member: z.uuid(), saved: z.boolean() }),

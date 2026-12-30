@@ -59,6 +59,22 @@ export async function mutate(
   // An edit or deletion must never reopen a removed participant’s balance.
   const replacing =
     b.action === "removeExpense" ? b.expense : target?.edit ? target.id : null;
+  const editing =
+    b.action === "setExpenseMerchant"
+      ? b.expense
+      : target?.edit
+        ? target.id
+        : null;
+  if (editing)
+    check(
+      !(
+        await q(
+          'SELECT 1 FROM "BillPayment" WHERE "stayId"=$1 AND month=$2 AND expense=$3',
+          [...args, editing],
+        )
+      ).length,
+      409,
+    );
   if (replacing) {
     if (b.action === "expense")
       check(

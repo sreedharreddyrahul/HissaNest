@@ -1,3 +1,4 @@
+import type { Bills } from "./bills.tsx";
 import { Skeleton } from "./skeletons.tsx";
 import { api } from "./api.ts";
 import { LinkDialog } from "./staff-link.tsx";
@@ -45,6 +46,7 @@ const money = (n: number) =>
   });
 const views = ["My share", "Paid by me", "All expenses", "By person"] as const;
 type Props = {
+  bills: Bills;
   nest: Nest;
   month: string;
   revision: number;
@@ -60,6 +62,7 @@ type Props = {
   post: (data: LedgerCommand, message: string) => Promise<boolean>;
 };
 export function Expenses({
+  bills,
   nest,
   month,
   revision,
@@ -305,6 +308,9 @@ export function Expenses({
                     <b>{subtotal(list)}</b>
                   </div>
                   {shown.map((e) => {
+                    const invoice = guest
+                      ? undefined
+                      : bills.rows.find((o) => o.payment?.expense === e.id);
                     const link = guest ? undefined : links?.get(e.id);
                     const canLink =
                       !guest &&
@@ -323,10 +329,17 @@ export function Expenses({
                           <summary>
                             <MerchantIcon tag={e.merchant} />
                             <span>
-                              {hasStaff &&
-                              !links &&
-                              !linkError &&
-                              staffKind(e.kind) ? (
+                              {invoice ? (
+                                <span>
+                                  {invoice.profile.name}{" "}
+                                  <span className="inline-flex rounded-lg bg-brand-soft text-brand text-[11px] px-2 py-1">
+                                    Bill · {invoice.period.slice(0, 7)}
+                                  </span>
+                                </span>
+                              ) : hasStaff &&
+                                !links &&
+                                !linkError &&
+                                staffKind(e.kind) ? (
                                 <Skeleton className="h-3 w-28 skeleton-delay" />
                               ) : link ? (
                                 link.name +
@@ -382,8 +395,14 @@ export function Expenses({
                             <Link2 size={17} />
                           </button>
                         )}
-                        {(canLink || (!locked && own)) && (
+                        {(invoice || canLink || (!locked && own)) && (
                           <RowActions label={e.title} busy={busy}>
+                            {invoice && (
+                              <button onClick={() => bills.inspect(invoice)}>
+                                <Link2 size={16} />
+                                View linked bill
+                              </button>
+                            )}
                             {canLink && (
                               <button onClick={() => inspect(e)}>
                                 <Link2 size={16} />
@@ -392,22 +411,26 @@ export function Expenses({
                             )}
                             {!locked && own && (
                               <>
-                                <button onClick={() => onEdit(e)}>
-                                  <Pencil size={16} />
-                                  Edit expense
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    fail(false);
-                                    choose(e.merchant ?? null);
-                                    setEdit(e);
-                                  }}
-                                >
-                                  <Store size={16} />
-                                  {e.merchant
-                                    ? "Change merchant"
-                                    : "Add merchant"}
-                                </button>
+                                {!invoice && (
+                                  <>
+                                    <button onClick={() => onEdit(e)}>
+                                      <Pencil size={16} />
+                                      Edit expense
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        fail(false);
+                                        choose(e.merchant ?? null);
+                                        setEdit(e);
+                                      }}
+                                    >
+                                      <Store size={16} />
+                                      {e.merchant
+                                        ? "Change merchant"
+                                        : "Add merchant"}
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   className="destructive"
                                   onClick={() =>

@@ -426,7 +426,7 @@ const tools = [
   ),
   tool(
     "preview_expense_split",
-    "Preview only. Omit participants for RENT, ELECTRICITY, WIFI, MAID, COOK, STAFF_SALARY and SOCIETY_MAINTENANCE. Specify them for all other types.",
+    "Preview only. Omit participants for WATER, PIPED_GAS, CUSTOM_BILL, RENT, ELECTRICITY, WIFI, MAID, COOK, STAFF_SALARY and SOCIETY_MAINTENANCE. Specify them for all other types.",
     [stays, ledger],
     {
       ...month,

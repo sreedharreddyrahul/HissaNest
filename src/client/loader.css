@@ -1,81 +1,193 @@
 /* This sibling of the React root is visible from first paint through account loading. */
 .nest-loader {
   @apply fixed inset-0 z-10 grid place-items-center content-center pointer-events-none;
+  gap: 14px;
   background:
-    radial-gradient(ellipse at 38% 36%, #ece7ff 0%, transparent 46%),
-    radial-gradient(ellipse at 69% 64%, #e4f9f4 0%, transparent 40%), #fafaff;
+    radial-gradient(
+      circle at 50% 44%,
+      rgba(103, 68, 234, 0.085) 0%,
+      rgba(103, 68, 234, 0.025) 32%,
+      transparent 60%
+    ),
+    var(--color-canvas, #f8f9fc);
 }
 #root:not(:empty) + .nest-loader {
   @apply invisible hidden;
   opacity: 0;
 }
 .nest-emblem {
-  @apply aspect-square grid place-items-center mb-3;
-  width: clamp(152px, 26vmin, 204px);
+  @apply aspect-square grid place-items-center;
+  width: clamp(68px, 11vmin, 80px);
 }
 .nest-house {
-  @apply overflow-visible;
-  width: 54%;
-  filter: drop-shadow(0 5px 6px #4424961c);
+  @apply size-full overflow-visible;
 }
-.nest-loader strong {
-  font-size: clamp(27px, 4vmin, 34px);
+.nest-outline {
+  opacity: 0;
+}
+.nest-fill {
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 6px 14px rgba(88, 51, 220, 0.1));
+}
+.nest-wordmark {
+  overflow: hidden;
+  line-height: 1.05;
+}
+.nest-wordmark strong {
+  display: block;
+  font-size: clamp(24px, 3.6vmin, 28px);
   letter-spacing: -0.055em;
   font-weight: 800;
+  color: var(--color-ink, #211d36);
 }
-.nest-loader span {
-  @apply mt-2 text-body font-medium;
-  color: #655e80;
+.nest-bar {
+  width: 108px;
+  height: 2px;
+  border-radius: 999px;
+  background: #eae6fb;
+  overflow: hidden;
+  position: relative;
 }
-@media (prefers-reduced-motion: no-preference) {
+.nest-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8b6eff, #6744ea 55%, #22bd98);
+  opacity: 0.45;
+}
+.nest-loader .nest-opening,
+.nest-loader .nest-slow {
+  @apply text-body font-medium;
+  color: var(--color-muted, #69647e);
+}
+.nest-loader .nest-opening {
+  margin-top: -2px;
+}
+.nest-loader .nest-slow {
+  visibility: hidden;
+  margin-top: -8px;
+  animation: show-delay 0s 5s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
   #root:not(:empty) + .nest-loader {
     transition:
-      opacity 200ms ease-out,
-      visibility 200ms,
-      display 200ms allow-discrete;
-  }
-  .nest-house > :is(path, g) {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: nest-split 2s var(--delay) infinite;
-  }
-  .nest-base {
-    --apart: translateY(20px);
-    --delay: 0ms;
-  }
-  .nest-left {
-    --apart: translate(-23px, 4px) rotate(-9deg);
-    --delay: 60ms;
-  }
-  .nest-right {
-    --apart: translate(23px, 4px) rotate(9deg);
-    --delay: 60ms;
-  }
-  .nest-roof {
-    --apart: translateY(-19px);
-    --delay: 130ms;
-  }
-}
-@keyframes nest-split {
-  0% {
-    transform: none;
-    animation-timing-function: cubic-bezier(0.32, 0, 0.16, 1);
-  }
-  24%,
-  33% {
-    transform: var(--apart);
-    animation-timing-function: cubic-bezier(0.58, 0, 0.24, 1.07);
-  }
-  57%,
-  100% {
-    transform: none;
+      opacity 180ms ease-out,
+      visibility 180ms,
+      display 180ms allow-discrete;
   }
 }
 
-.nest-loader .nest-slow {
-  visibility: hidden;
-  animation: show-delay 0s 5s forwards;
+@media (prefers-reduced-motion: no-preference) {
+  #root:not(:empty) + .nest-loader {
+    transform: scale(1.028) translateY(-4px);
+    transition:
+      opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 280ms,
+      display 280ms allow-discrete;
+  }
+  .nest-outline {
+    opacity: 1;
+    animation: nest-outline-out 360ms 540ms ease-out forwards;
+  }
+  .nest-stroke {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    animation: nest-draw 600ms cubic-bezier(0.35, 0, 0.2, 1) forwards;
+  }
+  .nest-stroke-roof {
+    animation-delay: 0ms;
+  }
+  .nest-stroke-wall {
+    animation-delay: 110ms;
+  }
+  .nest-stroke-base {
+    animation-delay: 220ms;
+  }
+  .nest-fill {
+    opacity: 0;
+    animation: nest-fill-in 380ms 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .nest-wordmark strong {
+    animation: nest-word-rise 460ms 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .nest-bar {
+    opacity: 0;
+    animation: nest-fade-in 320ms 580ms ease-out forwards;
+  }
+  .nest-bar::after {
+    width: 44%;
+    opacity: 1;
+    animation: nest-hairline 1.5s 580ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .nest-loader .nest-opening {
+    opacity: 0;
+    animation: nest-label-in 280ms 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+@keyframes nest-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes nest-fill-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes nest-outline-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes nest-word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes nest-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes nest-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes nest-hairline {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
 }
 @keyframes show-delay {
-  to { visibility: visible; }
+  to {
+    visibility: visible;
+  }
 }

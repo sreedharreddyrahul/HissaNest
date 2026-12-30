@@ -28,6 +28,9 @@ enum ExpenseKind {
   WIFI
   MAID
   COOK
+  WATER
+  PIPED_GAS
+  CUSTOM_BILL
   STAFF_SALARY
   GROCERIES
   QUICK_COMMERCE
@@ -64,6 +67,7 @@ model Account {
 }
 
 model Stay {
+  bills RecurringBill[]
   alerts NestAlert[]
   staff NestStaff[]
   id       String       @id @default(uuid()) @db.Uuid
@@ -167,6 +171,7 @@ model Merchant {
 }
 
 model Expense {
+  billPayment BillPayment?
   staffPayment StaffPayment?
   merchantId String?
   merchantName String?
@@ -370,5 +375,46 @@ model NestAlert {
   updatedAt DateTime @default(now()) @db.Timestamptz
   resolvedAt DateTime? @db.Timestamptz
   @@id([stayId,kind,reference,period])
+  @@schema("hissanest")
+}
+
+model RecurringBill {
+  stayId String @db.Uuid
+  stay Stay @relation(fields: [stayId], references: [id])
+  id String @db.Uuid
+  profile Json
+  version Int @default(1)
+  archived Boolean @default(false)
+  occurrences BillOccurrence[]
+  @@id([stayId,id])
+  @@schema("hissanest")
+}
+
+model BillOccurrence {
+  stayId String @db.Uuid
+  bill String @db.Uuid
+  schedule RecurringBill @relation(fields: [stayId,bill], references: [stayId,id])
+  period DateTime @db.Date
+  profile Json
+  due DateTime @db.Date
+  amount Int?
+  number String @default("")
+  issued DateTime? @db.Date
+  version Int @default(1)
+  payment BillPayment?
+  @@id([stayId,bill,period])
+  @@schema("hissanest")
+}
+
+model BillPayment {
+  stayId String @db.Uuid
+  bill String @db.Uuid
+  period DateTime @db.Date
+  occurrence BillOccurrence @relation(fields: [stayId,bill,period], references: [stayId,bill,period])
+  month DateTime @db.Date
+  expense String @db.Uuid
+  transaction Expense @relation(fields: [stayId,month,expense], references: [stayId,month,id], onDelete: Cascade)
+  @@id([stayId,bill,period])
+  @@unique([stayId,month,expense])
   @@schema("hissanest")
 }
