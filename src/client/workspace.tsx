@@ -148,6 +148,7 @@ type Props = {
   nests: Nest[];
   members: Resident[];
   ledger: View;
+  changeSettlementView: (show: boolean) => void;
   days: string;
   month: string;
   tab: Tab;
@@ -1262,6 +1263,7 @@ export function Workspace(p: Props) {
               )}
               {tab === "Settlements" && (
                 <Settlements
+                  showDirectBalances={p.ledger.showDirectBalances}
                   guest={guest}
                   key={nest.id + month}
                   payments={payments}
@@ -1315,6 +1317,8 @@ export function Workspace(p: Props) {
               )}
               {tab === "Settings" && (
                 <SettingsPage
+                  showDirectBalances={p.ledger.showDirectBalances}
+                  changeSettlementView={p.changeSettlementView}
                   nest={nest}
                   nests={nests}
                   me={me}

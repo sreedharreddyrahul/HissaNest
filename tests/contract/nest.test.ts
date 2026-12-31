@@ -59,6 +59,7 @@ test("a member summary cannot include private dates or account identifiers", () 
     away: 3,
   };
   const view = {
+    showDirectBalances: false,
     members: [member],
     revision: 0,
     locked: false,

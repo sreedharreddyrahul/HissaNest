@@ -67,6 +67,7 @@ model Account {
 }
 
 model Stay {
+  showDirectBalances Boolean @default(false)
   bills RecurringBill[]
   alerts NestAlert[]
   staff NestStaff[]

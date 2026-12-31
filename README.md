@@ -27,6 +27,8 @@ Warnings start at 80% and 100%. Review split shows the effect of increases befor
 
 Apply [migration 015](prisma/migrations/015_budgets/migration.sql) after the Nest roles and audit migrations before deploying. Existing Nests have no limits until someone sets one. See [ADR 12](adr/adr_012_monthly_budgets.md) for permissions, monthly overrides and warning rules.
 
+Apply [023](prisma/migrations/023_settlement_view/migration.sql) after 022 before deploying the Nest settlement display setting. Existing Nests keep simplified payments with direct balances hidden.
+
 ## Development
 
 Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decision index](adr/README.md). Define the contract, write a failing example, implement the behavior, then run `npm run verify`. Verification uses a temporary database and needs no environment file.

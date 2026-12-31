@@ -445,6 +445,7 @@ export async function nestAction(
         | "read"
         | "add"
         | "removeMember"
+        | "setSettlementView"
         | "transferAdmin"
         | "changeRole"
         | "history"
@@ -528,6 +529,7 @@ export async function nestAction(
       "save",
       "recordPayment",
       "settle",
+      "setSettlementView",
       "transferAdmin",
       "changeRole",
       "undoPayment",
@@ -667,6 +669,14 @@ export async function nestAction(
     );
     return {};
   }
+  if (b.action === "setSettlementView") {
+    check(me.isAdmin && !guest);
+    await q(
+      'UPDATE "Stay" SET "showDirectBalances"=$2 WHERE id=$1 AND "showDirectBalances"<>$2',
+      [b.stay, b.showDirectBalances],
+    );
+    return {};
+  }
   if (b.action === "transferAdmin") {
     check(me.isAdmin && b.member !== me.id);
     const [target] = await q(
@@ -699,7 +709,7 @@ export async function nestAction(
   const values = [b.stay, b.month];
   if (b.action === "read") {
     const [ledger] = await q(
-      'SELECT revision,status FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
+      'SELECT s."showDirectBalances",m.revision,m.status FROM "Stay" s LEFT JOIN "StayMonth" m ON m."stayId"=s.id AND m.month=$2 WHERE s.id=$1',
       values,
     );
     const members = await q(
@@ -717,10 +727,11 @@ export async function nestAction(
     }
     const active = members.filter((m) => m.linked || !m.end);
     const view = {
-      revision: ledger?.revision ?? 0,
+      showDirectBalances: ledger.showDirectBalances,
+      revision: ledger.revision ?? 0,
       locked: ledger?.status === "FINALIZED",
       members: active,
-      expenses: ledger ? await readExpenses(q, values) : [],
+      expenses: ledger.revision != null ? await readExpenses(q, values) : [],
       outstandingMonths: (
         await q(
           'SELECT DISTINCT month::text AS period FROM "SettlementBalance" WHERE "stayId"=$1 AND "debtorId"=$2 AND pending>0 ORDER BY period',

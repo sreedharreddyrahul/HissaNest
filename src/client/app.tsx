@@ -880,6 +880,21 @@ function App() {
         nests={nests}
         members={view.members}
         ledger={view}
+        changeSettlementView={(showDirectBalances) =>
+          void run(async () => {
+            await api({
+              action: "setSettlementView",
+              stay: nest.id,
+              showDirectBalances,
+            });
+            setView({ ...view, showDirectBalances });
+            notice(
+              showDirectBalances
+                ? "Direct balances enabled for this Nest"
+                : "Direct balances hidden for this Nest",
+            );
+          })
+        }
         days={days}
         month={month}
         tab={tab}

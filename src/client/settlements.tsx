@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { displayDate, indiaDate } from "../shared/dates.ts";
 import {
+  directSettlements,
   outstanding,
   shareStatus,
   settlementGroups,
@@ -31,6 +32,7 @@ import { money } from "./money.ts";
 
 type Group = ReturnType<typeof settlementGroups>[number];
 type Props = {
+  showDirectBalances: boolean;
   guest: boolean;
   payments: Transfer[];
   expenses: Expense[];
@@ -523,6 +525,73 @@ function Activity({
   );
 }
 
+function DirectBreakdown({
+  expenses,
+  guest,
+  me,
+  name,
+}: Pick<Props, "expenses" | "guest" | "me" | "name">) {
+  const pairs = directSettlements(expenses, guest ? me : undefined);
+  const involvesMe = (p: (typeof pairs)[number]) =>
+    Number(p.from === me || p.to === me);
+  pairs.sort((a, b) => involvesMe(b) - involvesMe(a) || b.amount - a.amount);
+  return (
+    <>
+      <p className="text-[13px] text-muted mb-3">
+        Each pair’s shares offset each other before credits and payments. For
+        payments, follow the simplified transfers above.
+      </p>
+      {!pairs.length && (
+        <p className="py-6 text-center">
+          {guest
+            ? "You have no direct balances."
+            : "No direct balances this month."}
+        </p>
+      )}
+      {pairs.map(({ from, to, amount, lines }) => (
+        <details className="settlement-record" key={from + ":" + to}>
+          <summary>
+            <Avatar small name={name(from)} />
+            <span className="min-w-0 flex-1">
+              <b className="flex flex-wrap items-center gap-x-1.5">
+                {name(from)}{" "}
+                <ArrowRight aria-label="to" size={14} className="text-muted" />{" "}
+                {name(to)}
+              </b>
+              <small className="mt-1">
+                {lines.length} {lines.length === 1 ? "expense" : "expenses"}
+              </small>
+            </span>
+            <strong>{money(amount)}</strong>
+            <ChevronDown size={16} className="text-muted" />
+          </summary>
+          <div className="settlement-lines">
+            {lines.map(({ expense: e, amount: share }) => (
+              <div key={e.id} className="settlement-line">
+                <MerchantIcon tag={e.merchant} />
+                <span>
+                  {e.title}
+                  <small>
+                    {displayDate(e.date)} · {name(e.payer)} paid
+                  </small>
+                </span>
+                <b className={share < 0 ? "offset" : ""}>
+                  {share < 0 ? "−" : ""}
+                  {money(share)}
+                </b>
+              </div>
+            ))}
+            <div className="settlement-line settlement-total">
+              <strong>Net amount</strong>
+              <b>{money(amount)}</b>
+            </div>
+          </div>
+        </details>
+      ))}
+    </>
+  );
+}
+
 export function Settlements(props: Props) {
   const finalizing = useContext(PageActivity) === "finalize";
   const {
@@ -539,6 +608,7 @@ export function Settlements(props: Props) {
     finalize,
   } = props;
   const [review, show] = useState(false);
+
   const [filter, select] = useState<"All" | "Pending" | "Settled">("All");
   const groups = settlementGroups(payments);
   const visible = (
@@ -575,6 +645,7 @@ export function Settlements(props: Props) {
           </span>
           <div className="min-w-0 wrap-anywhere">
             <div className="text-muted text-[13px] font-medium">
+              {props.showDirectBalances && "Simplified · "}
               {!locked && "Estimated · "}
               {balance
                 ? owing
@@ -597,80 +668,101 @@ export function Settlements(props: Props) {
         <Progress payments={payments} locked={locked} guest={guest} />
       </Card>
       <div className="grid gap-4 items-start min-[1080px]:grid-cols-[minmax(0,1.55fr)_minmax(310px,1fr)]">
-        <Card>
-          <Row>
-            <h2>{locked ? "Transfers" : "Estimated transfers"}</h2>
-            {locked && groups.length > 0 && (
-              <Segments
-                label="Transfer status"
-                options={["All", "Pending", "Settled"] as const}
-                value={filter}
-                onChange={select}
-              />
+        <div className="grid gap-4 min-w-0">
+          <Card>
+            <Row className="flex-wrap">
+              <h2>
+                {props.showDirectBalances
+                  ? locked
+                    ? "Simplified transfers"
+                    : "Estimated simplified transfers"
+                  : locked
+                    ? "Transfers"
+                    : "Estimated transfers"}
+              </h2>
+              {locked && groups.length > 0 && (
+                <Segments
+                  label="Transfer status"
+                  options={["All", "Pending", "Settled"] as const}
+                  value={filter}
+                  onChange={select}
+                />
+              )}
+            </Row>
+            {!visible.length && (
+              <div className="py-8 text-center">
+                <Wallet className="text-brand mb-3" size={28} />
+                <p>
+                  {groups.length
+                    ? filter === "Pending"
+                      ? "No payments pending."
+                      : "No completed transfers yet."
+                    : !expenses.length
+                      ? guest
+                        ? "No transactions for you this month."
+                        : "Add expenses to calculate balances."
+                      : guest
+                        ? "You have no payments due."
+                        : "Everyone’s share is covered."}
+                </p>
+              </div>
             )}
-          </Row>
-          {!visible.length && (
-            <div className="py-8 text-center">
-              <Wallet className="text-brand mb-3" size={28} />
-              <p>
-                {groups.length
-                  ? filter === "Pending"
-                    ? "No payments pending."
-                    : "No completed transfers yet."
-                  : !expenses.length
-                    ? guest
-                      ? "No transactions for you this month."
-                      : "Add expenses to calculate balances."
-                    : guest
-                      ? "You have no payments due."
-                      : "Everyone’s share is covered."}
-              </p>
-            </div>
-          )}
-          {visible.map((g) => (
-            <details className="settlement-record" key={g.from}>
-              <summary>
-                <Avatar small name={name(g.from)} />
-                <span className="min-w-0 flex-1">
-                  <b className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                    {name(g.from)}{" "}
-                    <ArrowRight
-                      aria-label="to"
-                      size={14}
-                      className="text-muted"
-                    />
-                    {g.recipients.map((t) => name(t.to)).join(", ")}
-                  </b>
-                  <small className="mt-1">
-                    {money(g.total - g.pending)} {locked ? "settled" : "credit"}{" "}
-                    of {money(g.total)}
-                  </small>
-                </span>
-                <strong className="text-right">
-                  {money(g.paid ? g.total : g.pending)}
-                  <small
-                    className={g.paid ? "text-positive" : "text-amber-800"}
-                  >
-                    {g.paid
-                      ? locked
-                        ? "Settled"
-                        : "Covered"
-                      : locked
-                        ? "Pending"
-                        : "Estimated"}
-                  </small>
-                </strong>
-                <ChevronDown size={16} className="text-muted" />
-              </summary>
-              <Breakdown
-                group={groups.find((group) => group.from === g.from)!}
-                expenses={guest && g.from !== me ? [] : expenses}
+            {visible.map((g) => (
+              <details className="settlement-record" key={g.from}>
+                <summary>
+                  <Avatar small name={name(g.from)} />
+                  <span className="min-w-0 flex-1">
+                    <b className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                      {name(g.from)}{" "}
+                      <ArrowRight
+                        aria-label="to"
+                        size={14}
+                        className="text-muted"
+                      />
+                      {g.recipients.map((t) => name(t.to)).join(", ")}
+                    </b>
+                    <small className="mt-1">
+                      {money(g.total - g.pending)}{" "}
+                      {locked ? "settled" : "credit"} of {money(g.total)}
+                    </small>
+                  </span>
+                  <strong className="text-right">
+                    {money(g.paid ? g.total : g.pending)}
+                    <small
+                      className={g.paid ? "text-positive" : "text-amber-800"}
+                    >
+                      {g.paid
+                        ? locked
+                          ? "Settled"
+                          : "Covered"
+                        : locked
+                          ? "Pending"
+                          : "Estimated"}
+                    </small>
+                  </strong>
+                  <ChevronDown size={16} className="text-muted" />
+                </summary>
+                <Breakdown
+                  group={groups.find((group) => group.from === g.from)!}
+                  expenses={guest && g.from !== me ? [] : expenses}
+                  name={name}
+                  locked={locked}
+                />
+              </details>
+            ))}
+          </Card>
+          {props.showDirectBalances && (
+            <Card>
+              <h2>Direct balances</h2>
+              <DirectBreakdown
+                expenses={expenses}
+                guest={guest}
+                me={me}
                 name={name}
-                locked={locked}
               />
-            </details>
-          ))}
-        </Card>
+            </Card>
+          )}
+        </div>
         <div className="grid min-w-0 gap-4 max-[1079px]:contents">
           <Card className="max-[1079px]:-order-1">
             <h2>
@@ -694,6 +786,11 @@ export function Settlements(props: Props) {
             {!locked && notice && (
               <small className="mt-2">
                 Amounts may change until the month is finalized.
+              </small>
+            )}
+            {props.showDirectBalances && (
+              <small className="mt-2">
+                Finalization and payments use the simplified plan.
               </small>
             )}
             {finalize && (

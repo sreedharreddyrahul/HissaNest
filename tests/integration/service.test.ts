@@ -42,6 +42,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "020_bill_kinds",
       "021_bills",
       "022_electricity_providers",
+      "023_settlement_view",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -849,6 +850,28 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         ),
       );
     }
+    const direct = { stay, showDirectBalances: true };
+    const beforeView = await call("admin", "read", scope);
+    assert.equal(beforeView.showDirectBalances, false);
+    for (const actor of ["guest", "visitor", "other"])
+      await call(actor, "setSettlementView", direct, 403);
+    await call(
+      "admin",
+      "setSettlementView",
+      { stay, showDirectBalances: "true" },
+      400,
+    );
+    await call("admin", "setSettlementView", direct);
+    assert.deepEqual(await call("admin", "read", scope), {
+      ...beforeView,
+      showDirectBalances: true,
+    });
+    for (const actor of ["guest", "visitor"])
+      assert.equal(
+        (await call(actor, "read", { stay, month: "2025-10-01" }))
+          .showDirectBalances,
+        true,
+      );
     const budget = {
       ...scope,
       scope: "Nest",
@@ -932,6 +955,13 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("admin", "transferAdmin", { stay, member: visitorId }, 403);
     await call("guest", "transferAdmin", { stay, member: people[0] }, 403);
     await call("admin", "transferAdmin", { stay, member: people[1] });
+    const simplified = { stay, showDirectBalances: false };
+    await call("admin", "setSettlementView", simplified, 403);
+    await call("guest", "setSettlementView", simplified);
+    assert.equal(
+      (await call("admin", "read", scope)).showDirectBalances,
+      false,
+    );
     await call("admin", "deleteContact", target, 403);
     await call("guest", "deleteContact", target);
     await call("admin", "add", add, 403);

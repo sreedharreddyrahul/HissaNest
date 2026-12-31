@@ -158,6 +158,11 @@ export const nestRequest = z.discriminatedUnion("action", [
     date,
     role: z.enum(["MEMBER", "GUEST"]),
   }),
+  z.strictObject({
+    action: z.literal("setSettlementView"),
+    stay,
+    showDirectBalances: z.boolean(),
+  }),
   z.strictObject({ action: z.literal("transferAdmin"), stay, member: stay }),
   z.object({ action: z.literal("invite"), stay, member: stay }),
   z.object({
@@ -283,6 +288,7 @@ export const responses = {
   join: identifier,
   add: invitation,
   removeMember: empty,
+  setSettlementView: empty,
   transferAdmin: empty,
   changeRole: empty,
   undoPayment: empty,
@@ -300,6 +306,7 @@ export const responses = {
   ),
   invite: invitation,
   read: z.strictObject({
+    showDirectBalances: z.boolean(),
     members: z.array(resident),
     splitParticipants: z
       .array(

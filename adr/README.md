@@ -23,10 +23,11 @@
 | 18 | [Recurring bill conflicts](adr_018_bill_conflicts.md) | Accepted for dev |
 | 19 | [Resident MCP](adr_019_resident_mcp.md) | Accepted for dev |
 | 20 | [Custom splits](adr_020_custom_splits.md) | Accepted for dev |
+| 21 | [Direct and simplified settlement views](adr_021_direct_settlements.md) | Accepted for dev |
 
 ## Adding a feature decision
 
-1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 021. Never reuse an ID.
+1. Copy [the template](template.md) to `adr_<three-digit ID>_<short_name>.md`. The next record is 022. Never reuse an ID.
 2. Add a row above with status **Proposed**. Link the record from the change that implements it.
 3. On agreement, record the date and mark it **Accepted** here and in the file. Keep rejected proposals with their rationale.
 4. When an accepted decision changes, write a new record. Mark the old one **Superseded** and link both directions. Preserve its original reasoning.

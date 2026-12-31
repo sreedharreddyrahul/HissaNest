@@ -62,6 +62,7 @@ test("a debtor's history reconciles their shares and advances across recipients"
 
 import {
   shareStatus,
+  directSettlements,
   estimatePayments,
   outstanding,
 } from "../../src/domain/settlements.ts";
@@ -100,4 +101,46 @@ test("credit estimates only reduce the matching recipient's remaining balance", 
     [{ from: "a", to: "b", amount: 500, origin: "2025-01-01" }],
   );
   assert.deepEqual(transfers.map(outstanding), [0, 300]);
+});
+
+test("direct settlement offsets only reciprocal shares and limits guests to their pairs", () => {
+  const e = (
+    id: string,
+    payer: string,
+    shares: Record<string, number>,
+  ): Expense => ({
+    id,
+    title: id,
+    payer,
+    shares,
+    kind: "FOOD",
+    date: "2026-12-01",
+    amount: Object.values(shares).reduce((a, b) => a + b, 0),
+  });
+  const expenses = [
+    e("first", "b", { a: 50001, b: 100, c: 5 }),
+    e("second", "a", { b: 20000 }),
+    e("third", "c", { b: 30006 }),
+    e("solo", "b", { b: 900 }),
+  ];
+  const direct = directSettlements(expenses);
+  assert.deepEqual(
+    direct.map(({ from, to, amount }) => [from, to, amount]),
+    [
+      ["a", "b", 30001],
+      ["b", "c", 30001],
+    ],
+  );
+  assert.deepEqual(
+    direct[1].lines.map((l) => l.amount),
+    [-5, 30006],
+  );
+  assert.equal(plan(balances(expenses)).length, 1);
+  assert.deepEqual(directSettlements(expenses, "a"), [direct[0]]);
+  assert.deepEqual(directSettlements(expenses, "c"), [direct[1]]);
+  assert.deepEqual(
+    directSettlements([...expenses, e("even", "a", { b: 30001 })]),
+    [direct[1]],
+  );
+  assert.deepEqual(directSettlements([]), []);
 });

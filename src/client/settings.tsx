@@ -65,6 +65,8 @@ function DefaultNest({ nests }: { nests: Nest[] }) {
 }
 
 type Props = {
+  showDirectBalances: boolean;
+  changeSettlementView: (show: boolean) => void;
   nest: Nest;
   nests: Nest[];
   me: Resident;
@@ -77,6 +79,8 @@ type Props = {
 };
 
 export function SettingsPage({
+  showDirectBalances,
+  changeSettlementView,
   nest,
   nests,
   me,
@@ -132,6 +136,33 @@ export function SettingsPage({
                 <dd>India Standard Time</dd>
               </div>
             </dl>
+            {nest.isAdmin && (
+              <div className="border-t border-line py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <strong id="direct-label" className="text-sm">
+                    Show direct balances
+                  </strong>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-labelledby="direct-label"
+                    aria-describedby="direct-info"
+                    aria-checked={showDirectBalances}
+                    disabled={busy}
+                    onClick={() => changeSettlementView(!showDirectBalances)}
+                    className="relative after:absolute after:inset-x-0 after:-inset-y-2.5 flex h-6 w-11 shrink-0 items-center justify-start rounded-full bg-slate-300 p-1 aria-checked:bg-brand disabled:opacity-60"
+                  >
+                    <span
+                      className={`size-4 rounded-full bg-white shadow-xs motion-safe:transition-transform ${showDirectBalances ? "translate-x-5" : ""}`}
+                    />
+                  </button>
+                </div>
+                <small id="direct-info" className="mt-2 block">
+                  Show what each pair owes in Settlements for this Nest.
+                  Payments always follow the simplified plan.
+                </small>
+              </div>
+            )}
             {nests.length > 1 && <DefaultNest nests={nests} />}
             <details className="group">
               <summary className="justify-between text-[13px] font-medium">
