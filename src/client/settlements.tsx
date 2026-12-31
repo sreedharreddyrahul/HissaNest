@@ -5,7 +5,6 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronRight,
-  Check,
   Clock3,
   Wallet,
   X,
@@ -499,18 +498,13 @@ export function Settlements(p: Props) {
   return (
     <div className="settlements grid gap-4 min-[1080px]:grid-cols-[minmax(270px,0.75fr)_minmax(0,1.65fr)] items-start">
       <Card className="bg-linear-to-br from-brand-soft/70 to-surface">
-        <Row className="flex-wrap gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium ${ready ? "text-positive" : "text-muted"}`}
-          >
-            {ready ? <Check size={16} /> : <Clock3 size={15} />}
-            {ready ? "Settlements open" : "Opens " + displayDate(v.opensOn)}
-          </span>
-          <span className="text-xs font-medium text-brand bg-surface px-2 py-1 rounded-lg">
-            {method(v)}
-          </span>
-        </Row>
-        <div className="grid grid-cols-2 min-[1080px]:grid-cols-1 gap-5 mt-5">
+        {!ready && (
+          <div className="mb-4 flex items-center gap-1.5 text-xs font-medium text-muted">
+            <Clock3 size={15} aria-hidden />
+            Opens {displayDate(v.opensOn)}
+          </div>
+        )}
+        <div className="grid grid-cols-2 min-[1080px]:grid-cols-1 gap-5">
           {metrics.map(([label, items, Icon]) => (
             <div key={label} className="min-w-0">
               <div className="flex items-center gap-1.5 text-[13px] text-muted">
@@ -533,7 +527,9 @@ export function Settlements(p: Props) {
           </small>
         )}
         <Row className="mt-4 gap-2 border-0 border-t border-solid border-line pt-3">
-          <span className="text-[13px] text-muted">{p.period}</span>
+          <span className="text-[13px] text-muted">
+            {p.period} · {method(v)}
+          </span>
           <button
             type="button"
             className="text-brand size-8 rounded-lg hover:bg-brand-soft"
