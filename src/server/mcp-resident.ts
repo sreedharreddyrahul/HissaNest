@@ -1,5 +1,7 @@
+import { splitInput, type Split } from "../contracts/split.ts";
+import { allocate } from "../domain/splits.ts";
 import { z } from "zod";
-import { equal, indiaToday } from "../domain/ledger.ts";
+import { indiaToday } from "../domain/ledger.ts";
 import { marks, period, statement } from "../domain/staff.ts";
 import { salaryAlerts } from "./alerts.ts";
 import { scheduledBills, coveredElsewhere } from "./bill-data.ts";
@@ -106,7 +108,7 @@ export const residentReads: Spec[] = [
     "preview_bill_payment",
     "Preview a full payment on date YYYY-MM-DD, including away residents. Use the returned payment month and revision.",
     [...bills, "ledger:read"],
-    { ...cycle, date },
+    { ...cycle, date, split: splitInput },
     {
       invoice,
       month: date,
@@ -205,6 +207,7 @@ export async function paymentSplit(
   me: string,
   date: string,
   amount: number,
+  split?: Split,
 ) {
   ensure(date <= indiaToday() && amount > 0);
   const rows = await q(
@@ -222,10 +225,12 @@ export async function paymentSplit(
     [stay, period(date)],
   );
   ensure(!ledger || ledger.status === "OPEN");
+  const allocation = allocate(amount, participants, split);
+  ensure(!allocation.error, "INVALID_INPUT");
   return {
     participants,
     rows,
-    shares: equal(amount, participants),
+    shares: allocation.shares,
     revision: ledger?.revision ?? 0,
   };
 }
@@ -281,6 +286,7 @@ export async function readResident(
         me.id,
         a.date,
         row.amountPaise,
+        a.split,
       );
       return {
         invoice: row,

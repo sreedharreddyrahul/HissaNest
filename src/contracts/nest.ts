@@ -1,3 +1,4 @@
+import { splitInput } from "./split.ts";
 import { billActions, billResponses } from "./bills.ts";
 import { staffActions, staffResponses } from "./staff.ts";
 import { validContactPhone } from "../shared/contact-phone.ts";
@@ -37,6 +38,7 @@ const mutations = [
     kind: z.enum(categoriesAsKeys()),
     date: z.iso.date(),
     amount: z.int().positive().max(100000000),
+    split: splitInput,
     participants: z.array(z.uuid()).min(1).max(100),
   }),
   z.object({ ...base, action: z.literal("removeExpense"), expense: z.uuid() }),

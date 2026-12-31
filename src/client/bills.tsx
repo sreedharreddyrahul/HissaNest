@@ -1,3 +1,4 @@
+import { SplitEditor, useSplit } from "./split-editor.tsx";
 import { RequestFailure } from "./availability.ts";
 import { useState, useEffect } from "react";
 import {
@@ -20,7 +21,7 @@ import {
   type Schedule,
 } from "../contracts/bills.ts";
 import type { Nest, Result, View } from "../contracts/nest.ts";
-import { categories, indiaToday, equal } from "../domain/ledger.ts";
+import { categories, indiaToday } from "../domain/ledger.ts";
 import { period } from "../domain/staff.ts";
 import { displayDate } from "../shared/dates.ts";
 import { api } from "./api.ts";
@@ -752,7 +753,7 @@ function Review({ model: m, row: o }: { model: Bills; row: Bill }) {
         (!r.end || r.linked),
     ) ?? [];
   const participants = members.map((r) => r.id),
-    shares = equal(o.amount!, participants);
+    editor = useSplit(o.amount!, participants);
   const target = {
     stay,
     month,
@@ -829,18 +830,14 @@ function Review({ model: m, row: o }: { model: Bills; row: Bill }) {
             <p>You weren’t a resident on this date.</p>
           ) : (
             <>
-              <strong>Paid by you · Equal split</strong>
-              {members.map((r) => (
-                <Row key={r.id}>
-                  <span>{r.name}</span>
-                  <span>{money(shares[r.id])}</span>
-                </Row>
-              ))}
+              <strong>Paid by you</strong>
+              <SplitEditor model={editor} me={m.nest.me} members={members} />
               <small>
                 Includes residents marked away. Confirm only if you’ve already
                 paid the full bill outside HissaNest.
               </small>
               <Button
+                disabled={!!editor.error}
                 loading={m.busy ? "Recording" : undefined}
                 onClick={() => {
                   if (
@@ -852,6 +849,7 @@ function Review({ model: m, row: o }: { model: Bills; row: Bill }) {
                       ...target,
                       date,
                       participants,
+                      split: editor.split,
                       amount: o.amount!,
                     });
                 }}

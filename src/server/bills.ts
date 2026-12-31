@@ -117,6 +117,7 @@ export async function billAction(
             revision: b.revision,
             amount: b.amount,
             participants: b.participants,
+            split: b.split,
             title: o.profile.name,
             kind: o.profile.kind,
             merchant: { id: o.profile.merchant },
@@ -137,7 +138,7 @@ export async function billAction(
             e.amount === o.amount &&
               e.kind === o.profile.kind &&
               e.merchant === o.profile.merchant &&
-              e.rule === "OWNERS_EQUAL" &&
+              ["OWNERS_EQUAL", "MANUAL"].includes(e.rule) &&
               e.revision === b.revision,
             409,
           );

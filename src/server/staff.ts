@@ -200,6 +200,7 @@ export async function staffAction(
         amount: b.amount,
         date: b.date,
         participants: b.participants,
+        split: b.split,
         kind,
         merchant: { id: merchant },
         title: "Staff salary · " + month.slice(0, 7),

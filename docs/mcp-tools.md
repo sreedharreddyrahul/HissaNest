@@ -1,6 +1,6 @@
 # HissaNest MCP tool contracts v1
 
-See the [connection guide](mcp-dev.md) for available tools. See [ADR 11](../adr/adr_011_connections_and_history.md) for access and review decisions. The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits, weighted shares, transferring money are outside the current ledger.
+See the [connection guide](mcp-dev.md) for available tools. See [ADR 11](../adr/adr_011_connections_and_history.md) for access and review decisions. The catalogue covers the actions in the [Nest contract](../src/contracts/nest.ts) available after login. Google sign-in, account recovery, consent, invitation secrets and final approval stay in the browser. Bank feeds, itemized splits and transferring money are outside the current ledger.
 
 ## Reviewed write tools
 
@@ -75,11 +75,19 @@ Nest name, locality and person are each trimmed to 1–60 characters. Creating o
 
 ### Bill fields
 
-Use `title` (1–80 trimmed characters), `date`, `kind`, `amountPaise` (1–100,000,000) and conditionally `participantIds`. Require a date in the month through today and caller membership that day. Use [ledger rules](../src/server/ledger.ts) and [equal](../src/domain/ledger.ts) for both preview and commit.
+Use `title` (1–80 trimmed characters), `date`, `kind`, `amountPaise` (1–100,000,000) and conditionally `participantIds`. Require a date in the month through today and caller membership that day. Use [ledger rules](../src/server/ledger.ts) and [split allocation](../src/domain/splits.ts) for both preview and commit.
 
-- RENT, ELECTRICITY, WIFI, MAID, COOK and SOCIETY_MAINTENANCE omit participantIds. Resolve the admin and members active on that date, including those away. Guests are excluded. The wire rule remains OWNERS_EQUAL.
+- RENT, ELECTRICITY, WIFI, WATER, PIPED_GAS, CUSTOM_BILL, MAID, COOK, STAFF_SALARY and SOCIETY_MAINTENANCE omit participantIds. Resolve the admin and members active on that date, including those away. Guests are excluded. The wire rule is OWNERS_EQUAL by default and MANUAL for custom allocations.
 - All other categories require explicit unique participants who belonged on that date. Never infer inclusion from availability.
-- Require 1–100 participants and at least one paisa each. Divide equally and give one extra paisa to each of the first remainder members in sorted ID order.
+- Require 1–100 participants and at least one paisa each. By default divide equally and give one extra paisa to each of the first remainder members in sorted ID order.
+
+On Dev, `preview_expense_split`, `request_add_expense`, `request_update_expense`, `preview_bill_payment`, `request_record_bill_payment` and `request_record_staff_payment` accept an optional `split`. Use the same split for preview and proposal. An update replaces the split. To preserve an existing unequal allocation, send its saved shares as amount values.
+
+- `{"mode":"shares","values":{"10000000-0000-4000-8000-000000000001":2}}` assigns two shares to that member. Other included participants get one each.
+- `percentage` uses integer basis points. For example 2500 means 25%.
+- `amount` uses integer paise. For example 2500 means ₹25.
+
+Values must be positive and keyed by participating member UUID. In percentage and amount modes, omitted participants divide the remainder. When all are specified the total must be exactly 10000 basis points or the expense total. Fractional paise go to the largest remainders, breaking ties by ascending member ID. Common costs always include all eligible residents.
 
 For example, preview a grocery bill using these arguments.
 

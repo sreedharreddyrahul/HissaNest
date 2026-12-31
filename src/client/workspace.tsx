@@ -1,3 +1,4 @@
+import { SplitEditor, useSplit } from "./split-editor.tsx";
 import {
   dueLabel,
   inBillingWindow,
@@ -73,7 +74,6 @@ import { Profile } from "./profile.tsx";
 import { Logo } from "./logo.tsx";
 import {
   categories,
-  equal,
   fixed,
   lastDay,
   indiaToday,
@@ -224,10 +224,12 @@ function Entry({
     fixedSplit ? m.role !== "GUEST" : selected.includes(m.id),
   );
   const ids = group.map((m) => m.id);
-  const shares = equal(amount, ids);
+  const editor = useSplit(amount, ids, initial);
+  const { shares } = editor;
   const allowed = eligible.some((m) => m.id === nest.me);
   const valid =
     !busy &&
+    !editor.error &&
     !!kind &&
     !!tag?.id &&
     allowed &&
@@ -424,7 +426,7 @@ function Entry({
                 ? "Shared by " +
                   ids.length +
                   (ids.length === 1 ? " resident" : " residents")
-                : "Split equally · " + ids.length + " of " + eligible.length}
+                : "Split with · " + ids.length + " of " + eligible.length}
             </h3>
             {!fixedSplit && (
               <button
@@ -447,7 +449,7 @@ function Entry({
             <p>
               {fixedSplit
                 ? categories[kind] +
-                  " is a common bill. The admin and members on the expense date split it equally, even when away. Guests are excluded."
+                  " is a common bill. The admin and members on the expense date are included, even when away. Guests are excluded."
                 : "Choose who shares this expense, including any guests. Calendar marks don’t change your selection."}
             </p>
           )}
@@ -459,34 +461,25 @@ function Entry({
               onChange={(e) => search(e.target.value)}
             />
           )}
-          <div className="split-members">
-            {(fixedSplit
-              ? group
-              : eligible.filter((m) =>
-                  m.name.toLowerCase().includes(query.trim().toLowerCase()),
-                )
-            ).map((m) => (
-              <label key={m.id} className="participant">
-                <Avatar small name={m.name} />
-                {m.name}
-                {m.id === nest.me ? " (you)" : ""}
-                <b>{ids.includes(m.id) ? money(shares[m.id]) : "—"}</b>
-                {!fixedSplit && (
-                  <input
-                    type="checkbox"
-                    checked={ids.includes(m.id)}
-                    onChange={(e) =>
-                      pick(
-                        e.target.checked
-                          ? [...selected, m.id]
-                          : selected.filter((id) => id !== m.id),
-                      )
-                    }
-                  />
-                )}
-              </label>
-            ))}
-          </div>
+          <SplitEditor
+            model={editor}
+            me={nest.me}
+            members={
+              fixedSplit
+                ? group
+                : eligible.filter((m) =>
+                    m.name.toLowerCase().includes(query.trim().toLowerCase()),
+                  )
+            }
+            toggle={
+              fixedSplit
+                ? undefined
+                : (id, on) =>
+                    pick(
+                      on ? [...selected, id] : selected.filter((x) => x !== id),
+                    )
+            }
+          />
           {!allowed ? (
             <small>Choose a date when you were part of this Nest.</small>
           ) : !ids.length ? (
@@ -510,7 +503,8 @@ function Entry({
             )}
           <div className="split-footer">
             <small aria-live="polite">
-              You pay {money(amount)} · Your share {money(shares[nest.me] ?? 0)}
+              You pay {money(amount)} · Your share{" "}
+              {editor.error ? "—" : money(shares[nest.me] ?? 0)}
             </small>
             <Button disabled={!valid}>Review split</Button>
           </div>
@@ -538,7 +532,11 @@ function Entry({
               <b>{money(amount)}</b>
             </div>
             {note.trim() && <p className="review-note">{note.trim()}</p>}
-            <p>Paid by you · Split equally among {ids.length}</p>
+            <p>
+              Paid by you ·{" "}
+              {editor.mode === "equal" ? "Equal split" : "Custom split"} ·{" "}
+              {ids.length} {ids.length === 1 ? "person" : "people"}
+            </p>
             {group.map((m) => (
               <div className="review-row" key={m.id}>
                 {m.name}
@@ -570,6 +568,7 @@ function Entry({
                       kind,
                       date,
                       participants: ids,
+                      split: editor.split,
                       amount,
                     },
                     "Expense saved",

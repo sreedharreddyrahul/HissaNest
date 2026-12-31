@@ -1457,15 +1457,21 @@ async function exerciseMcp(production: boolean) {
         JSON.stringify(await run("get_bill_invoice", cycle)),
         /SECRET/,
       );
+      const customSplit = { mode: "shares", values: { [awayId]: 2 } };
       const preview = await run("preview_bill_payment", {
+        split: customSplit,
         ...cycle,
         date: today,
       });
-      assert.deepEqual(Object.values(preview.shares).sort(), [1000, 1001]);
+      assert.deepEqual(
+        Object.values(preview.shares).sort((x, y) => Number(x) - Number(y)),
+        [667, 1334],
+      );
       assert.ok(preview.shares[awayId]);
       assert.equal(preview.shares[visitorId], undefined);
       const payment = {
         ...versioned,
+        split: customSplit,
         version: 2,
         month,
         revision: 0,
@@ -1508,7 +1514,10 @@ async function exerciseMcp(production: boolean) {
         amountPaise: 3000,
         revision: 1,
       };
-      const partial = await approve("request_record_staff_payment", salary);
+      const partial = await approve("request_record_staff_payment", {
+        ...salary,
+        split: { mode: "amount", values: { [awayId]: 1501 } },
+      });
       assert.ok(partial.expenseId);
       const salaryLink = { ...m, revision: 2, expenseId: partial.expenseId };
       await approve("request_update_staff_expense_link", {
@@ -1550,6 +1559,36 @@ async function exerciseMcp(production: boolean) {
           (e: { expenseId: string }) => e.expenseId === receipt.expenseId,
         ).shares,
         preview.shares,
+      );
+      assert.equal(
+        recorded.find(
+          (e: { expenseId: string }) => e.expenseId === partial.expenseId,
+        ).shares[awayId],
+        1501,
+      );
+      const participantIds = Object.keys(preview.shares);
+      const purchase = {
+        ...m,
+        date: today,
+        title: "Dinner",
+        participantIds,
+        amountPaise: 10001,
+        split: { mode: "percentage", values: { [awayId]: 2500 } },
+      };
+      const estimate = await run("preview_expense_split", {
+        ...purchase,
+        kind: "FOOD",
+      });
+      assert.equal(estimate.shares[awayId], 2500);
+      const saved = await approve("request_add_expense", {
+        ...purchase,
+        revision: 3,
+        merchantId: "swiggy",
+      });
+      assert.deepEqual(
+        (await run("get_expense", { ...m, expenseId: saved.expenseId })).expense
+          .shares,
+        estimate.shares,
       );
       const denied = await propose("request_mark_staff_attendance", {
         ...mark,

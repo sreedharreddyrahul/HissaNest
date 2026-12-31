@@ -181,7 +181,7 @@ body:has(.expense-sheet[open]) {
   @apply cursor-default;
 }
 .split-footer {
-  @apply grid gap-2 bg-surface sticky bottom-0 pt-2 text-center;
+  @apply grid gap-2 bg-surface pt-2 text-center;
 }
 .review-merchant {
   @apply rounded-xl;
@@ -396,4 +396,48 @@ body:has(.expense-sheet[open]) {
     max-height: 88dvh;
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+.split-method {
+  @apply grid grid-cols-4 bg-canvas p-1 gap-0.5 rounded-xl;
+}
+.split-method button {
+  @apply rounded-lg min-h-10 text-[13px] text-muted px-0.5;
+}
+.split-method button[aria-pressed="true"] {
+  @apply bg-surface text-brand shadow-sm font-semibold;
+}
+.split-editor .split-members {
+  @apply grid grid-cols-1 overflow-auto m-0;
+  max-height: 34dvh;
+}
+.split-editor .participant {
+  @apply grid items-center gap-2 px-2.5 py-2 cursor-default;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.split-editor .participant:not(:has(.split-value)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.split-editor .participant .split-person {
+  @apply flex items-center min-w-0 gap-2 m-0 text-[14px] wrap-anywhere;
+}
+.split-person:has(input) {
+  @apply cursor-pointer;
+}
+.split-person input {
+  @apply shrink-0;
+}
+.split-editor .participant b {
+  @apply text-[13px] font-medium tabular-nums text-right;
+  max-width: 26vw;
+}
+.split-editor .split-value {
+  @apply flex items-center gap-1 text-muted rounded-lg bg-surface px-2;
+  border: 1px solid var(--color-line);
+}
+.split-editor .split-value:focus-within {
+  @apply ring-2 ring-brand;
+}
+.split-editor .split-value input {
+  @apply m-0 text-heading p-0 border-0 shadow-none outline-none rounded-none h-10 text-[16px] text-right;
+  width: clamp(4rem, 18vw, 6rem);
 }

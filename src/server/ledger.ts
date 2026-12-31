@@ -1,3 +1,4 @@
+import { allocate } from "../domain/splits.ts";
 import { validSalaryEdit } from "./staff-data.ts";
 import { randomUUID } from "node:crypto";
 import { applyCredit, lockPayments, record } from "./settlements.ts";
@@ -6,7 +7,6 @@ import type { Query } from "./db.ts";
 import {
   balances,
   plan,
-  equal,
   fixed,
   indiaToday,
   lastDay,
@@ -142,7 +142,8 @@ export async function mutate(
             .join(),
         409,
       );
-    const shares = equal(b.amount, ids);
+    const { shares, error } = allocate(b.amount, ids, b.split);
+    check(!error, 400);
     const id = target?.id ?? randomUUID();
     const values = [
       ...args,
@@ -150,7 +151,7 @@ export async function mutate(
       me.id,
       b.title,
       b.kind,
-      fixed(b.kind) ? "OWNERS_EQUAL" : "MANUAL",
+      fixed(b.kind) && !b.split ? "OWNERS_EQUAL" : "MANUAL",
       b.amount,
       b.date,
       merchantId,

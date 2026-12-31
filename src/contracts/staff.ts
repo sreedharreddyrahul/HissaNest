@@ -1,3 +1,4 @@
+import { splitInput } from "./split.ts";
 import { billAlert } from "./bills.ts";
 import { z } from "zod";
 import { validContactPhone } from "../shared/contact-phone.ts";
@@ -114,6 +115,7 @@ export const staffActions = [
     amount,
     method,
     revision: z.int().nonnegative(),
+    split: splitInput,
     participants: z.array(id).min(1).max(100).refine(unique),
     outstanding: amount,
   }),

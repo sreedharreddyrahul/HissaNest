@@ -1,3 +1,4 @@
+import { SplitEditor, useSplit } from "./split-editor.tsx";
 import { useContext } from "react";
 import { SheetBusy } from "./loading.tsx";
 import { LinkDialog } from "./staff-link.tsx";
@@ -16,7 +17,7 @@ import {
   type StaffRequest,
   type Profile,
 } from "../contracts/staff.ts";
-import { equal, indiaToday } from "../domain/ledger.ts";
+import { indiaToday } from "../domain/ledger.ts";
 import type { Nest, View } from "../contracts/nest.ts";
 import { displayDate } from "../shared/dates.ts";
 
@@ -431,7 +432,8 @@ export function PaymentForm({
     { expense: Expense; link?: StaffLink }[]
   >([]);
   const [inspect, view] = useState<(typeof matches)[number]>();
-  const shares = review ? equal(review.amount, review.participants) : {};
+  const editor = useSplit(review?.amount ?? 0, review?.participants ?? []);
+  const [roster, setRoster] = useState<View["members"]>([]);
   return (
     <>
       <div className="bg-canvas rounded-xl p-4 text-body grid gap-2">
@@ -475,7 +477,7 @@ export function PaymentForm({
                 (m) =>
                   m.role !== "GUEST" &&
                   m.start <= date &&
-                  (!m.end || m.end >= date),
+                  (!m.end || (m.end >= date && m.linked)),
               )
               .map((m) => m.id);
             if (!participants.includes(nest.me) || value < participants.length)
@@ -498,6 +500,14 @@ export function PaymentForm({
                 expense,
                 link: links.find((l) => l.expense === expense.id),
               })),
+            );
+            setRoster(
+              data.members.filter(
+                (m) =>
+                  participants.includes(m.id) &&
+                  m.start <= date &&
+                  (!m.end || m.end >= date),
+              ),
             );
             show({
               action: "staffPay",
@@ -546,21 +556,8 @@ export function PaymentForm({
             You paid {money(review.amount)} · {review.method} ·{" "}
             {displayDate(review.date)}
           </b>
-          <small>
-            Equal split among residents on the payment date, including those
-            away.
-          </small>
-          {review.participants.map((id) => (
-            <Row key={id}>
-              <span>
-                {id === nest.me
-                  ? "You"
-                  : (ledger.members.find((m) => m.id === id)?.name ??
-                    "Resident")}
-              </span>
-              <span>{money(shares[id])}</span>
-            </Row>
-          ))}
+          <small>Includes residents on the payment date, even when away.</small>
+          <SplitEditor model={editor} me={nest.me} members={roster} />
           <small>
             Confirm only if you already paid. This adds one expense in{" "}
             {review.date.slice(0, 7)}. No money will be transferred.
@@ -603,7 +600,8 @@ export function PaymentForm({
           )}
           <Button
             loading={saving && "Recording…"}
-            onClick={() => submit(review)}
+            disabled={!!editor.error}
+            onClick={() => submit({ ...review, split: editor.split })}
           >
             {matches.length
               ? "Continue anyway and add expense"

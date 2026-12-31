@@ -305,9 +305,22 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       { ...tagged, merchant: { id: "bescom" } },
       400,
     );
-    await call("admin", "expense", tagged);
+    await call(
+      "admin",
+      "expense",
+      {
+        ...tagged,
+        split: { mode: "amount", values: { [people[0]]: tagged.amount + 1 } },
+      },
+      400,
+    );
+    await call("admin", "expense", {
+      ...tagged,
+      split: { mode: "percentage", values: { [people[0]]: 2500 } },
+    });
     const period = { stay, month: tagged.month };
     const first = (await call("guest", "read", period)).expenses[0];
+    assert.equal(first.shares[people[0]], 2500);
     assert.equal(first.merchant.name, "Swiggy");
     const update = {
       ...period,
@@ -645,7 +658,10 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         { ...payment, participants: [...people, visitorId] },
         409,
       );
-      await call("guest", "staffPay", payment);
+      await call("guest", "staffPay", {
+        ...payment,
+        split: { mode: "amount", values: { [people[0]]: 7317 } },
+      });
       assert.equal((await january()).pending, 20001);
       await call("guest", "staffPay", payment, 409);
       await call(
@@ -656,7 +672,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       );
       const [expense] = (await call("guest", "read", payroll)).expenses;
       assert.equal(expense.kind, "STAFF_SALARY");
-      assert.equal(expense.shares[people[0]], 10000);
+      assert.equal(expense.shares[people[0]], 7317);
       const change = {
         ...payroll,
         editId: expense.id,
@@ -1313,11 +1329,14 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       };
       await call("guest", "billPay", { ...pay, participants: ids }, 409);
       await call("guest", "billPay", { ...pay, amount: 1 }, 409);
-      await call("guest", "billPay", pay);
+      await call("guest", "billPay", {
+        ...pay,
+        split: { mode: "shares", values: { [ids[0]]: 2 } },
+      });
       await call("admin", "billPay", pay, 409);
       const [e] = (await read()).expenses;
       assert.equal(e.payer, ids[1]);
-      assert.deepEqual(Object.values(e.shares).sort(), [25000, 25001]);
+      assert.deepEqual(Object.values(e.shares).sort(), [16667, 33334]);
       assert.equal(
         (await call("guest", "listAlerts", { stay })).find(
           (a: any) => a.period === month,

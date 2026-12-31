@@ -1,3 +1,4 @@
+import { unequal } from "../domain/splits.ts";
 import type { Bills } from "./bills.tsx";
 import { Skeleton } from "./skeletons.tsx";
 import { api } from "./api.ts";
@@ -379,7 +380,10 @@ export function Expenses({
                           <div className="shares">
                             <small>
                               {categories[e.kind]} · {name(e.payer)} paid{" "}
-                              {money(e.amount)} · Equal split
+                              {money(e.amount)} ·{" "}
+                              {unequal(e.amount, e.shares)
+                                ? "Custom split"
+                                : "Equal split"}
                             </small>
                             {Object.entries(e.shares).map(([id, value]) => (
                               <Row key={id}>

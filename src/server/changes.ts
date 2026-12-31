@@ -1,3 +1,5 @@
+import { allocate } from "../domain/splits.ts";
+import { splitInput } from "../contracts/split.ts";
 import {
   residentChanges,
   residentPlan,
@@ -12,7 +14,6 @@ import { responses, type NestRequest } from "../contracts/nest.ts";
 import {
   balances,
   categories,
-  equal,
   fixed,
   staffKind,
   indiaToday,
@@ -67,6 +68,7 @@ const bill = {
   title: z.string().trim().min(1).max(80),
   date,
   amountPaise: z.int().positive().max(100000000),
+  split: splitInput,
   participantIds: z.array(id).min(1).max(100).optional(),
 };
 const expenseScopes = ["stays:read", "ledger:read", "expenses:write"];
@@ -444,6 +446,8 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
           new Set(participants).size === participants.length &&
           participants.every((i) => eligible.some((m) => m.id === i)),
       );
+      const allocation = allocate(a.amountPaise, participants, a.split);
+      requireValue(!allocation.error);
       title = "Add expense";
       const showShares = (shares: Record<string, number>) =>
         Object.keys(shares)
@@ -476,7 +480,7 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
           a.title +
           " · " +
           format(a.amountPaise),
-        ...showShares(equal(a.amountPaise, participants)),
+        ...showShares(allocation.shares),
       );
       action = {
         ...base,
@@ -486,6 +490,7 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
         date: a.date,
         kind,
         participants,
+        ...(a.split ? { split: a.split } : {}),
         amount: a.amountPaise,
       };
     }

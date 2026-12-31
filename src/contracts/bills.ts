@@ -1,3 +1,4 @@
+import { splitInput } from "./split.ts";
 import { z } from "zod";
 export const providers = {
   ELECTRICITY: [
@@ -83,6 +84,7 @@ export const billActions = [
     date,
     amount,
     revision: z.int().nonnegative(),
+    split: splitInput,
     participants: z.array(id).min(1).max(100),
   }),
   z.strictObject({

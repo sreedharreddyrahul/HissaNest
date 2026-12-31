@@ -140,8 +140,9 @@ export function SettingsPage({
               </summary>
               <p className="text-[13px] mb-4">
                 Residents share rent, society maintenance, electricity, Wi-Fi,
-                maid and cook costs equally on the bill date, even when away.
-                Choose participants for other purchases.
+                and staff costs on the payment date, even when away. Split
+                equally or adjust shares, percentages or amounts. Choose
+                participants for other purchases.
               </p>
             </details>
             <div className="flex flex-wrap gap-2 [&>button]:gap-2 [&>button]:flex-1 [&>button]:whitespace-nowrap">

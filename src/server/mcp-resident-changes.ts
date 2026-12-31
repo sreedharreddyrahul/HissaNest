@@ -1,3 +1,4 @@
+import { splitInput, type Split } from "../contracts/split.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { indiaToday, staffKind } from "../domain/ledger.ts";
@@ -37,7 +38,7 @@ const base = { stayId: id, idempotencyKey: id },
   };
 const ledger = { month: monthInput, revision: z.int().nonnegative() },
   link = { ...ledger, expenseId: id },
-  pay = { ...ledger, date, amountPaise };
+  pay = { ...ledger, date, amountPaise, split: splitInput };
 const billWrite = [...bills, "bills:write"],
   expense = ["ledger:read", "expenses:write"],
   billPayment = [...billWrite, ...expense],
@@ -194,6 +195,7 @@ export async function residentPlan(
     month: string;
     date: string;
     amountPaise: number;
+    split?: Split;
     revision: number;
   }) {
     ensure(payment.month === period(payment.date));
@@ -203,6 +205,7 @@ export async function residentPlan(
       me.id,
       payment.date,
       payment.amountPaise,
+      payment.split,
     );
     ensure(r.revision === payment.revision, "STALE_REVISION");
     details.push(
@@ -267,7 +270,7 @@ export async function residentPlan(
           existing.amount === row.amountPaise &&
           existing.merchant === row.merchantId &&
           existing.kind === row.kind &&
-          existing.rule === "OWNERS_EQUAL",
+          ["OWNERS_EQUAL", "MANUAL"].includes(existing.rule),
       );
       ensure(
         !(
@@ -305,6 +308,7 @@ export async function residentPlan(
       amount: a.amountPaise,
       revision: a.revision,
       participants: await split(a),
+      ...(a.split ? { split: a.split } : {}),
     });
   }
   if ("next" in a) {
@@ -404,6 +408,7 @@ export async function residentPlan(
     version: a.version,
     outstanding: totals.pending,
     participants: await split(a),
+    ...(a.split ? { split: a.split } : {}),
   });
 }
 

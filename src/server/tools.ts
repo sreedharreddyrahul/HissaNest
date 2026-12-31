@@ -1,3 +1,5 @@
+import { allocate } from "../domain/splits.ts";
+import { splitInput } from "../contracts/split.ts";
 import { residentReads, readResident, canReadAlerts } from "./mcp-resident.ts";
 import { monthInput, monthHint, invalidInput } from "./mcp-input.ts";
 import {
@@ -27,7 +29,6 @@ import { createHash } from "node:crypto";
 import {
   balances,
   fixed,
-  equal,
   categories,
   indiaToday,
   lastDay,
@@ -438,6 +439,7 @@ const tools = [
       kind,
       date,
       amountPaise: z.int().positive().max(100000000),
+      split: splitInput,
       participantIds: z.array(id).min(1).max(100).optional(),
     },
     {
@@ -931,12 +933,14 @@ export async function execute(
         ids.some((id) => !eligible.some((m) => m.id === id))
       )
         fail();
+      const allocation = allocate(a.amountPaise, ids, a.split);
+      if (allocation.error) fail();
       return result({
         canAdd: !locked,
         payerId: me,
         amountPaise: a.amountPaise,
-        shares: equal(a.amountPaise, ids),
-        rule: owners ? "OWNERS_EQUAL" : "MANUAL",
+        shares: allocation.shares,
+        rule: owners && !a.split ? "OWNERS_EQUAL" : "MANUAL",
       });
     }
     default:
