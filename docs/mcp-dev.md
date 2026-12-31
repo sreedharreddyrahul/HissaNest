@@ -32,13 +32,13 @@ In production or Dev, open the Resources tab in MCP Inspector after connecting. 
 
 ## Tool permissions
 
-The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. Dev has 31 reads including change status and 24 browser-reviewed proposals with all scopes. The 16 additional tools require fresh opt-in permissions. Production retains 39 tools until promoted. The [catalogue](mcp-tools.md) lists inputs and permissions.
+The eleven default reads include split preview and merchant lookup. Additional reports, budget access and history require explicit consent. Dev and production each have 31 reads including change status and 24 browser-reviewed proposals with all scopes. The 16 additional tools require fresh opt-in permissions. The [catalogue](mcp-tools.md) lists inputs and permissions.
 
 Each call checks the current Nest role. Guests can preview, add, edit and remove their own open-month bills. They receive only involved expenses, personal balances and settlements, and the split participants with overlapping eligibility dates. Their calendar reads cover only themselves. Only an admin may invite people, change roles, transfer admin or finalize a month.
 
 ## Reviewed writes
 
-For all 55 Dev tools, request `stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete members:write onboarding:write months:finalize settlements:undo reports:read history:read budgets:read budgets:write members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read` when starting a fresh connection. Omitted scopes default to reads. Select only the Nests you need.
+For all 55 tools, request `stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete members:write onboarding:write months:finalize settlements:undo reports:read history:read budgets:read budgets:write members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read` when starting a fresh connection. Omitted scopes default to reads. Select only the Nests you need.
 
 1. Read the current month and revision. Use `list_merchants` for the merchant ID and suggested kind. Amounts are integer INR paise.
 2. Send one of the requests in the [catalogue](mcp-tools.md) with a fresh UUID idempotencyKey. Reuse it only for retries of the same request within this grant.

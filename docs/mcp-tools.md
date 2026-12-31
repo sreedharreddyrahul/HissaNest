@@ -81,7 +81,7 @@ Use `title` (1–80 trimmed characters), `date`, `kind`, `amountPaise` (1–100,
 - All other categories require explicit unique participants who belonged on that date. Never infer inclusion from availability.
 - Require 1–100 participants and at least one paisa each. By default divide equally and give one extra paisa to each of the first remainder members in sorted ID order.
 
-On Dev, `preview_expense_split`, `request_add_expense`, `request_update_expense`, `preview_bill_payment`, `request_record_bill_payment` and `request_record_staff_payment` accept an optional `split`. Use the same split for preview and proposal. An update replaces the split. To preserve an existing unequal allocation, send its saved shares as amount values.
+`preview_expense_split`, `request_add_expense`, `request_update_expense`, `preview_bill_payment`, `request_record_bill_payment` and `request_record_staff_payment` accept an optional `split`. Use the same split for preview and proposal. An update replaces the split. To preserve an existing unequal allocation, send its saved shares as amount values.
 
 - `{"mode":"shares","values":{"10000000-0000-4000-8000-000000000001":2}}` assigns two shares to that member. Other included participants get one each.
 - `percentage` uses integer basis points. For example 2500 means 25%.
@@ -114,7 +114,7 @@ Open the returned reviewUrl as the account that requested the change. Review the
 
 ## Resident tools
 
-Dev adds nine reads and seven reviewed proposals. All require `stays:read`, a selected `stayId` and current resident membership. Every proposal requires `idempotencyKey`. Permission groups below are cumulative.
+This group adds nine reads and seven reviewed proposals. All require `stays:read`, a selected `stayId` and current resident membership. Every proposal requires `idempotencyKey`. Permission groups below are cumulative.
 
 - Bills require `bills:read`. Invoice changes also require `bills:write`.
 - Staff directory requires `staff:read`. Salary and attendance add `staff:salary:read` and `staff:attendance:read` respectively. Changes add the corresponding write scope.
