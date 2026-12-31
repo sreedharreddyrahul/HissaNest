@@ -890,8 +890,8 @@ function App() {
             setView({ ...view, showDirectBalances });
             notice(
               showDirectBalances
-                ? "Direct balances enabled for this Nest"
-                : "Direct balances hidden for this Nest",
+                ? "Direct view selected for this Nest"
+                : "Simplified view selected for this Nest",
             );
           })
         }

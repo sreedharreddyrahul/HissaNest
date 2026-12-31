@@ -1,16 +1,16 @@
 .settlement-record {
-  @apply border-0 border-t border-solid border-line;
+  @apply rounded-xl border border-solid border-line mb-2 last:mb-0 overflow-hidden;
 }
 .settlement-record summary {
   @apply border-0;
 }
 .settlement-record[open] .settlement-lines {
-  @apply bg-canvas rounded-b-xl mb-3 max-h-[45dvh] overflow-auto;
+  @apply bg-canvas rounded-b-xl max-h-[45dvh] overflow-auto;
 }
 .settlement-record summary,
 .settlement-line {
   @apply flex items-center gap-3 text-body border-0 tabular-nums;
-  padding: 16px 4px;
+  padding: 16px 12px;
 }
 .settlement-record summary:hover,
 .settlement-record[open] summary {
@@ -57,7 +57,7 @@
 @media (max-width: 520px) {
   .settlement-record summary {
     @apply text-[13px];
-    padding: 12px 0;
+    padding: 12px 8px;
     gap: 7px;
   }
   .settlement-lines {
