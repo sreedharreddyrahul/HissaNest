@@ -759,16 +759,6 @@ export async function nestAction(
     const active = members.filter((m) => m.linked || !m.end);
     const view = {
       ...ledger,
-      adjustments: await q(
-        `SELECT to_char(happened AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
-       CASE WHEN entity='Settlement' THEN 'Reversed' WHEN after_data IS NULL THEN 'Removed' WHEN before_data IS NULL THEN 'Added' ELSE 'Updated' END AS kind,
-       coalesce(item->>'title','Payment') AS title,coalesce(item->>'amountPaise',item->>'appliedPaise')::float8 AS amount
-       FROM audit_event CROSS JOIN LATERAL (SELECT coalesce(after_data,before_data) AS item) e
-       WHERE stay=$1 AND (entity='Expense' OR (entity='Settlement' AND after_data IS NULL)) AND item->>'month'=$2
-       AND ($3::uuid IS NULL OR item->>'payerId'=$3::text OR item->>'debtorId'=$3::text OR item->>'creditorId'=$3::text)
-       ORDER BY happened DESC,id DESC LIMIT 100`,
-        [...values, guest ? me.id : null],
-      ),
       members: active,
       expenses: await readExpenses(q, values),
       outstandingMonths: (await outstandingMonths(q, b.stay, me.id))

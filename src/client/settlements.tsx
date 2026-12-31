@@ -7,10 +7,8 @@ import {
   ChevronRight,
   Check,
   Clock3,
-  History,
   Wallet,
   X,
-  CircleCheck,
   ReceiptText,
 } from "lucide-react";
 import { Avatar, Button, Card, Row, Segments, Tabs } from "./ui.tsx";
@@ -47,6 +45,11 @@ type Props = {
 const pairKey = (t: Transfer) => t.from + ":" + t.to;
 const applied = (t: Transfer) => t.amount - outstanding(t);
 const date = (at: string) => displayDate(indiaDate(at));
+const paymentTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+});
 const method = (view: View) => (view.direct ? "Direct" : "Simplified");
 
 function TransferSheet({
@@ -289,18 +292,50 @@ function TransferSheet({
           <>
             {t.receipts.length > 0 && (
               <div>
-                <h3>Receipts</h3>
-                {t.receipts.map((r, i) => (
-                  <div key={i} className="settlement-line">
-                    <span>
-                      {date(r.at)}
-                      <small>
-                        {r.origin ? "Credit applied" : "Payment recorded"}
-                      </small>
-                    </span>
-                    <b>{money(r.amount)}</b>
-                  </div>
-                ))}
+                <h3>Payment history</h3>
+                {t.receipts
+                  .slice()
+                  .reverse()
+                  .map((r, i) => {
+                    const amount = money(r.amount + r.surplus);
+                    const payment = r.reversibleId;
+                    const when =
+                      date(r.at) + " · " + paymentTime.format(new Date(r.at));
+                    return (
+                      <div key={payment ?? i} className="settlement-line">
+                        <span>
+                          {r.origin ? "Credit applied" : "Payment recorded"}
+                          <small>{when}</small>
+                          {r.surplus > 0 && (
+                            <small>{money(r.surplus)} carried forward</small>
+                          )}
+                        </span>
+                        <div className="text-right">
+                          <b>{amount}</b>
+                          {payment && t.from === me && (
+                            <Button
+                              variant="link"
+                              className="block ml-auto text-xs"
+                              disabled={busy}
+                              aria-label={`Reverse ${amount} payment to ${to} on ${when}`}
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    `Reverse the ${amount} payment record to ${to} from ${when}? No money moves.`,
+                                  )
+                                ) {
+                                  close();
+                                  p.reverse(payment);
+                                }
+                              }}
+                            >
+                              Reverse
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             )}
             {expenses.length > 0 && (
@@ -350,82 +385,9 @@ function TransferSheet({
   );
 }
 
-function Activity({ p }: { p: Props }) {
-  const { ledger: v, name } = p;
-  const events = [
-    ...v.adjustments.map((a) => ({
-      at: a.at,
-      title: a.kind + " · " + a.title,
-      amount: a.amount,
-      undo: undefined,
-      receipt: false,
-    })),
-    ...v.transfers.flatMap((t) =>
-      t.receipts.map((r) => ({
-        at: r.at,
-        title:
-          (r.origin ? "Credit · " : "") + name(t.from) + " → " + name(t.to),
-        amount: r.amount + r.surplus,
-        undo: r.reversibleId,
-        receipt: true,
-      })),
-    ),
-  ].sort((a, b) => b.at.localeCompare(a.at));
-  return (
-    <div>
-      {!events.length && (
-        <p className="py-8 text-center">No activity this month.</p>
-      )}
-      {events.map((e, i) => (
-        <div key={i} className="settlement-line">
-          {e.receipt ? (
-            <CircleCheck className="text-positive shrink-0" size={18} />
-          ) : (
-            <History size={18} className="text-muted shrink-0" />
-          )}
-          <span>
-            {e.title}
-            <small>{date(e.at)}</small>
-          </span>
-          <div className="text-right">
-            <b>{money(e.amount)}</b>
-            {e.undo && (
-              <Button
-                variant="link"
-                className="block ml-auto text-xs"
-                disabled={p.busy}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Reverse this " +
-                        money(e.amount) +
-                        " payment record? No money moves.",
-                    )
-                  )
-                    p.reverse(e.undo!);
-                }}
-              >
-                Reverse
-              </Button>
-            )}
-          </div>
-        </div>
-      ))}
-      {v.credits?.map((c, i) => (
-        <div className="settlement-line" key={"credit" + i}>
-          <span>
-            Available credit · {name(c.from)} → {name(c.to)}
-          </span>
-          <b>{money(c.amount)}</b>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function Settlements(p: Props) {
   const { ledger: v, me, name } = p;
-  const [tab, select] = useState<"Pending" | "Settled" | "Activity">("Pending");
+  const [tab, select] = useState<"Pending" | "Settled">("Pending");
   const [selection, open] = useState<{
     transfer: Transfer;
     revision: number;
@@ -610,14 +572,12 @@ export function Settlements(p: Props) {
       </Card>
       <Card className="@container [&>div[role=group]>button]:text-[13px] [&>div[role=group]]:gap-4">
         <Tabs
-          label="Settlement activity"
-          options={["Pending", "Settled", "Activity"] as const}
+          label="Transfer status"
+          options={["Pending", "Settled"] as const}
           value={tab}
           onChange={select}
         />
-        {tab === "Activity" ? (
-          <Activity p={p} />
-        ) : tab === "Settled" ? (
+        {tab === "Settled" ? (
           settled.length ? (
             rows(settled)
           ) : (
@@ -636,6 +596,22 @@ export function Settlements(p: Props) {
                     : "You have no pending transfers."}
                 </p>
               </div>
+            )}
+            {!!v.credits?.length && (
+              <details>
+                <summary className="text-sm font-semibold">
+                  Available credits · {v.credits.length}
+                </summary>
+                {v.credits.map((credit, i) => (
+                  <div className="settlement-line" key={i}>
+                    <span>
+                      {name(credit.from)} → {name(credit.to)}
+                      <small>From {credit.origin.slice(0, 7)}</small>
+                    </span>
+                    <b>{money(credit.amount)}</b>
+                  </div>
+                ))}
+              </details>
             )}
             {!p.guest && other.length > 0 && (
               <details className="group">

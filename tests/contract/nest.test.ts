@@ -65,7 +65,6 @@ test("a member summary cannot include private dates or account identifiers", () 
     settlementOpen: true,
     direct: false,
     methodFixed: false,
-    adjustments: [],
     members: [member],
     revision: 0,
     locked: false,
@@ -73,6 +72,10 @@ test("a member summary cannot include private dates or account identifiers", () 
     transfers: [],
   };
   assert.deepEqual(responses.read.parse(view), view);
+  assert.equal(
+    responses.read.safeParse({ ...view, adjustments: [] }).success,
+    false,
+  );
   for (const extra of [{ dates: "1H" }, { accountId: stay }]) {
     assert.equal(
       responses.read.safeParse({ ...view, members: [{ ...member, ...extra }] })

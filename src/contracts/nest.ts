@@ -318,15 +318,6 @@ export const responses = {
     settlementOpen: z.boolean(),
     direct: z.boolean(),
     methodFixed: z.boolean(),
-    adjustments: z.array(
-      z.strictObject({
-        at: z.iso.datetime(),
-        kind: z.enum(["Added", "Updated", "Removed", "Reversed"]),
-        amount: z.int(),
-        title: z.string(),
-      }),
-    ),
-
     showDirectBalances: z.boolean(),
     members: z.array(resident),
     splitParticipants: z
