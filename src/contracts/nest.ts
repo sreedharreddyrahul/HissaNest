@@ -42,7 +42,7 @@ const mutations = [
     participants: z.array(z.uuid()).min(1).max(100),
   }),
   z.object({ ...base, action: z.literal("removeExpense"), expense: z.uuid() }),
-  z.object({ ...base, action: z.literal("finalize") }),
+  z.strictObject({ ...base, action: z.literal("openSettlements") }),
   z.strictObject({ ...base, action: z.literal("settle") }),
   z.strictObject({
     ...base,
@@ -163,6 +163,11 @@ export const nestRequest = z.discriminatedUnion("action", [
     stay,
     showDirectBalances: z.boolean(),
   }),
+  z.strictObject({
+    action: z.literal("setSettlementDay"),
+    stay,
+    day: z.int().min(1).max(31).nullable(),
+  }),
   z.strictObject({ action: z.literal("transferAdmin"), stay, member: stay }),
   z.object({ action: z.literal("invite"), stay, member: stay }),
   z.object({
@@ -217,6 +222,7 @@ const expense = z.strictObject({
   shares: z.record(stay, z.int().nonnegative()),
 });
 const transfer = z.strictObject({
+  recipientReady: z.boolean(),
   from: stay,
   to: stay,
   amount: z.int().positive(),
@@ -224,6 +230,7 @@ const transfer = z.strictObject({
   receipts: z.array(
     z.strictObject({
       amount: z.int().positive(),
+      reversibleId: stay.optional(),
       surplus: z.int().nonnegative(),
       origin: z.iso.date().nullable(),
       expenses: z.array(stay),
@@ -306,6 +313,20 @@ export const responses = {
   ),
   invite: invitation,
   read: z.strictObject({
+    settlementDay: z.int().nullable(),
+    opensOn: z.iso.date(),
+    settlementOpen: z.boolean(),
+    direct: z.boolean(),
+    methodFixed: z.boolean(),
+    adjustments: z.array(
+      z.strictObject({
+        at: z.iso.datetime(),
+        kind: z.enum(["Added", "Updated", "Removed", "Reversed"]),
+        amount: z.int(),
+        title: z.string(),
+      }),
+    ),
+
     showDirectBalances: z.boolean(),
     members: z.array(resident),
     splitParticipants: z
@@ -350,7 +371,8 @@ export const responses = {
   save: z.strictObject({ revision: z.int().nonnegative() }),
   expense: empty,
   removeExpense: empty,
-  finalize: empty,
+  openSettlements: empty,
+  setSettlementDay: empty,
   settle: empty,
   recordPayment: empty,
 } satisfies Record<NestRequest["action"], z.ZodType>;

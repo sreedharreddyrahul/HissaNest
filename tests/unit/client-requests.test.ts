@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { api } from "../../src/client/api.ts";
 import { money } from "../../src/client/money.ts";
 
-const finalize = {
-  action: "finalize",
+const openSettlements = {
+  action: "openSettlements",
   stay: "test",
   month: "2026-01-01",
   revision: 4,
@@ -15,13 +15,13 @@ test("repeated financial submissions share a lock released on completion", async
     resolve = done;
   });
   const mock = t.mock.method(globalThis, "fetch", () => response);
-  const first = api(finalize);
-  await assert.rejects(api(finalize), /progress/);
+  const first = api(openSettlements);
+  await assert.rejects(api(openSettlements), /progress/);
   assert.equal(mock.mock.callCount(), 1);
   resolve(Response.json({}));
   await first;
   mock.mock.mockImplementation(() => Promise.resolve(Response.json({})));
-  await api({ ...finalize, revision: 5 });
+  await api({ ...openSettlements, revision: 5 });
   assert.equal(mock.mock.callCount(), 2);
 });
 test("lost responses never replay writes and require the current ledger revision", async (t) => {
@@ -36,12 +36,17 @@ test("lost responses never replay writes and require the current ledger revision
       return Response.json(action === "read" ? { revision: 5 } : {});
     },
   );
-  await assert.rejects(api(finalize), /confirm/);
+  await assert.rejects(api(openSettlements), /confirm/);
   assert.equal(mock.mock.callCount(), 1);
-  await assert.rejects(api(finalize), /changed/);
-  assert.deepEqual(actions, ["finalize", "read"]);
-  await api({ ...finalize, revision: 5 });
-  assert.deepEqual(actions, ["finalize", "read", "read", "finalize"]);
+  await assert.rejects(api(openSettlements), /changed/);
+  assert.deepEqual(actions, ["openSettlements", "read"]);
+  await api({ ...openSettlements, revision: 5 });
+  assert.deepEqual(actions, [
+    "openSettlements",
+    "read",
+    "read",
+    "openSettlements",
+  ]);
 });
 test("aborting a section read cancels its request without blocking the next read", async (t) => {
   const controller = new AbortController();

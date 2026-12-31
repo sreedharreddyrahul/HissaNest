@@ -38,6 +38,7 @@ async function exerciseMcp(production: boolean) {
       "021_bills",
       "022_electricity_providers",
       "023_settlement_view",
+      "024_rolling_settlements",
     ])
       await db.transaction((t) =>
         t.exec(
@@ -331,7 +332,7 @@ async function exerciseMcp(production: boolean) {
     );
     assert.equal((await call("list_housemates", month)).members[0].name, "Sam");
     assert.equal((await call("get_balances", month)).balances[0].netPaise, 0);
-    assert.equal((await call("list_settlements", month)).phase, "ESTIMATED");
+    assert.equal((await call("list_settlements", month)).phase, "OPEN");
     assert.deepEqual((await call("get_availability_summary", month)).members, [
       { memberId: member, homeCount: 0, awayCount: 0, unknownCount: 29 },
     ]);
@@ -339,7 +340,7 @@ async function exerciseMcp(production: boolean) {
       await (
         await (
           await grant(
-            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write months:finalize budgets:read budgets:write reports:read history:read members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read",
+            "stays:read ledger:read availability:read expenses:write availability:write settlements:write expenses:delete settlements:undo members:write onboarding:write budgets:read budgets:write reports:read history:read members:remove bills:read bills:write staff:read staff:salary:read staff:salary:write staff:attendance:read staff:attendance:write alerts:read",
           )
         )()
       ).json()
@@ -372,7 +373,7 @@ async function exerciseMcp(production: boolean) {
       entry,
     );
     const tools = (await (await rpc(access, "tools/list")).json()).result.tools;
-    assert.equal(tools.length, 55);
+    assert.equal(tools.length, 54);
     for (const tool of tools) {
       const field = tool.inputSchema.properties.month;
       if (!field) continue;
@@ -397,7 +398,7 @@ async function exerciseMcp(production: boolean) {
         "request_record_payment",
         "request_update_expense",
         "request_change_role",
-        "request_finalize_month",
+
         "request_invitation",
         "request_remove_expense",
         "request_transfer_admin",
@@ -410,14 +411,14 @@ async function exerciseMcp(production: boolean) {
     );
     assert.equal(
       tools.filter((t: any) => !t.annotations.readOnlyHint).length,
-      24,
+      23,
     );
     assert.ok(
       (await write("list_merchants", {})).merchants.some(
         (m: any) => m.id === "netflix",
       ),
     );
-    assert.equal(new Set(tools.map((t: any) => t.name)).size, 55);
+    assert.equal(new Set(tools.map((t: any) => t.name)).size, 54);
     assert.ok((await call("list_merchants")).merchants.length);
     assert.equal((await call("get_budgets", month)).code, "FORBIDDEN");
     assert.equal(
@@ -652,7 +653,28 @@ async function exerciseMcp(production: boolean) {
       ).code,
       "FORBIDDEN",
     );
-    await reviewed("request_finalize_month", { ...month, revision: 6 });
+    const rolling = await call("list_settlements", month);
+    assert.equal(rolling.phase, "OPEN");
+    assert.equal(rolling.method, "SIMPLIFIED");
+    assert.equal(rolling.transfers[0].canRecord, true);
+    assert.equal(
+      (
+        await write("request_record_payment", {
+          ...month,
+          revision: 6,
+          toMemberId: lunch.payerId,
+          amountPaise: 70001,
+          idempotencyKey: randomUUID(),
+        })
+      ).code,
+      "INVALID_INPUT",
+    );
+    await tx((q) =>
+      q(
+        `UPDATE "StayMonth" SET revision=revision+1,status='FINALIZED',"finalizedAt"=now() WHERE "stayId"=$1 AND month=$2`,
+        [stayId, month.month],
+      ),
+    );
     assert.equal((await calendar([range], 7)).code, "MONTH_LOCKED");
     const payment = {
       ...month,
@@ -975,8 +997,15 @@ async function exerciseMcp(production: boolean) {
       ...month,
       toMemberId: lunch.payerId,
       revision: 9,
-      amountPaise: 75000,
+      amountPaise: 70000,
     });
+    // Pre-existing surplus from before the cap.
+    await tx((q) =>
+      q(
+        `UPDATE "Settlement" SET surplus=5000,remaining=5000 WHERE "stayId"=$1 AND month=$2`,
+        [stayId, month.month],
+      ),
+    );
     assert.deepEqual(
       (await write("get_outstanding_months", { stayId })).months,
       [],
@@ -1018,7 +1047,7 @@ async function exerciseMcp(production: boolean) {
       (await call("get_month_summary", march)).nestTotalPaise,
       10000,
     );
-    await reviewed("request_finalize_month", { ...march, revision: 1 });
+
     assert.equal(
       (await write("get_payment_history", march)).payments[0].creditOrigin,
       month.month,

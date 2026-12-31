@@ -12,7 +12,7 @@ export const labels = {
   create: "Creating…",
   month: "Loading month…",
   signOut: "Signing out…",
-  finalize: "Finalizing…",
+  openSettlements: "Opening settlements…",
   removeExpense: "Deleting expense…",
   recordPayment: "Recording payment…",
   save: "Saving…",

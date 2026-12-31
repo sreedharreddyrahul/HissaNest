@@ -26,7 +26,7 @@ export async function api(data: NestRequest, signal?: AbortSignal) {
       "billPay",
       "staffPay",
       "setExpenseMerchant",
-      "finalize",
+      "openSettlements",
       "settle",
       "recordPayment",
       "undoPayment",

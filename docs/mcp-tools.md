@@ -11,7 +11,7 @@ Every request requires a unique idempotencyKey. The first four and all rows with
 | request_add_expense | merchantId, title, date, amountPaise, participantIds for manual splits | stays:read ledger:read expenses:write |
 | request_update_expense | expenseId and all fields for a replacement bill in the same open month, original payer only | stays:read ledger:read expenses:write |
 | request_availability_update | ranges of inclusive start, end and status HOME, AWAY or UNKNOWN for yourself | availability:read availability:write |
-| request_record_payment | toMemberId, amountPaise and optional expenseIds for an exact selection, finalized month only | ledger:read settlements:write |
+| request_record_payment | toMemberId, amountPaise and optional expenseIds for an exact selection, open settlement window, capped at pendingPaise | ledger:read settlements:write |
 | request_remove_expense | V, expenseId for your open bill | ledger:read expenses:delete |
 | request_create_stay | name, locality, person, date | onboarding:write |
 | request_join_stay | none, paste invitation in browser only | onboarding:write |
@@ -19,7 +19,6 @@ Every request requires a unique idempotencyKey. The first four and all rows with
 | request_invitation | stayId, memberId for a new link to an unlinked person | stays:read members:write |
 | request_change_role | stayId, memberId, role MEMBER or GUEST | stays:read members:write |
 | request_transfer_admin | stayId, memberId of an active linked member | stays:read members:write |
-| request_finalize_month | V, admin only from the last day of the month | stays:read ledger:read months:finalize |
 | request_undo_settlement | V, paymentId from your reversiblePayments | ledger:read settlements:undo |
 | request_set_personal_budget | M, recurring, limitPaise for yourself | budgets:read budgets:write |
 | request_set_nest_budget | M, recurring, limitPaise as admin | budgets:read budgets:write |
@@ -49,14 +48,14 @@ All 31 reads including the nine resident tools below have `readOnlyHint: true`. 
 | list_merchants | none | ledger:read | active merchants with suggested categories |
 | list_stays | P | stays:read | stays[] with stayId, name, locality, myMemberId, isAdmin |
 | list_housemates | M, P | stays:read | members[] with memberId, name, role, start, nullable end, linked for the month (link status omitted for guests) |
-| get_month_summary | M | ledger:read | expenseCount, totalPaise and totalsByKind for visible bills, nestTotalPaise for shared bills only (residents), mySharePaise, myNetPaise, myOutstandingPaise (null until finalized, then unpaid outgoing total) |
+| get_month_summary | M | ledger:read | expenseCount, totalPaise and totalsByKind for visible bills, nestTotalPaise for shared bills only (residents), mySharePaise, myNetPaise, myOutstandingPaise (null until the settlement window opens, then unpaid outgoing total) |
 | get_my_availability | M | availability:read | days[] with date and status HOME, AWAY, UNKNOWN or OUTSIDE for each calendar day |
 | get_availability_summary | M, P | availability:read | members[] with memberId, homeCount, awayCount, unknownCount within membership |
 | list_expenses | M, P, kind?, payerMemberId?, merchantId? | ledger:read | expenses[] of approved Expense matching all supplied filters |
 | get_expense | M, expenseId | ledger:read | expense with all shares, canRemove for this caller |
 | preview_expense_split | M, bill fields | stays:read + ledger:read | payerId, amountPaise, shares, rule (OWNERS_EQUAL or MANUAL), canAdd based on month lock and eligibility |
 | get_balances | M | ledger:read | balances[] with memberId, paidPaise, sharePaise, netPaise before settlements. Positive receives, negative owes |
-| list_settlements | M | ledger:read | phase ESTIMATED or FINALIZED, transfers[] of Transfer. With settlements:undo, finalized results also include reversiblePayments with paymentId, toMemberId, amountPaise and at. Compute open plans on demand. Use stored instructions and paid flags once finalized |
+| list_settlements | M | ledger:read | phase ESTIMATED, OPEN or legacy FINALIZED, method DIRECT or SIMPLIFIED, opensOn and methodFixed, transfers[] of Transfer. With settlements:undo, payable results also include reversiblePayments with paymentId, toMemberId, amountPaise and at. Use pendingPaise for current amounts. canRecord requires an open window, the signed-in debtor and a linked recipient. Browser approval and write scope remain mandatory |
 | get_change_status | changeId | original proposal scopes | changeId, status, expiresAt, receipt? restricted to the initiating grant. No invitation link or code |
 | get_budgets | M | budgets:read | Personal and, for residents, Nest limits, recurrence and suggestions |
 | get_budget_status | M | budgets:read + ledger:read | Spending, percent used, remaining paise and warning for each permitted budget |

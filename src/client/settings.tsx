@@ -14,10 +14,11 @@ import {
   Plus,
   Wallet,
 } from "lucide-react";
-import type { Nest, Resident } from "../contracts/nest.ts";
+import { displayDate } from "../shared/dates.ts";
+import type { View, Nest, Resident } from "../contracts/nest.ts";
 import { Budgets, type BudgetModel } from "./budgets.tsx";
 import { PhotoEditor, EditPhoto, type Photo } from "./profile-photo.tsx";
-import { Avatar, Button, Card, RoleBadge } from "./ui.tsx";
+import { Avatar, Button, Card, RoleBadge, Row } from "./ui.tsx";
 
 function DefaultNest({ nests }: { nests: Nest[] }) {
   const [error, warn] = useState(false);
@@ -67,8 +68,11 @@ function DefaultNest({ nests }: { nests: Nest[] }) {
 }
 
 type Props = {
+  ledger: View;
+  current: boolean;
+  openNow: () => void;
   showDirectBalances: boolean;
-  changeSettlementView: (show: boolean) => void;
+  changeSettlementView: (show: boolean | number | null) => void;
   nest: Nest;
   nests: Nest[];
   me: Resident;
@@ -81,6 +85,9 @@ type Props = {
 };
 
 export function SettingsPage({
+  ledger,
+  current,
+  openNow,
   showDirectBalances,
   changeSettlementView,
   nest,
@@ -117,10 +124,10 @@ export function SettingsPage({
             <Card>
               <h2 id="settlement-display">
                 <ArrowLeftRight size={19} className="text-brand" />
-                Settlement view
+                Settlement preferences
               </h2>
               <p className="text-[13px] mt-2">
-                Choose how everyone in this Nest sees balances.
+                Choose who pays whom across the Nest.
               </p>
               <div
                 role="radiogroup"
@@ -164,7 +171,7 @@ export function SettingsPage({
                       <strong className="text-sm">{title}</strong>
                       <small className="mt-1 font-normal leading-relaxed">
                         {direct
-                          ? "Offset shares between each pair."
+                          ? "Pay each person directly."
                           : "Combine debts into fewer transfers."}
                       </small>
                     </label>
@@ -172,9 +179,71 @@ export function SettingsPage({
                 })}
               </div>
               <small className="leading-relaxed">
-                Payments always follow the simplified plan. Switching views
-                keeps recorded payments intact.
+                The first payment or credit fixes that month’s method.{" "}
+                {ledger.methodFixed &&
+                  monthLabel +
+                    " uses " +
+                    (ledger.direct ? "Direct" : "Simplified") +
+                    "."}
               </small>
+              <div className="mt-5 pt-4 border-0 border-t border-solid border-line">
+                <label className="gap-2">
+                  Settlement window
+                  <span className="select-box">
+                    <select
+                      aria-label="Opening day"
+                      className="font-normal"
+                      value={ledger.settlementDay ?? ""}
+                      disabled={busy}
+                      onChange={(e) =>
+                        changeSettlementView(Number(e.target.value) || null)
+                      }
+                    >
+                      <option value="">Last day of every month</option>
+                      {Array.from({ length: 31 }, (_, i) => (
+                        <option key={i} value={i + 1}>
+                          Day {i + 1} of every month
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </label>
+                <small className="mt-2 leading-relaxed">
+                  Opens at midnight IST and stays open. Shorter months use their
+                  last day.
+                </small>
+                <Row className="mt-4 flex-wrap gap-2 bg-canvas rounded-xl p-3">
+                  <div className="text-sm font-semibold">
+                    {monthLabel}
+                    <small
+                      className={
+                        ledger.settlementOpen ? "text-positive mt-1" : "mt-1"
+                      }
+                    >
+                      {ledger.settlementOpen
+                        ? "Open"
+                        : "Opens " + displayDate(ledger.opensOn)}
+                    </small>
+                  </div>
+                  {current && !ledger.settlementOpen && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Open settlements for " +
+                              monthLabel +
+                              " now? This cannot be closed again.",
+                          )
+                        )
+                          openNow();
+                      }}
+                    >
+                      Open now
+                    </Button>
+                  )}
+                </Row>
+              </div>
             </Card>
           )}
           <MyContact key={nest.id} nest={nest} me={me} />

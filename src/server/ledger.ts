@@ -1,17 +1,10 @@
 import { allocate } from "../domain/splits.ts";
 import { validSalaryEdit } from "./staff-data.ts";
 import { randomUUID } from "node:crypto";
-import { applyCredit, lockPayments, record } from "./settlements.ts";
+import { applyCredit, rebuild, lockPayments, record } from "./settlements.ts";
 import type { Mutation } from "../contracts/nest.ts";
 import type { Query } from "./db.ts";
-import {
-  balances,
-  plan,
-  fixed,
-  indiaToday,
-  lastDay,
-  type Expense,
-} from "../domain/ledger.ts";
+import { fixed, indiaToday, lastDay, type Expense } from "../domain/ledger.ts";
 export async function readExpenses(q: Query, args: string[]) {
   const rows = await q(
     `SELECT e.id,e.title,e.kind,e."payerId" AS payer,e."startsOn"::text AS date,e."amountPaise"::int AS amount,
@@ -34,7 +27,7 @@ export async function mutate(
   if (
     b.action === "settle" ||
     b.action === "recordPayment" ||
-    b.action === "finalize"
+    b.action === "openSettlements"
   )
     await lockPayments(q, b.stay);
   if (b.action === "settle" || b.action === "recordPayment")
@@ -195,29 +188,16 @@ export async function mutate(
     );
   } else {
     check(me.isAdmin);
-    check(lastDay(b.month) <= indiaToday(), 400);
-    const expenses = await readExpenses(q, args);
-    check(expenses.length, 400);
-    const net = balances(expenses);
-    const transfers = plan(net);
-    const inactive = await q(
-      'SELECT id FROM "StayMember" WHERE "stayId"=$1 AND "accountId" IS NULL',
-      [b.stay],
+    const today = indiaToday();
+    check(today.slice(0, 7) === b.month.slice(0, 7), 400);
+    const opened = await q(
+      `UPDATE "StayMonth" m SET "openedOn"=$3 FROM "Stay" s WHERE m."stayId"=s.id AND m."stayId"=$1 AND m.month=$2 AND m."openedOn" IS NULL AND $3::date < least($4::date,m.month+coalesce(s."settlementDay",31)-1) RETURNING m.month`,
+      [...args, today, lastDay(b.month)],
     );
-    check(!inactive.some((p) => net.get(p.id)), 409);
-    await q(
-      `INSERT INTO "Statement" ("stayId",month,"memberId","netPaise") SELECT $1,$2,key::uuid,value::bigint FROM jsonb_each_text($3::jsonb)`,
-      [...args, JSON.stringify(Object.fromEntries(net))],
-    );
-    await q(
-      `INSERT INTO "PaymentInstruction" SELECT $1,$2,(t->>'from')::uuid,(t->>'to')::uuid,(t->>'amount')::bigint FROM jsonb_array_elements($3::jsonb) t`,
-      [...args, JSON.stringify(transfers)],
-    );
-    await q(
-      `UPDATE "StayMonth" SET status='FINALIZED',"finalizedAt"=now() WHERE "stayId"=$1 AND month=$2`,
-      args,
-    );
-    await applyCredit(q, b.stay);
+    check(opened.length, 409);
+    return {};
   }
+  await rebuild(q, b.stay, b.month);
+  await applyCredit(q, b.stay);
   return {};
 }

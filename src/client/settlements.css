@@ -1,73 +1,32 @@
-.settlement-record {
-  @apply rounded-xl border border-solid border-line mb-2 last:mb-0 overflow-hidden;
+.settlements .transfer-row {
+  @apply w-full flex items-center justify-start gap-3 py-4 px-1 text-body text-ink rounded-lg hover:bg-canvas;
 }
-.settlement-record summary {
-  @apply border-0;
+.transfer-row + .transfer-row {
+  border-top: 1px solid var(--color-line);
 }
-.settlement-record[open] .settlement-lines {
-  @apply bg-canvas rounded-b-xl max-h-[45dvh] overflow-auto;
-}
-.settlement-record summary,
 .settlement-line {
-  @apply flex items-center gap-3 text-body border-0 tabular-nums;
-  padding: 16px 12px;
+  @apply flex items-center gap-3 text-body tabular-nums py-3;
 }
-.settlement-record summary:hover,
-.settlement-record[open] summary {
-  @apply bg-canvas;
-}
-.settlement-record[open] summary > svg:last-child {
-  transform: rotate(180deg);
-}
-.settlement-record summary > span:not(.split-avatar),
 .settlement-line span:not(.merchant-icon) {
   @apply min-w-0 wrap-anywhere flex-1;
 }
-.settlement-record summary svg,
 .settlement-line b,
 .settlement-line .merchant-icon {
   @apply flex-none;
 }
-.settlement-lines {
-  @apply py-0 px-4;
-}
-.expense-sheet .settlement-lines {
-  @apply p-0;
-}
-.settlements .settlement-lines h3 {
-  @apply text-[13px];
-  @apply text-brand-hover;
-  margin: 16px 0 2px;
-}
-.settlement-line {
-  padding: 11px 0;
-}
 .settlement-line + .settlement-line {
   border-top: 1px solid var(--color-line);
 }
-.settlement-line small {
-  @apply text-caption;
-}
-.settlement-total {
-  @apply justify-between py-4 px-0;
-}
-.settlements .offset {
-  @apply text-positive;
-}
-@media (max-width: 520px) {
-  .settlement-record summary {
-    @apply text-[13px];
-    padding: 12px 8px;
-    gap: 7px;
-  }
-  .settlement-lines {
-    @apply py-0 px-2.5;
-  }
-  .settlement-line {
-    @apply text-[13px] gap-2;
+@container (max-width: 360px) {
+  .settlements .transfer-row {
+    @apply gap-2 text-[13px] px-0;
   }
 }
-
+@container (max-width: 285px) {
+  .settlements .transfer-row .split-avatar {
+    @apply hidden;
+  }
+}
 .payment-form select,
 .payment-form input:not([type="checkbox"]) {
   @apply w-full mt-1.5 p-3 rounded-control bg-surface text-inherit;
@@ -79,46 +38,4 @@
 }
 .payment-options label {
   @apply cursor-pointer;
-}
-.settlement-record summary strong,
-.settlement-line b {
-  @apply text-right;
-}
-
-.transfer-summary {
-  container-type: inline-size;
-}
-.transfer-route {
-  @apply grid items-center gap-3;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, 32%) minmax(0, 1fr);
-}
-.transfer-route + .transfer-route {
-  @apply mt-3 pt-3 border-0 border-t border-solid border-line;
-}
-.transfer-party {
-  @apply flex items-center gap-2 min-w-0 wrap-anywhere;
-}
-.transfer-party:last-child {
-  @apply flex-row-reverse text-right;
-}
-.transfer-arrow {
-  @apply relative h-0.5 w-full rounded-full bg-linear-to-r from-brand to-emerald-600;
-  margin: 4px 0;
-}
-.transfer-arrow::after {
-  content: "";
-  @apply absolute right-0 top-1/2 size-2 rotate-45 -translate-y-1/2 border-0 border-t-2 border-r-2 border-solid border-emerald-600;
-}
-@container (max-width: 440px) {
-  .transfer-route {
-    @apply gap-1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 43%) minmax(0, 1fr);
-  }
-  .transfer-party,
-  .transfer-party:last-child {
-    @apply flex-col text-center gap-1 text-xs;
-  }
-  .transfer-route > span:nth-child(2) > b {
-    @apply text-[13px];
-  }
 }

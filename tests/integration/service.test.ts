@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../../src/server/service.ts";
 import type { Transaction } from "../../src/server/db.ts";
-test("Open registration, sessions, Nest boundaries, one-use invitations and calendar transactions", async () => {
+test("Open registration, sessions, Nest boundaries, one-use invitations and calendar transactions", async (context) => {
   const db = new PGlite();
   try {
     await db.transaction(async (t) => {
@@ -43,6 +43,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "021_bills",
       "022_electricity_providers",
       "023_settlement_view",
+      "024_rolling_settlements",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -60,6 +61,22 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
           }
         }),
       );
+    // Seed historical immutable months without exposing a finalization action.
+    async function archive({
+      stay,
+      month,
+      revision,
+    }: {
+      stay: string;
+      month: string;
+      revision: number;
+    }) {
+      const rows = await db.query(
+        `UPDATE "StayMonth" SET status='FINALIZED',"finalizedAt"=now(),revision=revision+1 WHERE "stayId"=$1 AND month=$2 AND revision=$3 RETURNING month`,
+        [stay, month, revision],
+      );
+      assert.equal(rows.rows.length, 1);
+    }
     const origin = "https://example.test";
     const handle = service(tx, origin);
     async function call(
@@ -366,8 +383,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     await call("guest", "removeExpense", del, 403);
     await call("admin", "removeExpense", del);
     await call("admin", "expense", { ...bill, revision: 2 });
-    await call("guest", "finalize", { ...past, revision: 3 }, 403);
-    await call("admin", "finalize", { ...past, revision: 3 });
+    assert.equal((await call("admin", "read", past)).settlementOpen, true);
+    await archive({ ...past, revision: 3 });
     const closed = await call("guest", "read", past);
     assert.equal(closed.locked, true);
     await call(
@@ -385,7 +402,12 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.equal(closed.transfers[0].paid, false);
     await call("admin", "expense", { ...bill, revision: 4 }, 409);
     await call("admin", "settle", { ...past, revision: 4 }, 403);
-    assert.deepEqual(closed.outstandingMonths, [past.month]);
+    assert.deepEqual(closed.outstandingMonths, [
+      past.month,
+      "2025-05-01",
+      "2025-06-01",
+      "2025-09-01",
+    ]);
     const partial = {
       ...past,
       revision: 4,
@@ -400,7 +422,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "guest",
       "recordPayment",
       { ...partial, month: other.month },
-      403,
+      409,
     );
     await call("guest", "recordPayment", partial);
     await call("guest", "recordPayment", partial, 409);
@@ -409,7 +431,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.equal(progress.receipts[0].amount, 1000);
     assert.deepEqual(progress.receipts[0].expenses, []);
     await call("guest", "settle", { ...past, revision: 5 });
-    const settled = await call("admin", "read", past);
+    const settled = await call("guest", "read", past);
     assert.equal(closed.transfers[0].settledAt, null);
     assert.equal(settled.transfers[0].paid, true);
     assert.ok(Date.parse(settled.transfers[0].settledAt));
@@ -426,7 +448,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         revision,
         amount,
       });
-    await call("admin", "finalize", { ...july, revision: 4 });
+    await archive({ ...july, revision: 4 });
     const bills = (await call("guest", "read", july)).expenses;
     const id = bills.find((e: { amount: number }) => e.amount === 30000).id;
     const pick = {
@@ -443,12 +465,27 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     const selected = (await call("admin", "read", july)).transfers[0];
     assert.deepEqual(selected.receipts[0].expenses, [id]);
     assert.equal(selected.paid, false);
+    await call(
+      "guest",
+      "recordPayment",
+      {
+        ...partial,
+        ...july,
+        revision: 6,
+        amount: 70000,
+      },
+      400,
+    );
     await call("guest", "recordPayment", {
       ...partial,
       ...july,
       revision: 6,
-      amount: 70000,
+      amount: 40000,
     });
+    await db.query(
+      `UPDATE "Settlement" SET surplus=30000,remaining=30000 WHERE "stayId"=$1 AND month=$2 AND "appliedPaise"=40000`,
+      [stay, july.month],
+    );
     const cleared = (await call("guest", "read", july)).transfers[0];
     assert.equal(cleared.paid, true);
     const august = { stay, month: "2025-08-01" };
@@ -462,7 +499,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       date: "2025-08-01",
       amount: 40000,
     });
-    await call("admin", "finalize", { ...august, revision: 1 });
+    await archive({ ...august, revision: 2 });
     const suggested = await call("guest", "getBudgets", {
       stay,
       month: "2025-09-01",
@@ -478,7 +515,12 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.equal(rolled.transfers[0].receipts[0].origin, july.month);
     assert.equal(rolled.transfers[0].paid, false);
     assert.deepEqual(rolled.credits, []);
-    assert.deepEqual(rolled.outstandingMonths, [august.month]);
+    assert.deepEqual(rolled.outstandingMonths, [
+      "2025-05-01",
+      "2025-06-01",
+      august.month,
+      "2025-09-01",
+    ]);
     // Simulate a legacy settled statement with no payment rows and rerun the offline migration.
     await db.query('DELETE FROM "Settlement" WHERE month=$1', [past.month]);
     const migration = readFileSync(
@@ -491,6 +533,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.equal(legacy.paid, true);
     assert.equal(legacy.receipts.length, 1);
     assert.equal(legacy.receipts[0].amount, legacy.amount);
+    delete cleared.receipts.find((r: any) => r.surplus).reversibleId;
     assert.deepEqual((await call("guest", "read", july)).transfers, [cleared]);
     assert.deepEqual(
       (await call("guest", "read", august)).transfers,
@@ -700,7 +743,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         revision: 3,
         amount: 40001,
       });
-      await call("admin", "finalize", { ...payroll, revision: 4 });
+      await archive({ ...payroll, revision: 4 });
       assert.equal((await january()).resolved, true);
       const [lockedPayment] = (await staffRows())[0].payments;
       const snapshot = await call("admin", "read", payroll);
@@ -865,6 +908,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
     assert.deepEqual(await call("admin", "read", scope), {
       ...beforeView,
       showDirectBalances: true,
+      direct: true,
+      revision: beforeView.revision,
     });
     for (const actor of ["guest", "visitor"])
       assert.equal(
@@ -1075,7 +1120,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       }),
       /NOT_FOUND/,
     );
-    await call("admin", "finalize", { ...scope, revision: 3 });
+    await archive({ ...scope, revision: 3 });
     await call("guest", "settle", { ...scope, revision: 4 });
     const privateHistory = await call("visitor", "read", scope);
     assert.equal(privateHistory.transfers.length, 1);
@@ -1171,8 +1216,8 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       participants: [owner.id],
     });
     await call("admin", "removeMember", remove, 422);
-    await call("admin", "finalize", { ...firstMonth, revision: 1 });
-    await call("admin", "finalize", { ...secondMonth, revision: 1 });
+    await archive({ ...firstMonth, revision: 1 });
+    await archive({ ...secondMonth, revision: 1 });
     await call("admin", "removeMember", remove, 422);
     await call("other", "settle", { ...firstMonth, revision: 2 });
     await call("admin", "removeMember", remove, 422);
@@ -1233,14 +1278,19 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       revision: 0,
       participants: [current.id],
     });
-    await call("admin", "finalize", { ...may, revision: 1 });
-    await call("other", "recordPayment", {
-      ...may,
-      to: owner.id,
-      revision: 2,
-      amount: meal.amount + 1,
-      expenses: [],
-    });
+    await archive({ ...may, revision: 1 });
+    await call(
+      "other",
+      "recordPayment",
+      {
+        ...may,
+        to: owner.id,
+        revision: 2,
+        amount: meal.amount + 1,
+        expenses: [],
+      },
+      400,
+    );
     await call(
       "admin",
       "removeMember",
@@ -1432,7 +1482,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       }
       const final = await read();
       assert.equal(final.expenses.length, 6);
-      await call("admin", "finalize", {
+      await archive({
         stay,
         month,
         revision: final.revision,
@@ -1575,6 +1625,212 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         ),
       );
       assert.ok((await reminders()).some(duplicateAlert));
+    }
+    {
+      await db.exec(`UPDATE "Session" SET expires='2027-03-01T00:00:00Z'`);
+      context.mock.timers.enable({
+        apis: ["Date"],
+        now: Date.parse("2026-12-12T08:00:00Z"),
+      });
+      const month = "2026-12-01";
+      const { id: stay } = await call("admin", "create", {
+        person: "Admin",
+        date: month,
+        locality: "QA",
+        name: "Rolling",
+      });
+      const base = { stay, month },
+        read = () => call("admin", "read", base);
+      for (const actor of ["guest", "visitor"])
+        await call(
+          actor,
+          "join",
+          await call("admin", "add", {
+            stay,
+            date: month,
+            person: actor,
+            role: actor === "guest" ? "MEMBER" : "GUEST",
+          }),
+        );
+
+      const members = (await read()).members;
+      const [x, y, z] = ["Admin", "guest", "visitor"].map(
+        (name) => members.find((m: any) => m.name === name).id,
+      );
+      const expense = {
+        ...base,
+        date: month,
+        kind: "FOOD",
+        merchant: { id: "swiggy" },
+        title: "Lunch",
+        amount: 50000,
+        participants: [y],
+      };
+      await call("admin", "expense", { ...expense, revision: 0 });
+      await call("visitor", "expense", {
+        ...expense,
+        participants: [x],
+        revision: 1,
+      });
+      assert.equal((await read()).transfers[0].to, z);
+      const pay = { ...base, to: x, revision: 3, expenses: [], amount: 50000 };
+      await call("guest", "setSettlementDay", { stay, day: 1 }, 403);
+      await call("admin", "setSettlementDay", { stay, day: 32 }, 400);
+      await call("admin", "setSettlementView", {
+        stay,
+        showDirectBalances: true,
+      });
+      assert.equal((await read()).transfers.length, 2);
+      assert.equal((await read()).settlementOpen, false);
+      assert.deepEqual((await read()).outstandingMonths, []);
+      await call("guest", "recordPayment", pay, 409);
+      await call("guest", "openSettlements", { ...base, revision: 3 }, 403);
+      await call("admin", "openSettlements", { ...base, revision: 3 });
+      await call("admin", "openSettlements", { ...base, revision: 4 }, 409);
+      await call("admin", "setSettlementDay", { stay, day: 31 });
+      assert.equal((await read()).opensOn, "2026-12-12");
+      assert.deepEqual((await read()).outstandingMonths, [month]);
+      await call(
+        "guest",
+        "recordPayment",
+        { ...pay, revision: 4, amount: 50001 },
+        400,
+      );
+      await call("guest", "recordPayment", { ...pay, revision: 4 });
+      await call("guest", "recordPayment", { ...pay, revision: 4 }, 409);
+      await call("admin", "setSettlementView", {
+        stay,
+        showDirectBalances: false,
+      });
+      const paid = await read();
+      assert.ok(paid.direct && paid.methodFixed && !paid.locked);
+      assert.equal((await call("visitor", "read", base)).transfers.length, 1);
+      const editId = paid.expenses.find((e: any) => e.payer === x).id;
+      await call("admin", "expense", {
+        ...expense,
+        editId,
+        amount: 40000,
+        revision: 5,
+      });
+      const corrected = await read();
+      assert.equal(
+        corrected.transfers.find((t: any) => t.to === y).amount,
+        10000,
+      );
+      assert.equal(
+        corrected.transfers.find((t: any) => t.to === x).receipts[0].amount,
+        50000,
+      );
+      await call("admin", "expense", {
+        ...expense,
+        amount: 15000,
+        revision: 6,
+      });
+      const late = (await call("guest", "read", base)).transfers.find(
+        (t: any) => t.to === x,
+      );
+      assert.equal(late.amount - late.receipts[0].amount, 5000);
+      await call("guest", "undoPayment", {
+        ...base,
+        revision: 7,
+        payment: late.receipts[0].reversibleId,
+      });
+      assert.equal(
+        (await read()).transfers.find((t: any) => t.to === x).amount,
+        55000,
+      );
+      assert.equal((await read()).direct, true);
+      const next = { stay, month: "2027-01-01" };
+      assert.equal((await call("admin", "read", next)).direct, false);
+      await call("admin", "setSettlementDay", { stay, day: 5 });
+      context.mock.timers.setTime(Date.parse("2027-01-04T18:29:59Z"));
+      assert.equal((await call("admin", "read", next)).settlementOpen, false);
+      context.mock.timers.setTime(Date.parse("2027-01-04T18:30:00Z"));
+      assert.equal((await call("admin", "read", next)).settlementOpen, true);
+      await call("admin", "setSettlementDay", { stay, day: null });
+      assert.equal((await call("admin", "read", next)).settlementOpen, true);
+      const jan = { ...expense, ...next, date: next.month };
+      await call("admin", "expense", { ...jan, revision: 0 });
+      await call("visitor", "expense", {
+        ...jan,
+        participants: [x],
+        revision: 1,
+      });
+      const simplifiedPayment = {
+        ...pay,
+        ...next,
+        revision: 2,
+        to: z,
+        amount: 10001,
+      };
+      await call("guest", "recordPayment", simplifiedPayment);
+      const snapshot = () => call("admin", "read", next);
+      const january = await snapshot();
+      assert.equal(january.transfers[0].amount, 50000);
+      assert.equal(january.transfers[0].receipts[0].amount, 10001);
+      await call("admin", "removeExpense", {
+        ...next,
+        expense: january.expenses.find((e: any) => e.payer === x).id,
+        revision: 3,
+      });
+      const changed = await snapshot();
+      assert.equal(
+        changed.transfers.find((t: any) => t.from === x && t.to === y).amount,
+        10001,
+      );
+      assert.equal(
+        changed.transfers.find((t: any) => t.from === x && t.to === z).amount,
+        39999,
+      );
+      assert.ok(
+        changed.transfers.find((t: any) => t.from === y && t.to === z).paid,
+      );
+      // A net-zero intermediary can leave without creating two unpayable Direct transfers later.
+      context.mock.timers.setTime(Date.parse("2027-02-08T08:00:00Z"));
+      const feb = { stay, month: "2027-02-01" };
+      await call(
+        "other",
+        "join",
+        await call("admin", "add", {
+          stay,
+          date: feb.month,
+          person: "Intermediary",
+          role: "MEMBER",
+        }),
+      );
+      const intermediary = (await call("admin", "read", feb)).members.find(
+        (m: any) => m.name === "Intermediary",
+      ).id;
+      const food = { ...expense, ...feb, date: feb.month };
+      await call("other", "expense", { ...food, revision: 0 });
+      await call("admin", "expense", {
+        ...food,
+        participants: [intermediary],
+        revision: 1,
+      });
+      await call("admin", "removeMember", { stay, member: intermediary });
+      await call("admin", "setSettlementView", {
+        stay,
+        showDirectBalances: true,
+      });
+      const afterRemoval = await call("admin", "read", feb);
+      assert.equal(afterRemoval.direct, false);
+      assert.equal(afterRemoval.transfers.length, 1);
+      assert.equal(afterRemoval.transfers[0].to, x);
+      assert.equal(afterRemoval.transfers[0].from, y);
+      const legacyBefore = await call("admin", "read", past);
+      await db.exec(
+        readFileSync(
+          "prisma/migrations/024_rolling_settlements/migration.sql",
+          "utf8",
+        ),
+      );
+      assert.deepEqual((await snapshot()).transfers, changed.transfers);
+      assert.deepEqual(
+        (await call("admin", "read", past)).transfers,
+        legacyBefore.transfers,
+      );
+      context.mock.timers.reset();
     }
     await call("guest", "logout");
     await call("guest", "list", {}, 401);

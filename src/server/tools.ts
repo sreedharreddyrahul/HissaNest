@@ -1,3 +1,4 @@
+import { outstandingMonths } from "./settlements.ts";
 import { allocate } from "../domain/splits.ts";
 import { splitInput } from "../contracts/split.ts";
 import { residentReads, readResident, canReadAlerts } from "./mcp-resident.ts";
@@ -19,7 +20,6 @@ import {
 } from "../domain/trends.ts";
 import {
   outstanding,
-  estimatePayments,
   splitBreakdown,
   settlementGroups,
   shareStatus,
@@ -180,7 +180,7 @@ const tools = [
   ),
   tool(
     "get_payment_history",
-    "Finalized receipts, newest first. Applied amount, excess and originating credits are separate.",
+    "Recorded receipts, newest first. Applied amount, excess and originating credits are separate.",
     reports,
     { ...month, ...paging },
     {
@@ -200,7 +200,7 @@ const tools = [
   ),
   tool(
     "get_outstanding_months",
-    "Finalized months where you owe or expect payment. Totals are separate in paise.",
+    "Months open for payment where you owe or expect payment. Totals are separate in paise.",
     reports,
     { stayId: id },
     {
@@ -403,7 +403,7 @@ const tools = [
   ),
   tool(
     "list_settlements",
-    "Estimated or finalized transfers, in paise",
+    "Estimated, open or historical transfers and settlement window in India, in paise",
     [ledger],
     month,
     {
@@ -417,7 +417,10 @@ const tools = [
           }),
         )
         .optional(),
-      phase: z.enum(["FINALIZED", "ESTIMATED"]),
+      phase: z.enum(["FINALIZED", "ESTIMATED", "OPEN"]),
+      method: z.enum(["DIRECT", "SIMPLIFIED"]),
+      opensOn: z.iso.date(),
+      methodFixed: z.boolean(),
       transfers: z.array(
         object({
           fromMemberId: id,
@@ -425,6 +428,7 @@ const tools = [
           amountPaise: money,
           paid: z.boolean(),
           pendingPaise: money,
+          canRecord: z.boolean(),
         }),
       ),
     },
@@ -554,14 +558,7 @@ export async function execute(
     });
   }
   if (name === "get_outstanding_months") {
-    const months = await q(
-      `SELECT month::text AS month,
-        sum(CASE WHEN "debtorId"=$2 THEN pending ELSE 0 END)::float8 AS "owedPaise",
-        sum(CASE WHEN "creditorId"=$2 THEN pending ELSE 0 END)::float8 AS "receivablePaise"
-       FROM "SettlementBalance" WHERE "stayId"=$1 AND pending>0
-       AND ("debtorId"=$2 OR "creditorId"=$2) GROUP BY month ORDER BY month`,
-      [stayId, me],
-    );
+    const months = await outstandingMonths(q, stayId, me);
     return t.result.parse({ stayId, months });
   }
   const {
@@ -571,7 +568,10 @@ export async function execute(
     members,
     transfers,
     credits,
-    personalEstimate,
+    settlementOpen,
+    opensOn,
+    direct,
+    methodFixed,
     splitParticipants,
   } = responses.read.parse(
     await nestAction(q, g.account, { action: "read", stay: stayId, month }),
@@ -760,11 +760,9 @@ export async function execute(
         !people.some((m) => m.id === memberId)
       )
         fail("NOT_FOUND");
-      const group = settlementGroups(
-        locked
-          ? transfers
-          : (personalEstimate ?? estimatePayments(net, credits)),
-      ).find((g) => g.from === memberId);
+      const group = settlementGroups(transfers).find(
+        (g) => g.from === memberId,
+      );
       const lines = splitBreakdown(expenses, memberId).map(
         ({ expense, share, advance, due }) => ({
           expenseId: expense.id,
@@ -775,7 +773,7 @@ export async function execute(
           status:
             due < 0
               ? "Advance"
-              : locked
+              : settlementOpen
                 ? shareStatus(group, expense.id)
                 : "Estimated",
         }),
@@ -860,7 +858,7 @@ export async function execute(
         totalPaise: expenses.reduce((s, e) => s + e.amount, 0),
         totalsByKind,
         myNetPaise: net.get(me) ?? 0,
-        myOutstandingPaise: locked
+        myOutstandingPaise: settlementOpen
           ? transfers.reduce(
               (s, x) => s + (x.from === me ? outstanding(x) : 0),
               0,
@@ -889,7 +887,7 @@ export async function execute(
       });
     case "list_settlements":
       return result({
-        ...(locked && g.scopes.includes("settlements:undo")
+        ...(settlementOpen && g.scopes.includes("settlements:undo")
           ? {
               reversiblePayments: await q(
                 `SELECT id AS "paymentId","creditorId" AS "toMemberId",("appliedPaise"+surplus)::float8 AS "amountPaise",to_char(at,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at FROM "Settlement" WHERE "stayId"=$1 AND month=$2 AND "debtorId"=$3 AND origin IS NULL AND surplus=remaining AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id="Settlement"."creditorId" AND m."accountId" IS NOT NULL) ORDER BY at,id`,
@@ -897,16 +895,18 @@ export async function execute(
               ),
             }
           : {}),
-        phase: locked ? "FINALIZED" : "ESTIMATED",
-        transfers: (locked
-          ? transfers
-          : (personalEstimate ?? estimatePayments(net, credits))
-        ).map((t) => ({
+        phase: locked ? "FINALIZED" : settlementOpen ? "OPEN" : "ESTIMATED",
+        method: direct ? "DIRECT" : "SIMPLIFIED",
+        opensOn,
+        methodFixed,
+        transfers: transfers.map((t) => ({
           fromMemberId: t.from,
           toMemberId: t.to,
           amountPaise: t.amount,
           paid: t.paid,
           pendingPaise: outstanding(t),
+          canRecord:
+            settlementOpen && t.from === me && !t.paid && t.recipientReady,
         })),
       });
     case "preview_expense_split": {

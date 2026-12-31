@@ -39,12 +39,9 @@ Four full-month owners split ₹8,000 of common costs at ₹2,000 each even if o
 
 Keep suggestions editable. Unknown dates, no eligible participants or no owners require review only for affected expenses. Allow manual resolution. Never distribute an empty group's cost automatically. Round in paise using largest remainders with stable member ID tie-breaking. Date changes refresh drafts and flag affected approvals for review without changing confirmed amounts. Fixed bills remain unaffected by travel.
 
-## Month end
+## Settlements
 
-1. During the month show estimates only. At month end the Nest admin reviews open issues, confirms all shares and finalizes in one database transaction. The next month can start while older payments are pending.
-2. Freeze each person's net = paid minus assigned shares. Require the net sum to equal zero. Match debtors to creditors by outstanding amount, breaking ties by member ID, until every paise is allocated.
-3. Each debtor confirms the month and recipient and records an amount or specific shares. The oldest unpaid finalized month is selected by default. See [monthly partial payments](../adr/adr_006_settlements.md).
-4. A debtor’s settledAt is set once all outgoing payments for the month are covered. Excess carries forward to that recipient. Positive and zero balances require no action.
+See [rolling settlements](../adr/adr_023_rolling_settlements.md). Opening a settlement window enables payments and leaves expense entry available. The Nest admin selects the schedule and payment method. Payments are capped at the amount outstanding for the recipient.
 
 ## Proposed PostgreSQL design
 

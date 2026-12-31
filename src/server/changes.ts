@@ -12,7 +12,6 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { responses, type NestRequest } from "../contracts/nest.ts";
 import {
-  balances,
   categories,
   fixed,
   staffKind,
@@ -20,11 +19,7 @@ import {
   lastDay,
   type Kind,
 } from "../domain/ledger.ts";
-import {
-  estimatePayments,
-  outstanding,
-  splitBreakdown,
-} from "../domain/settlements.ts";
+import { outstanding, splitBreakdown } from "../domain/settlements.ts";
 import { hasOutstandingBalance, nestAction } from "./service.ts";
 import type { Query } from "./db.ts";
 
@@ -48,7 +43,6 @@ export const writeScopes = [
   "staff:salary:write",
   "staff:attendance:write",
   "budgets:write",
-  "months:finalize",
   "settlements:undo",
 ];
 const id = z.uuid(),
@@ -109,7 +103,7 @@ const standard = [
   {
     name: "request_record_payment",
     description:
-      "Record an existing payment you made for a finalized month. Optional expenseIds must exactly match the amount. Excess carries forward. Does not transfer funds.",
+      "Record your existing payment in an open settlement window, capped at the recipient’s pending amount. Optional expenseIds must match the amount. Does not transfer funds.",
     permissions: ["ledger:read", "settlements:write"],
     args: z.strictObject({
       ...base,
@@ -208,13 +202,6 @@ const extra = [
     args: z.strictObject({ ...base, expenseId: id }),
   },
   {
-    name: "request_finalize_month",
-    description:
-      "Admin permanently closes the month on or after the final day in India.",
-    permissions: ["stays:read", "ledger:read", "months:finalize"],
-    args: z.strictObject(base),
-  },
-  {
     name: "request_undo_settlement",
     description:
       "Reverse one of your recorded payments using a reversible paymentId from list_settlements. No funds move.",
@@ -284,7 +271,6 @@ export function changeTools(g: Grant) {
           "request_transfer_admin",
           "request_change_role",
           "request_invitation",
-          "request_finalize_month",
           "request_undo_settlement",
           "request_update_expense",
           "request_record_payment",
@@ -330,10 +316,11 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
   >;
   let title: string;
   if ("toMemberId" in a) {
-    requireValue(view.locked, "PRECONDITION_FAILED");
+    requireValue(view.settlementOpen, "PRECONDITION_FAILED");
     const mine = transfers.filter((t) => t.from === me);
     const transfer = mine.find((t) => t.to === a.toMemberId && !t.paid);
     requireValue(transfer, "FORBIDDEN");
+    requireValue(transfer.recipientReady, "PRECONDITION_FAILED");
     const due = outstanding(transfer),
       ids = a.expenseIds ?? [];
     title = "Record payment";
@@ -341,11 +328,14 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
       format(a.amountPaise) + " paid to " + member(a.toMemberId),
       "Pending after payment · " + format(Math.max(0, due - a.amountPaise)),
     );
-    if (a.amountPaise > due)
-      details.push("Credit for later months · " + format(a.amountPaise - due));
+    requireValue(a.amountPaise <= due);
+    details.push(view.direct ? "Direct" : "Simplified");
     if (ids.length) {
       const selected = splitBreakdown(expenses, me).filter(
-        (r) => r.due > 0 && ids.includes(r.expense.id),
+        (r) =>
+          r.due > 0 &&
+          (!view.direct || r.expense.payer === a.toMemberId) &&
+          ids.includes(r.expense.id),
       );
       const cleared = new Set(
         mine.flatMap((t) => t.receipts.flatMap((r) => r.expenses)),
@@ -629,7 +619,7 @@ async function plan(
         `SELECT "creditorId" AS creditor,("appliedPaise"+surplus)::float8 AS amount,at FROM "Settlement" WHERE "stayId"=$1 AND month=$2 AND "debtorId"=$3 AND id=$4 AND origin IS NULL AND remaining=surplus AND EXISTS (SELECT 1 FROM "StayMember" m WHERE m."stayId"=$1 AND m.id="Settlement"."creditorId" AND m."accountId" IS NOT NULL)`,
         [stay, month, nest.me, a.paymentId],
       );
-      requireValue(v.locked && p, "PRECONDITION_FAILED");
+      requireValue(v.settlementOpen && p, "PRECONDITION_FAILED");
       details.push(
         format(p.amount) + " to " + who(p.creditor),
         new Date(p.at).toISOString(),
@@ -647,35 +637,7 @@ async function plan(
         },
       };
     }
-    requireValue(
-      name === "request_finalize_month" && nest.isAdmin,
-      "FORBIDDEN",
-    );
-    const net = balances(v.expenses);
-    requireValue(
-      !v.locked &&
-        lastDay(month) <= indiaToday() &&
-        v.expenses.length &&
-        !v.members.some((m) => !m.linked && net.get(m.id)),
-      "PRECONDITION_FAILED",
-    );
-    details.push(
-      "Permanently locks expenses and availability.",
-      ...estimatePayments(net, v.credits).map(
-        (t) =>
-          who(t.from) +
-          " → " +
-          who(t.to) +
-          " · " +
-          format(outstanding(t)) +
-          " after credits",
-      ),
-    );
-    return {
-      title: "Finalize " + month.slice(0, 7),
-      details,
-      action: { action: "finalize", stay, month, revision },
-    };
+    throw new ToolError("INVALID_INPUT");
   }
   requireValue(nest.isAdmin, "FORBIDDEN");
   if ("person" in a) {

@@ -144,3 +144,11 @@ test("direct settlement offsets only reciprocal shares and limits guests to thei
   );
   assert.deepEqual(directSettlements([]), []);
 });
+
+import { openingDate } from "../../src/domain/settlements.ts";
+test("India monthly settlement schedule clamps and never postpones an opened window", () => {
+  assert.equal(openingDate("2028-02-01", 31), "2028-02-29");
+  assert.equal(openingDate("2025-02-01", null), "2025-02-28");
+  assert.equal(openingDate("2026-04-01", 7), "2026-04-07");
+  assert.equal(openingDate("2026-04-01", 30, "2026-04-03"), "2026-04-03");
+});

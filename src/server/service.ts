@@ -3,10 +3,16 @@ import { isBill, billAction } from "./bills.ts";
 import { staffAction, isStaffAction } from "./staff.ts";
 import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
-import { balances, indiaToday, lastDay, staffKind } from "../domain/ledger.ts";
-import { estimatePayments } from "../domain/settlements.ts";
+import { indiaToday, lastDay, staffKind } from "../domain/ledger.ts";
+
 import { profilePhoto } from "./profile-photo.ts";
-import { readTransfers } from "./settlements.ts";
+import {
+  readTransfers,
+  outstandingMonths,
+  windowState,
+  rebuild,
+  applyCredit,
+} from "./settlements.ts";
 import { mutate, readExpenses } from "./ledger.ts";
 import { authorize, googleSubject, type Google } from "./google.ts";
 import { createHash, randomBytes } from "node:crypto";
@@ -424,10 +430,6 @@ export async function hasOutstandingBalance(
       AND ("debtorId"=$2 OR "creditorId"=$2) AND pending>0
       UNION ALL SELECT 1 FROM "Settlement" WHERE "stayId"=$1
       AND ("debtorId"=$2 OR "creditorId"=$2) AND remaining>0
-      UNION ALL SELECT 1 FROM "Expense" e JOIN "StayMonth" m USING ("stayId",month)
-      LEFT JOIN "ExpenseShare" s ON s."stayId"=e."stayId" AND s.month=e.month AND s."expenseId"=e.id AND s."memberId"=$2
-      WHERE e."stayId"=$1 AND m.status='OPEN' AND e."approvedAt" IS NOT NULL
-      GROUP BY e.month HAVING sum((CASE WHEN e."payerId"=$2 THEN e."amountPaise" ELSE 0 END)-coalesce(s."amountPaise",0))<>0
       LIMIT 1`,
     [stay, member],
   );
@@ -445,6 +447,7 @@ export async function nestAction(
         | "read"
         | "add"
         | "removeMember"
+        | "setSettlementDay"
         | "setSettlementView"
         | "transferAdmin"
         | "changeRole"
@@ -461,7 +464,7 @@ export async function nestAction(
         | "expense"
         | "settle"
         | "recordPayment"
-        | "finalize"
+        | "openSettlements"
         | "removeExpense";
     }
   >,
@@ -529,6 +532,7 @@ export async function nestAction(
       "save",
       "recordPayment",
       "settle",
+      "setSettlementDay",
       "setSettlementView",
       "transferAdmin",
       "changeRole",
@@ -536,10 +540,12 @@ export async function nestAction(
       "expense",
       "add",
       "invite",
-      "finalize",
+      "openSettlements",
     ].includes(b.action)
   )
     await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [b.stay]);
+  if (b.action === "read")
+    await q('SELECT id FROM "Stay" WHERE id=$1 FOR SHARE', [b.stay]);
   const [me] = await q(
     `SELECT m.id,m."isAdmin",p.responsibility FROM "StayMember" m
     JOIN "MembershipPeriod" p ON p."stayId"=m."stayId" AND p."memberId"=m.id
@@ -654,7 +660,7 @@ export async function nestAction(
   }
   if (b.action === "undoPayment") {
     const changed = await q(
-      `UPDATE "StayMonth" SET revision=revision+1 WHERE "stayId"=$1 AND month=$2 AND revision=$3 AND status='FINALIZED' RETURNING revision`,
+      `UPDATE "StayMonth" SET revision=revision+1 WHERE "stayId"=$1 AND month=$2 AND revision=$3 RETURNING revision`,
       [b.stay, b.month, b.revision],
     );
     check(changed.length, 409);
@@ -663,18 +669,46 @@ export async function nestAction(
       [b.stay, b.month, me.id, b.payment],
     );
     check(removed.length === 1, 409);
+    await rebuild(q, b.stay, b.month);
+    await applyCredit(q, b.stay);
     await q(
       'UPDATE "Statement" SET "settledAt"=NULL WHERE "stayId"=$1 AND month=$2 AND "memberId"=$3',
       [b.stay, b.month, me.id],
     );
     return {};
   }
+  if (b.action === "setSettlementDay") {
+    check(me.isAdmin && !guest);
+    const today = indiaToday(),
+      month = today.slice(0, 7) + "-01";
+    const state = await windowState(q, b.stay, month);
+    // Remember today's open window even in a Nest with no ledger yet.
+    if (state.settlementOpen && !state.locked)
+      await q(
+        `INSERT INTO "StayMonth" ("stayId",month,"openedOn") VALUES($1,$2,$3)
+      ON CONFLICT ("stayId",month) DO UPDATE SET "openedOn"=excluded."openedOn"`,
+        [b.stay, month, state.opensOn],
+      );
+    await q('UPDATE "Stay" SET "settlementDay"=$2 WHERE id=$1', [
+      b.stay,
+      b.day,
+    ]);
+    return {};
+  }
   if (b.action === "setSettlementView") {
     check(me.isAdmin && !guest);
-    await q(
-      'UPDATE "Stay" SET "showDirectBalances"=$2 WHERE id=$1 AND "showDirectBalances"<>$2',
+    const changed = await q(
+      'UPDATE "Stay" SET "showDirectBalances"=$2 WHERE id=$1 AND "showDirectBalances"<>$2 RETURNING id',
       [b.stay, b.showDirectBalances],
     );
+    if (changed.length) {
+      const months = await q(
+        `UPDATE "StayMonth" SET revision=revision+1 WHERE "stayId"=$1 AND status='OPEN' AND "directMethod" IS NULL RETURNING month::text AS period`,
+        [b.stay],
+      );
+      for (const row of months) await rebuild(q, b.stay, row.period);
+      await applyCredit(q, b.stay);
+    }
     return {};
   }
   if (b.action === "transferAdmin") {
@@ -708,10 +742,7 @@ export async function nestAction(
   }
   const values = [b.stay, b.month];
   if (b.action === "read") {
-    const [ledger] = await q(
-      'SELECT s."showDirectBalances",m.revision,m.status FROM "Stay" s LEFT JOIN "StayMonth" m ON m."stayId"=s.id AND m.month=$2 WHERE s.id=$1',
-      values,
-    );
+    const ledger = await windowState(q, b.stay, b.month);
     const members = await q(
       `SELECT m.id,m."displayName" AS name,m."accountId" IS NOT NULL AS linked,CASE WHEN m."isAdmin" THEN 'ADMIN' ELSE p.responsibility::text END AS role,p."startsOn"::text AS start,p."endsOn"::text AS end,
  (SELECT string_agg(extract(day from d.day)::int::text || left(d.presence::text,1),',') FROM "AvailabilityDay" d WHERE d."stayId"=m."stayId" AND d."memberId"=m.id AND d.day>=$2::date AND d.day<$2::date+interval '1 month') AS dates
@@ -727,23 +758,27 @@ export async function nestAction(
     }
     const active = members.filter((m) => m.linked || !m.end);
     const view = {
-      showDirectBalances: ledger.showDirectBalances,
-      revision: ledger.revision ?? 0,
-      locked: ledger?.status === "FINALIZED",
+      ...ledger,
+      adjustments: await q(
+        `SELECT to_char(happened AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+       CASE WHEN entity='Settlement' THEN 'Reversed' WHEN after_data IS NULL THEN 'Removed' WHEN before_data IS NULL THEN 'Added' ELSE 'Updated' END AS kind,
+       coalesce(item->>'title','Payment') AS title,coalesce(item->>'amountPaise',item->>'appliedPaise')::float8 AS amount
+       FROM audit_event CROSS JOIN LATERAL (SELECT coalesce(after_data,before_data) AS item) e
+       WHERE stay=$1 AND (entity='Expense' OR (entity='Settlement' AND after_data IS NULL)) AND item->>'month'=$2
+       AND ($3::uuid IS NULL OR item->>'payerId'=$3::text OR item->>'debtorId'=$3::text OR item->>'creditorId'=$3::text)
+       ORDER BY happened DESC,id DESC LIMIT 100`,
+        [...values, guest ? me.id : null],
+      ),
       members: active,
-      expenses: ledger.revision != null ? await readExpenses(q, values) : [],
-      outstandingMonths: (
-        await q(
-          'SELECT DISTINCT month::text AS period FROM "SettlementBalance" WHERE "stayId"=$1 AND "debtorId"=$2 AND pending>0 ORDER BY period',
-          [b.stay, me.id],
-        )
-      ).map((r) => r.period),
+      expenses: await readExpenses(q, values),
+      outstandingMonths: (await outstandingMonths(q, b.stay, me.id))
+        .filter((row) => row.owedPaise > 0)
+        .map((row) => row.month),
       credits: await q(
         'SELECT "debtorId" AS "from","creditorId" AS "to",month::text AS origin,remaining::float8 AS amount FROM "Settlement" WHERE "stayId"=$1 AND month<$2 AND remaining>0',
         values,
       ),
-      transfers:
-        ledger?.status === "FINALIZED" ? await readTransfers(q, values) : [],
+      transfers: await readTransfers(q, values, me.id),
     };
     if (!guest)
       return {
@@ -757,10 +792,13 @@ export async function nestAction(
       t.from === me.id || t.to === me.id;
     const personalEstimate = view.locked
       ? []
-      : estimatePayments(
-          balances(view.expenses),
-          view.credits as import("../contracts/nest.ts").View["credits"],
-        ).filter(involved);
+      : view.transfers.filter(involved).map((t) => ({
+          from: t.from,
+          to: t.to,
+          amount: t.amount,
+          paid: t.paid,
+          estimatedCredit: t.receipts.reduce((sum, r) => sum + r.amount, 0),
+        }));
     const expenses = view.expenses.filter(
       (e) => e.payer === me.id || e.shares[me.id] > 0,
     );

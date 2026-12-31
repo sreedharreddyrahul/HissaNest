@@ -33,7 +33,7 @@ export async function verifyClient(
       code: -32602,
     });
     const { tools } = await client.listTools();
-    assert.equal(tools.length, fullAccess ? 55 : 11);
+    assert.equal(tools.length, fullAccess ? 54 : 11);
     assert.equal(
       tools.filter((t) => t.annotations?.readOnlyHint).length,
       fullAccess ? 31 : 11,

@@ -730,7 +730,7 @@ function App() {
           throw e;
         }
       },
-      data.action === "finalize" ||
+      data.action === "openSettlements" ||
         data.action === "removeExpense" ||
         data.action === "recordPayment"
         ? data.action
@@ -880,19 +880,32 @@ function App() {
         nests={nests}
         members={view.members}
         ledger={view}
-        changeSettlementView={(showDirectBalances) =>
+        changeSettlementView={(value) =>
+          void run(async () => {
+            await api(
+              typeof value === "boolean"
+                ? {
+                    action: "setSettlementView",
+                    stay: nest.id,
+                    showDirectBalances: value,
+                  }
+                : { action: "setSettlementDay", stay: nest.id, day: value },
+            );
+            await load(nest, month);
+            notice("Settlement preferences updated");
+          })
+        }
+        reversePayment={(payment) =>
           void run(async () => {
             await api({
-              action: "setSettlementView",
+              action: "undoPayment",
+              payment,
               stay: nest.id,
-              showDirectBalances,
+              month: month + "-01",
+              revision: view.revision,
             });
-            setView({ ...view, showDirectBalances });
-            notice(
-              showDirectBalances
-                ? "Direct view selected for this Nest"
-                : "Simplified view selected for this Nest",
-            );
+            await load(nest, month);
+            notice("Payment reversed");
           })
         }
         days={days}

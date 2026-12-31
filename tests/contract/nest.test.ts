@@ -60,6 +60,12 @@ test("a member summary cannot include private dates or account identifiers", () 
   };
   const view = {
     showDirectBalances: false,
+    settlementDay: null,
+    opensOn: month,
+    settlementOpen: true,
+    direct: false,
+    methodFixed: false,
+    adjustments: [],
     members: [member],
     revision: 0,
     locked: false,

@@ -134,7 +134,11 @@ export function activityRows(
     case "list_settlements":
       output.push([
         "Month",
-        result.phase === "FINALIZED" ? "Finalized" : "Estimate",
+        result.phase === "OPEN"
+          ? "Open"
+          : result.phase === "FINALIZED"
+            ? "Finalized"
+            : "Estimate",
       ]);
       for (const t of result.transfers)
         output.push([
@@ -222,7 +226,12 @@ export function quickAnswer(
               money(t.pendingPaise),
           );
       }
-      const label = result.phase === "FINALIZED" ? "Final" : "Estimate";
+      const label =
+        result.phase === "OPEN"
+          ? "Open"
+          : result.phase === "FINALIZED"
+            ? "Final"
+            : "Estimate";
       const text = pending.join("\n") || "No pending transfers.";
       return (
         label +

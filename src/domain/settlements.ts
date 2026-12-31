@@ -1,5 +1,5 @@
 import type { View } from "../contracts/nest.ts";
-import { plan, type Expense, type Transfer } from "./ledger.ts";
+import { lastDay, plan, type Expense, type Transfer } from "./ledger.ts";
 
 export function outstanding(t: Transfer) {
   return t.paid
@@ -37,7 +37,19 @@ export function splitBreakdown(expenses: Expense[], member: string) {
   });
 }
 
-// Only finalized payments have receipts. Open plans can change before month end.
+export function openingDate(
+  month: string,
+  day: number | null,
+  opened?: string | null,
+) {
+  if (opened) return opened;
+  const last = lastDay(month);
+  return day === null
+    ? last
+    : month.slice(0, 8) +
+        String(Math.min(day, Number(last.slice(-2)))).padStart(2, "0");
+}
+
 export function estimatePayments(
   net: Map<string, number>,
   credits: View["credits"] = [],

@@ -56,3 +56,5 @@ Append each path directly to `hissanest://nests/{stayId}/`. All require stays:re
 | `alerts`, `dues` | alerts:read plus bills or salary access, limited to those domains |
 
 For example, `hissanest://nests/{stayId}/bills/2026-12` returns December invoices. Unknown amounts are counted separately in dues.
+
+Settlement resources expose the method, methodFixed, opensOn and phase. ESTIMATED means recording is unavailable. OPEN and historical FINALIZED months accept payments on eligible transfers. Use pendingPaise for the recipient cap. Resources never submit payments.

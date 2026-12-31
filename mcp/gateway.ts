@@ -45,7 +45,6 @@ export function gateway(
       "staff:salary:write",
       "staff:attendance:write",
       "budgets:write",
-      "months:finalize",
       "settlements:undo",
     );
   const error = (status: number) =>

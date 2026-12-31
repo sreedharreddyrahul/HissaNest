@@ -9,7 +9,7 @@ Use Nest settings to add, replace or remove a private account photo. Choose a JP
 
 Record expenses you paid from Dashboard or Expenses. Enter the total and bill date, then review the equal shares. Common bills include all owners who were members on the bill date, even when away. For other purchases explicitly select participants. Odd paise go to participants in stable ID order. Only the payer can remove an expense while the month is open. Remove and re-enter to correct a mistake.
 
-Settlements shows estimates until an admin finalizes the month. Finalization is available from the last day in India after everyone with a nonzero balance links their account. It permanently locks expenses and dates. Use **Record payment** to confirm the month and recipient. The oldest outstanding finalized month is selected initially. Enter an amount to leave the payment unassigned, or select specific shares and confirm their sum. Paying the remaining balance clears all your shares that month. Excess is credit toward later payments to that recipient. Settlement history shows payments and applied credits. No money moves. See [ADR 6](adr/adr_006_settlements.md).
+The Nest admin sets a monthly settlement opening day and payment method in Settings. Settlements open at midnight in India on that day or earlier via Open now. Direct offsets each pair. Simplified combines debts. The first payment or credit locks the method for that month. Choose Settle to record money already sent, up to the remaining amount. Corrections and late bills adjust unpaid amounts while preserving receipts. Previously finalized months remain locked for expense edits. See [ADR 023](adr/adr_023_rolling_settlements.md).
 
 Before deploying this change to an existing database, apply [migration 007](prisma/migrations/007_settlements/migration.sql), [008](prisma/migrations/008_profile_photos/migration.sql), [009](prisma/migrations/009_entertainment_kinds/migration.sql) and [010](prisma/migrations/010_entertainment_merchants/migration.sql) in order if pending. Commit 009 before starting 010. The offline server runs them automatically.
 
@@ -27,7 +27,7 @@ Warnings start at 80% and 100%. Review split shows the effect of increases befor
 
 Apply [migration 015](prisma/migrations/015_budgets/migration.sql) after the Nest roles and audit migrations before deploying. Existing Nests have no limits until someone sets one. See [ADR 12](adr/adr_012_monthly_budgets.md) for permissions, monthly overrides and warning rules.
 
-Apply [023](prisma/migrations/023_settlement_view/migration.sql) after 022 before deploying the Nest settlement display setting. Existing Nests keep simplified payments with direct balances hidden.
+Apply [023](prisma/migrations/023_settlement_view/migration.sql) after 022 before deploying the Nest settlement display setting. Apply [024](prisma/migrations/024_rolling_settlements/migration.sql) next, before deploying the rolling app and MCP gateway. The existing Nest view preference becomes the default payment method. Pause legacy writes during the transition.
 
 ## Development
 

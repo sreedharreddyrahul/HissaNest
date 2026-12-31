@@ -22,7 +22,6 @@ import { NestChat } from "./chat.tsx";
 import { type Photo } from "./profile-photo.tsx";
 import {
   outstanding,
-  estimatePayments,
   settlementGroups,
   shareStatus,
 } from "../domain/settlements.ts";
@@ -77,7 +76,6 @@ import {
   fixed,
   lastDay,
   indiaToday,
-  balances,
   type Expense,
 } from "../domain/ledger.ts";
 
@@ -148,7 +146,8 @@ type Props = {
   nests: Nest[];
   members: Resident[];
   ledger: View;
-  changeSettlementView: (show: boolean) => void;
+  changeSettlementView: (show: boolean | number | null) => void;
+  reversePayment: (payment: string) => void;
   days: string;
   month: string;
   tab: Tab;
@@ -586,38 +585,33 @@ export function Workspace(p: Props) {
       : (members.find((m) => m.id === id)?.name ??
         p.ledger.relatedNames?.[id] ??
         "Former resident");
-  const { paid, share, allExpenses, shared, net, payments, debtors } =
+  const { paid, share, allExpenses, shared, payments, debtors } =
     useMemo(() => {
       const paid = total(expenses, (e) => (e.payer === nest.me ? e.amount : 0)),
         share = total(expenses, (e) => e.shares[nest.me] ?? 0),
         allExpenses = total(expenses, (e) => e.amount),
         shared = nestSpending(expenses).total;
-      const net = balances(expenses),
-        payments = locked
-          ? transfers
-          : (p.ledger.personalEstimate ??
-            estimatePayments(net, p.ledger.credits));
+      const payments = transfers;
       const debtors = new Map(
         settlementGroups(transfers).map((group) => [group.from, group]),
       );
-      return { paid, share, allExpenses, shared, net, payments, debtors };
+      return { paid, share, allExpenses, shared, payments, debtors };
     }, [expenses, nest.me, locked, transfers, p.ledger]);
   const shareLabel = (e: Expense, id: string) =>
-    locked && (!guest || id === nest.me) && e.payer !== id && e.shares[id]
+    payable && (!guest || id === nest.me) && e.payer !== id && e.shares[id]
       ? name(id) + " · " + shareStatus(debtors.get(id), e.id)
       : name(id);
   const pending = payments.filter((t) => !t.paid);
-  const due = pending.reduce(
-    (a, t) =>
-      a +
-      (t.from === nest.me
-        ? -outstanding(t)
-        : t.to === nest.me
-          ? outstanding(t)
-          : 0),
+  const outgoing = pending.reduce(
+    (sum, t) => sum + (t.from === nest.me ? outstanding(t) : 0),
     0,
   );
-  const unlinked = members.some((m) => !m.linked && net.get(m.id));
+  const incoming = pending.reduce(
+    (sum, t) => sum + (t.to === nest.me ? outstanding(t) : 0),
+    0,
+  );
+  const due = incoming - outgoing;
+  const payable = p.ledger.settlementOpen;
   const label = new Date(month + "-01T12:00Z").toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -777,17 +771,21 @@ export function Workspace(p: Props) {
       <div className="summary-metrics">
         <Metric
           icon={Wallet}
-          balance={due}
+          balance={outgoing ? -outgoing : due}
           label={
-            due < 0
+            outgoing > 0
               ? "You owe"
               : due > 0
                 ? "You’re owed"
-                : locked
+                : payable && payments.length > 0
                   ? "Settled"
                   : "Your balance"
           }
-          value={expenses.length ? money(due) : "—"}
+          value={
+            expenses.length || payments.length
+              ? money(outgoing || incoming)
+              : "—"
+          }
         />
         <Metric icon={ReceiptText} label="Paid by me" value={money(paid)} />
         <Metric icon={ChartPie} label="My share" value={money(share)} />
@@ -795,6 +793,13 @@ export function Workspace(p: Props) {
           <Metric icon={House} label="Nest total" value={money(shared)} />
         )}
       </div>
+      {outgoing > 0 && incoming > 0 && (
+        <div className="expense-composition">
+          <span>
+            You’ll also receive <b>{money(incoming)}</b> in separate transfers
+          </span>
+        </div>
+      )}
       {!guest && expenses.length > 0 && (
         <div className="expense-composition">
           <span>
@@ -807,7 +812,7 @@ export function Workspace(p: Props) {
         </div>
       )}
       <button onClick={() => go("Settlements")}>
-        {locked
+        {payable
           ? "View settlements"
           : expenses.length
             ? "View estimate"
@@ -1142,12 +1147,12 @@ export function Workspace(p: Props) {
                         <div>
                           <h3>Settlements</h3>
                           <small>
-                            {locked
+                            {payable
                               ? pending.length
                                 ? pending.length + " payments pending"
                                 : "All settled"
                               : expenses.length
-                                ? "Estimated until the month is finalized"
+                                ? "Opens " + displayDate(p.ledger.opensOn)
                                 : "No shared bills yet"}
                           </small>
                         </div>
@@ -1263,60 +1268,32 @@ export function Workspace(p: Props) {
               )}
               {tab === "Settlements" && (
                 <Settlements
-                  showDirectBalances={p.ledger.showDirectBalances}
+                  ledger={p.ledger}
                   guest={guest}
                   key={nest.id + month}
-                  payments={payments}
-                  expenses={expenses}
                   name={name}
-                  locked={locked}
                   me={nest.me}
+                  photo={p.photo.src}
                   busy={busy}
                   period={label}
                   month={month + "-01"}
                   nest={nest.id}
-                  months={p.ledger.outstandingMonths ?? []}
-                  credits={p.ledger.credits ?? []}
+                  reverse={p.reversePayment}
+                  move={p.move}
                   settle={(data) => post(data, "Payment recorded")}
-                  notice={
-                    guest || locked || !expenses.length
-                      ? undefined
-                      : unlinked
-                        ? "People with balances need to join before finalization."
-                        : lastDay(month) > indiaToday()
-                          ? "Finalization opens on " +
-                            displayDate(lastDay(month)) +
-                            "."
-                          : nest.isAdmin
-                            ? "Finalizing permanently locks expenses and availability for everyone."
-                            : "Your Nest admin can finalize the month."
-                  }
-                  finalize={
-                    !guest &&
-                    !locked &&
-                    expenses.length &&
-                    nest.isAdmin &&
-                    !unlinked &&
-                    lastDay(month) <= indiaToday()
-                      ? () => {
-                          if (
-                            confirm(
-                              "Finalize " +
-                                label +
-                                "? This permanently locks all expenses and dates for your Nest this month.",
-                            )
-                          )
-                            void post(
-                              { action: "finalize" },
-                              "Month finalized",
-                            );
-                        }
-                      : undefined
-                  }
+                  refresh={p.refreshExpenses}
                 />
               )}
               {tab === "Settings" && (
                 <SettingsPage
+                  ledger={p.ledger}
+                  current={month === indiaToday().slice(0, 7)}
+                  openNow={() =>
+                    void post(
+                      { action: "openSettlements" },
+                      "Settlements opened",
+                    )
+                  }
                   showDirectBalances={p.ledger.showDirectBalances}
                   changeSettlementView={p.changeSettlementView}
                   nest={nest}

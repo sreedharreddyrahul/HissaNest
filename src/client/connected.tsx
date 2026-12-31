@@ -25,7 +25,6 @@ const permissions: Record<string, string> = {
   "reports:read": "Spending reports, payment details and credits",
   "expenses:delete": "Propose removing your own bills",
   "settlements:undo": "Propose reversing payments you recorded",
-  "months:finalize": "Propose permanently finalizing months as admin",
   "onboarding:write": "Propose creating or joining Nests",
   "members:write": "Propose invitations, role changes and admin transfers",
   "expenses:write": "Propose new bills and edits to your bills",

@@ -60,7 +60,7 @@ Extend [Verify](../.github/workflows/ci.yml) following [ADR 3](../adr/adr_003_de
 | Transport | Anonymous POST returns 401 and correct metadata. A real client completes Google login, consent, initialization and tool discovery |
 | Isolation | Wrong resource, expired token, replayed ticket, wrong service credential and mismatched arguments fail before business execution. Use synthetic credentials for cross-environment tests |
 | Privacy | Two residents and two Nests prove scope filtering, private dates, payer-only removal and admin-only actions. Disconnect blocks further reads and pending approval |
-| Ledger | Compare app and tools for a remainder split, away owner, invalid participant, month boundary in India, unlinked debtor, finalization and all-outgoing settlement |
+| Ledger | Compare app and tools for a remainder split, away owner, invalid participant, month boundary in India, unlinked debtor, settlement window opening and all-outgoing settlement |
 | Concurrency | Duplicate submits produce one receipt. A changed roster, revision or transfer state invalidates the relevant preview. Link previews and wrong-account visits cannot mutate |
 | Failure | App outage returns bounded errors with no fallback to the other environment. Exercise rollback in dev |
 
