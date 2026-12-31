@@ -19,7 +19,7 @@
 .settlement-record[open] summary > svg:last-child {
   transform: rotate(180deg);
 }
-.settlement-record summary span:not(.split-avatar),
+.settlement-record summary > span:not(.split-avatar),
 .settlement-line span:not(.merchant-icon) {
   @apply min-w-0 wrap-anywhere flex-1;
 }
@@ -83,4 +83,42 @@
 .settlement-record summary strong,
 .settlement-line b {
   @apply text-right;
+}
+
+.transfer-summary {
+  container-type: inline-size;
+}
+.transfer-route {
+  @apply grid items-center gap-3;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 32%) minmax(0, 1fr);
+}
+.transfer-route + .transfer-route {
+  @apply mt-3 pt-3 border-0 border-t border-solid border-line;
+}
+.transfer-party {
+  @apply flex items-center gap-2 min-w-0 wrap-anywhere;
+}
+.transfer-party:last-child {
+  @apply flex-row-reverse text-right;
+}
+.transfer-arrow {
+  @apply relative h-0.5 w-full rounded-full bg-linear-to-r from-brand to-emerald-600;
+  margin: 4px 0;
+}
+.transfer-arrow::after {
+  content: "";
+  @apply absolute right-0 top-1/2 size-2 rotate-45 -translate-y-1/2 border-0 border-t-2 border-r-2 border-solid border-emerald-600;
+}
+@container (max-width: 440px) {
+  .transfer-route {
+    @apply gap-1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 43%) minmax(0, 1fr);
+  }
+  .transfer-party,
+  .transfer-party:last-child {
+    @apply flex-col text-center gap-1 text-xs;
+  }
+  .transfer-route > span:nth-child(2) > b {
+    @apply text-[13px];
+  }
 }

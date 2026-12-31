@@ -73,10 +73,12 @@ function Breakdown({
         <div key={t.to} className="settlement-line">
           <span>
             To {name(t.to)}
-            <small>
-              {money(t.amount - outstanding(t))} {locked ? "settled" : "credit"}{" "}
-              of {money(t.amount)}
-            </small>
+            {t.amount > outstanding(t) && (
+              <small>
+                {money(t.amount - outstanding(t))}{" "}
+                {locked ? "settled" : "credit"} of {money(t.amount)}
+              </small>
+            )}
           </span>
           <b>{money(outstanding(t))} left</b>
         </div>
@@ -618,9 +620,57 @@ function DirectBreakdown({
   );
 }
 
+function TransferRoute({
+  transfer,
+  locked,
+  me,
+  name,
+}: Pick<Props, "locked" | "me" | "name"> & { transfer: Transfer }) {
+  const { from, to, amount, paid } = transfer;
+  const left = outstanding(transfer);
+  const applied = amount - left;
+  return (
+    <span className="transfer-route">
+      <span className="transfer-party">
+        <Avatar small name={name(from)} />
+        <b>{name(from)}</b>
+      </span>
+      <span className="grid justify-items-center gap-1 min-w-0">
+        <b
+          className={`text-[15px] tabular-nums ${paid || to === me ? "text-positive" : from === me ? "text-brand" : "text-ink"}`}
+        >
+          {money(paid ? amount : left)}
+        </b>
+        <span aria-hidden="true" className="transfer-arrow" />
+        {(locked || paid || applied > 0) && (
+          <small
+            className={`font-medium text-center ${paid ? "text-positive" : "text-muted"}`}
+          >
+            {paid
+              ? locked
+                ? "Settled"
+                : "Covered"
+              : applied > 0
+                ? money(applied) + (locked ? " settled" : " credit applied")
+                : "Pending"}
+          </small>
+        )}
+      </span>
+      <span className="transfer-party [&_.split-avatar]:bg-emerald-50 [&_.split-avatar]:text-positive">
+        <Avatar small name={name(to)} />
+        <b>
+          <span className="sr-only">to </span>
+          {name(to)}
+        </b>
+      </span>
+    </span>
+  );
+}
+
 function TransferList({ payments, expenses, guest, me, locked, name }: Props) {
   const [filter, select] = useState<"All" | "Pending" | "Settled">("All");
   const groups = settlementGroups(payments);
+  const showProgress = locked || payments.some((t) => t.estimatedCredit);
   const visible = (
     !locked || filter === "All"
       ? groups
@@ -634,9 +684,13 @@ function TransferList({ payments, expenses, guest, me, locked, name }: Props) {
   );
   return (
     <>
-      {" "}
       <Row className="flex-wrap">
-        <h2>{locked ? "Transfers" : "Estimated transfers"}</h2>{" "}
+        <h2>{locked ? "Transfers" : "Estimated transfers"}</h2>
+        {!showProgress && payments.length > 0 && (
+          <b className="text-brand tabular-nums">
+            {money(payments.reduce((sum, t) => sum + t.amount, 0))}
+          </b>
+        )}
         {locked && groups.length > 0 && (
           <Segments
             label="Transfer status"
@@ -646,9 +700,11 @@ function TransferList({ payments, expenses, guest, me, locked, name }: Props) {
           />
         )}
       </Row>
-      <div className="mt-4 mb-5 rounded-xl bg-canvas p-4">
-        <Progress payments={payments} locked={locked} guest={guest} />
-      </div>
+      {showProgress && (
+        <div className="mt-4 mb-5 rounded-xl bg-canvas p-4">
+          <Progress payments={payments} locked={locked} guest={guest} />
+        </div>
+      )}
       {!visible.length && (
         <div className="py-8 text-center">
           <Wallet className="text-brand mb-3" size={28} />
@@ -669,31 +725,24 @@ function TransferList({ payments, expenses, guest, me, locked, name }: Props) {
       )}
       {visible.map((g) => (
         <details className="settlement-record" key={g.from}>
-          <summary>
-            <Avatar small name={name(g.from)} />
+          <summary className="transfer-summary">
             <span className="min-w-0 flex-1">
-              <b className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                {name(g.from)}{" "}
-                <ArrowRight aria-label="to" size={14} className="text-muted" />
-                {g.recipients.map((t) => name(t.to)).join(", ")}
-              </b>
-              <small className="mt-1">
-                {money(g.total - g.pending)} {locked ? "settled" : "credit"} of{" "}
-                {money(g.total)}
-              </small>
+              {g.recipients.map((t) => (
+                <TransferRoute
+                  key={t.to}
+                  transfer={t}
+                  me={me}
+                  name={name}
+                  locked={locked}
+                />
+              ))}
+              {g.recipients.length > 1 && (
+                <small className="mt-3 text-center">
+                  {g.paid ? "Total" : "Total remaining"} ·{" "}
+                  {money(g.paid ? g.total : g.pending)}
+                </small>
+              )}
             </span>
-            <strong className="text-right">
-              {money(g.paid ? g.total : g.pending)}
-              <small className={g.paid ? "text-positive" : "text-amber-800"}>
-                {g.paid
-                  ? locked
-                    ? "Settled"
-                    : "Covered"
-                  : locked
-                    ? "Pending"
-                    : "Estimated"}
-              </small>
-            </strong>
             <ChevronDown size={16} className="text-muted" />
           </summary>
           <Breakdown
