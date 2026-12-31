@@ -113,8 +113,7 @@ body:has(.expense-sheet[open]) {
   @apply justify-start flex-1 min-w-0 wrap-anywhere text-left;
   color: #605b75;
 }
-.merchant-quick,
-.split-members {
+.merchant-quick {
   @apply grid;
   gap: 7px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -151,56 +150,23 @@ body:has(.expense-sheet[open]) {
 .merchant-category select {
   @apply text-[13px] min-h-9;
 }
-.split-heading,
-.review-row,
-.review-merchant {
-  @apply flex items-center justify-between gap-2.5;
-}
-.entry .split-heading h3 {
-  @apply m-0 text-[15px];
-}
-.split-heading button {
-  @apply text-brand text-[13px];
-}
-.entry .split-members {
-  @apply m-0 overflow-auto;
-  grid-template-columns: minmax(0, 1fr);
-  max-height: 32dvh;
-}
-.split-members .participant {
-  @apply gap-2.5 text-body rounded-xl min-w-0;
-  padding: 9px 12px;
-  border: 1px solid #e4e1ed;
-}
-.split-members .participant:has(:checked) {
-  background: #f6f3ff;
-  border-color: #cfbffd;
-  color: #5633bf;
-}
-.split-members .participant:not(:has(input)) {
-  @apply cursor-default;
-}
 .split-footer {
-  @apply grid gap-2 bg-surface pt-2 text-center;
+  @apply grid;
 }
 .review-merchant {
-  @apply rounded-xl;
-  padding: 13px;
-  background: #f7f6fc;
-}
-.review-merchant b {
-  @apply ml-auto;
+  @apply flex items-center gap-3 rounded-xl bg-canvas p-3.5 text-body wrap-anywhere;
 }
 .review-merchant small {
-  @apply block;
+  @apply block mt-1 text-muted;
 }
-.review-row {
-  @apply py-3 px-0;
-  border-bottom: 1px solid var(--color-line);
+.review-total {
+  @apply ml-auto text-right tabular-nums;
 }
-.review-row,
+.review-total b {
+  @apply text-[17px] font-semibold;
+}
 .review-note {
-  @apply wrap-anywhere;
+  @apply text-body wrap-anywhere;
 }
 .confirm-split {
   @apply mt-4.5 w-full;
@@ -397,47 +363,112 @@ body:has(.expense-sheet[open]) {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+.split-editor {
+  @apply grid min-w-0 gap-2.5;
+}
+.split-editor .split-link,
+.expense-sheet .split-link {
+  @apply inline-flex items-center min-h-8 text-brand font-medium text-[13px] disabled:text-muted;
+}
 .split-method {
-  @apply grid grid-cols-4 bg-canvas p-1 gap-0.5 rounded-xl;
-}
-.split-method button {
-  @apply rounded-lg min-h-10 text-[13px] text-muted px-0.5;
-}
-.split-method button[aria-pressed="true"] {
-  @apply bg-surface text-brand shadow-sm font-semibold;
-}
-.split-editor .split-members {
-  @apply grid grid-cols-1 overflow-auto m-0;
-  max-height: 34dvh;
-}
-.split-editor .participant {
-  @apply grid items-center gap-2 px-2.5 py-2 cursor-default;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-.split-editor .participant:not(:has(.split-value)) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.split-editor .participant .split-person {
-  @apply flex items-center min-w-0 gap-2 m-0 text-[14px] wrap-anywhere;
-}
-.split-person:has(input) {
-  @apply cursor-pointer;
-}
-.split-person input {
-  @apply shrink-0;
-}
-.split-editor .participant b {
-  @apply text-[13px] font-medium tabular-nums text-right;
-  max-width: 26vw;
-}
-.split-editor .split-value {
-  @apply flex items-center gap-1 text-muted rounded-lg bg-surface px-2;
+  @apply grid grid-cols-4 gap-1 rounded-xl bg-canvas p-1;
   border: 1px solid var(--color-line);
 }
-.split-editor .split-value:focus-within {
-  @apply ring-2 ring-brand;
+.split-method button {
+  @apply flex-col min-w-0 gap-1 rounded-lg text-caption font-medium text-muted min-h-13;
 }
-.split-editor .split-value input {
-  @apply m-0 text-heading p-0 border-0 shadow-none outline-none rounded-none h-10 text-[16px] text-right;
-  width: clamp(4rem, 18vw, 6rem);
+.split-method button[aria-pressed="true"] {
+  @apply bg-brand text-surface shadow-sm;
+}
+.allocation-list {
+  @apply overflow-y-auto min-w-0 rounded-xl text-body;
+  border: 1px solid var(--color-line);
+  max-height: 35dvh;
+  scrollbar-width: thin;
+}
+.allocation-row {
+  @apply flex gap-2.5 min-h-14 py-2 px-3 items-center tabular-nums;
+}
+.allocation-row + .allocation-row {
+  border-top: 1px solid var(--color-line);
+}
+.allocation-row[data-included="false"] {
+  @apply text-muted;
+}
+.allocation-row .allocation-person {
+  @apply flex items-center flex-1 gap-2.5 min-w-0 m-0 font-medium text-body;
+}
+.allocation-person:has(input) {
+  @apply cursor-pointer;
+}
+.allocation-row .allocation-person input {
+  @apply shrink-0 size-4.5 accent-brand m-0;
+}
+.allocation-field {
+  @apply flex shrink-0 gap-1.5 px-2 items-center bg-surface rounded-lg text-muted text-[13px] h-10;
+  border: 1px solid #d4d0e4;
+}
+.allocation-field[data-auto="true"] {
+  @apply bg-canvas;
+  border-style: dashed;
+}
+.allocation-field:focus-within {
+  @apply ring-2 ring-brand bg-surface;
+  border-style: solid;
+}
+.allocation-field input {
+  @apply p-0 m-0 h-9 w-14 bg-transparent border-0 shadow-none text-ink text-right text-[16px] outline-none;
+}
+.allocation-field input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.allocation-field[data-exact="true"] input {
+  width: 10.25ch;
+}
+.allocation-field input::placeholder {
+  @apply text-muted opacity-100;
+}
+.allocation-field button,
+.auto-tag {
+  @apply w-8 h-9 text-brand text-caption grid place-items-center;
+}
+.allocation-cost {
+  @apply text-right text-ink font-semibold text-[13px] ml-auto wrap-anywhere;
+  min-width: 5rem;
+  max-width: 36%;
+}
+.allocation-summary {
+  @apply grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-xl bg-brand-soft p-3.5 text-caption text-muted tabular-nums;
+}
+.allocation-summary strong {
+  @apply block text-ink font-semibold text-[16px] mt-1 wrap-anywhere;
+}
+.allocation-row .review-cost {
+  @apply ml-0;
+}
+.allocation-summary > :first-child strong,
+.allocation-summary svg {
+  @apply text-brand-hover;
+}
+@media (max-width: 400px) {
+  .allocation-row {
+    @apply gap-1.5 px-2;
+  }
+  .allocation-row .allocation-person {
+    @apply gap-1.5;
+  }
+  .allocation-field[data-exact="true"] {
+    @apply gap-1 px-1.5;
+  }
+  .allocation-row:has(.allocation-field) .allocation-person .split-avatar {
+    display: none !important;
+  }
+  .allocation-cost {
+    min-width: 4.25rem;
+  }
+  .allocation-summary {
+    @apply p-3;
+  }
 }

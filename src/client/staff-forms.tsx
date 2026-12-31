@@ -436,7 +436,11 @@ export function PaymentForm({
   const [roster, setRoster] = useState<View["members"]>([]);
   return (
     <>
-      <div className="bg-canvas rounded-xl p-4 text-body grid gap-2">
+      <div
+        className={
+          review ? "hidden" : "bg-canvas rounded-xl p-4 text-body grid gap-2"
+        }
+      >
         <Row>
           <span>Salary</span>
           <b>{money(salary)}</b>
@@ -552,11 +556,22 @@ export function PaymentForm({
       </form>
       {review && (
         <div className="grid gap-3 mt-4 text-body">
-          <b>
-            You paid {money(review.amount)} · {review.method} ·{" "}
-            {displayDate(review.date)}
-          </b>
-          <small>Includes residents on the payment date, even when away.</small>
+          <div className="review-merchant">
+            <div>
+              <strong>Paid by you</strong>
+              <small>
+                {review.method} · {displayDate(review.date)}
+              </small>
+            </div>
+            <div className="review-total">
+              <b>{money(review.amount)}</b>
+              <small>
+                {pending === review.amount
+                  ? "Full salary balance"
+                  : money(pending - review.amount) + " remaining"}
+              </small>
+            </div>
+          </div>
           <SplitEditor model={editor} me={nest.me} members={roster} />
           <small>
             Confirm only if you already paid. This adds one expense in{" "}

@@ -385,8 +385,7 @@ code {
 .overview .strip,
 .stats,
 summary,
-.payment,
-.participant {
+.payment {
   @apply flex items-center gap-3;
 }
 .top .frame,
@@ -587,7 +586,6 @@ main.frame {
 }
 .strip button,
 summary strong,
-.participant b,
 .payment strong {
   @apply ml-auto;
 }
@@ -633,12 +631,6 @@ summary small {
 .fields label {
   @apply min-w-0;
 }
-.participant {
-  @apply wrap-anywhere cursor-pointer;
-}
-.participant input {
-  @apply w-4.5 h-4.5 accent-brand;
-}
 summary,
 .payment {
   @apply cursor-pointer py-4 px-0 wrap-anywhere;
@@ -651,7 +643,6 @@ details:first-of-type {
   margin-top: 15px;
 }
 summary strong,
-.participant b,
 .payment strong {
   @apply whitespace-nowrap;
 }

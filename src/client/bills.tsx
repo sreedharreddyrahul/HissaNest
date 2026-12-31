@@ -820,21 +820,20 @@ function Review({ model: m, row: o }: { model: Bills; row: Bill }) {
               ))}
             </div>
           )}
-          <small>
-            Already recorded it? Select the payment month above to find matching
-            expenses.
-          </small>
+
+          {!matches.length && (
+            <small>To link an existing expense, choose its payment date.</small>
+          )}
           {view.locked ? (
             <p>This month is finalized.</p>
           ) : !participants.includes(m.nest.me) ? (
             <p>You weren’t a resident on this date.</p>
           ) : (
             <>
-              <strong>Paid by you</strong>
               <SplitEditor model={editor} me={m.nest.me} members={members} />
               <small>
-                Includes residents marked away. Confirm only if you’ve already
-                paid the full bill outside HissaNest.
+                Confirm only if you’ve already paid the full bill. No money will
+                be transferred.
               </small>
               <Button
                 disabled={!!editor.error}
