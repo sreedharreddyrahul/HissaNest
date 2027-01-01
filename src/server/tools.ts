@@ -503,6 +503,7 @@ export async function execute(
       a.cursor !== undefined &&
       (!Number.isSafeInteger(offset) ||
         offset < 1 ||
+        offset >= rows.length ||
         a.cursor !== key + "." + offset)
     )
       fail("STALE_CURSOR");

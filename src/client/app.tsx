@@ -1,4 +1,5 @@
-import { DashboardSkeleton } from "./skeletons.tsx";
+import { LazySection } from "./lazy-section.tsx";
+import { DashboardSkeleton, ListSkeleton } from "./skeletons.tsx";
 import {
   labels,
   type Operation,
@@ -6,7 +7,6 @@ import {
   ProgressBar,
   Spinner,
 } from "./loading.tsx";
-import { Nestmates } from "./nestmates.tsx";
 import { Button, Card } from "./ui.tsx";
 import "./tailwind.generated.css";
 import { NestmateActions } from "./nestmate-actions.tsx";
@@ -20,7 +20,7 @@ import { api, type LedgerCommand } from "./api.ts";
 import { RequestFailure, saveAvailability } from "./availability.ts";
 import { Profile } from "./profile.tsx";
 import { Logo } from "./logo.tsx";
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { lazy, useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { startAuthentication } from "@simplewebauthn/browser";
 import {
@@ -36,6 +36,12 @@ import {
   CircleCheck,
 } from "lucide-react";
 import { roleLabel } from "../domain/roles.ts";
+const Nestmates = lazy(() =>
+  import("./nestmates.tsx").then((m) => ({ default: m.Nestmates })),
+);
+const Connected = lazy(() =>
+  import("./connected.tsx").then((m) => ({ default: m.Connected })),
+);
 const today = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Kolkata",
 }).format(new Date());
@@ -247,14 +253,15 @@ function App() {
     setLegacy(options.legacy);
     if (state) {
       const key = "hn-join-" + state;
+      const mcpKey = "hn-mcp-" + state;
       const token = sessionStorage.getItem(key);
       sessionStorage.removeItem(key);
       const code = params.get("code");
       try {
         if (!code) throw Error("Google sign-in cancelled.");
         await api({ action: "googleFinish", code, state });
-        const pending = sessionStorage.getItem("hn-mcp-" + state);
-        sessionStorage.removeItem("hn-mcp-" + state);
+        const pending = sessionStorage.getItem(mcpKey);
+        sessionStorage.removeItem(mcpKey);
         if (
           pending &&
           ["/oauth/authorize", "/connected-apps"].includes(
@@ -279,6 +286,8 @@ function App() {
               ? error.message
               : "Google sign-in failed.",
         );
+      } finally {
+        sessionStorage.removeItem(mcpKey);
       }
       return;
     }
@@ -789,86 +798,88 @@ function App() {
   );
 
   const nestmates = (
-    <Nestmates
-      key={nest.id}
-      nest={nest}
-      members={view.members}
-      expenses={view.expenses}
-      photo={photo.src}
-      daysForMember={(m) => (m.id === nest.me ? days : daysFor(m, month))}
-      actions={(m) =>
-        nest.isAdmin &&
-        m.role !== "ADMIN" &&
-        !m.end && (
-          <NestmateActions
-            person={m}
-            busy={pending}
-            choose={(action) => {
-              const role = m.role === "GUEST" ? "MEMBER" : "GUEST";
-              const prompts = {
-                changeRole:
-                  "Make " +
-                  m.name +
-                  " a " +
-                  roleLabel[role] +
-                  "? " +
-                  (role === "MEMBER"
-                    ? "They will see all Nest history and share common bills."
-                    : "They will see only their own transactions and stop sharing automatic bills.") +
-                  " Existing splits stay unchanged.",
-                transferAdmin:
-                  "Make " +
-                  m.name +
-                  " the Nest admin? You’ll remain a member and lose admin privileges.",
-                removeMember:
-                  "Remove " +
-                  m.name +
-                  " from " +
-                  nest.name +
-                  "? They will lose access and their past transactions will stay in the Nest.",
-                invite:
-                  "Replace the invitation for " +
-                  m.name +
-                  "? Their old link will stop working.",
-              };
-              if (!confirm(prompts[action])) return;
-              void run(async () => {
-                const target = { stay: nest.id, member: m.id };
-                if (action === "invite") {
-                  invite((await api({ action, ...target })).code);
-                  return;
-                }
-                if (action === "transferAdmin") {
-                  await api({ action, ...target });
-                  await refresh(nest.id);
-                  setTab("Nestmates");
-                  notice(m.name + " is now the Nest admin.");
-                  return;
-                }
-                if (action === "removeMember") {
-                  try {
-                    await api({ action, ...target });
-                  } catch (err) {
-                    if (err instanceof RequestFailure && err.status === 422)
-                      throw Error(
-                        m.name +
-                          " still has an outstanding amount in the Nest. Settle all amounts they owe or are owed before removing them.",
-                      );
-                    throw err;
+    <LazySection fallback={<ListSkeleton label="Loading nestmates…" />}>
+      <Nestmates
+        key={nest.id}
+        nest={nest}
+        members={view.members}
+        expenses={view.expenses}
+        photo={photo.src}
+        daysForMember={(m) => (m.id === nest.me ? days : daysFor(m, month))}
+        actions={(m) =>
+          nest.isAdmin &&
+          m.role !== "ADMIN" &&
+          !m.end && (
+            <NestmateActions
+              person={m}
+              busy={pending}
+              choose={(action) => {
+                const role = m.role === "GUEST" ? "MEMBER" : "GUEST";
+                const prompts = {
+                  changeRole:
+                    "Make " +
+                    m.name +
+                    " a " +
+                    roleLabel[role] +
+                    "? " +
+                    (role === "MEMBER"
+                      ? "They will see all Nest history and share common bills."
+                      : "They will see only their own transactions and stop sharing automatic bills.") +
+                    " Existing splits stay unchanged.",
+                  transferAdmin:
+                    "Make " +
+                    m.name +
+                    " the Nest admin? You’ll remain a member and lose admin privileges.",
+                  removeMember:
+                    "Remove " +
+                    m.name +
+                    " from " +
+                    nest.name +
+                    "? They will lose access and their past transactions will stay in the Nest.",
+                  invite:
+                    "Replace the invitation for " +
+                    m.name +
+                    "? Their old link will stop working.",
+                };
+                if (!confirm(prompts[action])) return;
+                void run(async () => {
+                  const target = { stay: nest.id, member: m.id };
+                  if (action === "invite") {
+                    invite((await api({ action, ...target })).code);
+                    return;
                   }
-                } else await api({ action, ...target, role });
-                await load(nest, month);
-                notice(
-                  action === "removeMember"
-                    ? m.name + " was removed from the Nest."
-                    : "Role changed",
-                );
-              });
-            }}
-          />
-        )
-      }
-    />
+                  if (action === "transferAdmin") {
+                    await api({ action, ...target });
+                    await refresh(nest.id);
+                    setTab("Nestmates");
+                    notice(m.name + " is now the Nest admin.");
+                    return;
+                  }
+                  if (action === "removeMember") {
+                    try {
+                      await api({ action, ...target });
+                    } catch (err) {
+                      if (err instanceof RequestFailure && err.status === 422)
+                        throw Error(
+                          m.name +
+                            " still has an outstanding amount in the Nest. Settle all amounts they owe or are owed before removing them.",
+                        );
+                      throw err;
+                    }
+                  } else await api({ action, ...target, role });
+                  await load(nest, month);
+                  notice(
+                    action === "removeMember"
+                      ? m.name + " was removed from the Nest."
+                      : "Role changed",
+                  );
+                });
+              }}
+            />
+          )
+        }
+      />
+    </LazySection>
   );
 
   return (
@@ -956,10 +967,11 @@ function App() {
     </PageActivity.Provider>
   );
 }
-import { Connected } from "./connected.tsx";
 createRoot(document.getElementById("root")!).render(
   ["/oauth/authorize", "/connected-apps"].includes(location.pathname) ? (
-    <Connected />
+    <LazySection fallback={null}>
+      <Connected />
+    </LazySection>
   ) : (
     <App />
   ),

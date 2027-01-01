@@ -1,6 +1,6 @@
 import { SplitEditor, useSplit } from "./split-editor.tsx";
 import { RequestFailure } from "./availability.ts";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Zap,
   Flame,
@@ -13,10 +13,9 @@ import {
   X,
   CheckCircle2,
 } from "lucide-react";
+import { providers, type BillKind } from "../shared/bill-providers.ts";
 import {
-  providers,
   type Bill,
-  type BillKind,
   type BillRequest,
   type Schedule,
 } from "../contracts/bills.ts";
@@ -109,7 +108,6 @@ export function useBills(
   nest: Nest,
   enabled: boolean,
   month: string,
-  revision: number,
   refresh: () => Promise<void>,
 ) {
   const [data, set] = useState<Result<"billList">>(),
@@ -118,33 +116,57 @@ export function useBills(
     [error, fail] = useState(""),
     [attempt, retry] = useState(0),
     [failed, warn] = useState(false),
-    [focus, select] = useState<Target>();
+    [focusVersion, bumpFocus] = useState(0);
+  const focusRef = useRef<Target | undefined>(undefined);
+  const lastFocusRef = useRef(0);
   const stay = nest.id;
   useEffect(() => {
-    if (!enabled && !focus) {
+    if (!enabled && !focusRef.current) {
       set(undefined);
       open(undefined);
       return;
     }
-    const c = new AbortController();
-    warn(false);
-    api({ action: "billList", stay }, c.signal)
-      .then((value) => {
-        if (c.signal.aborted) return;
-        set(value);
-        if (focus) {
-          const row = value.rows.find(
-            (r) => r.bill === focus.bill && r.period === focus.period,
-          );
-          select(undefined);
-          if (row) inspect(row);
-        }
-      })
-      .catch(() => {
-        if (!c.signal.aborted) warn(true);
-      });
-    return () => c.abort();
-  }, [stay, enabled, month, revision, attempt, focus]);
+    let controller: AbortController | undefined;
+    let seq = 0;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const request = ++seq;
+      warn(false);
+      api({ action: "billList", stay }, controller.signal)
+        .then((value) => {
+          if (request !== seq) return;
+          set(value);
+          const target = focusRef.current;
+          if (target) {
+            focusRef.current = undefined;
+            const row = value.rows.find(
+              (r) => r.bill === target.bill && r.period === target.period,
+            );
+            if (row) inspect(row);
+          }
+        })
+        .catch(() => {
+          if (request === seq) warn(true);
+        });
+    };
+    const onChanged = () => load();
+    const onFocus = () => {
+      if (document.hidden || Date.now() - lastFocusRef.current < 30000) return;
+      lastFocusRef.current = Date.now();
+      load();
+    };
+    lastFocusRef.current = Date.now();
+    load();
+    window.addEventListener("nest-alerts-changed", onChanged);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      seq++;
+      controller?.abort();
+      window.removeEventListener("nest-alerts-changed", onChanged);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [stay, enabled, attempt, focusVersion]);
   function inspect(row: Bill) {
     show({
       mode: row.payment
@@ -168,7 +190,6 @@ export function useBills(
     try {
       await api(b);
       show();
-      retry((n) => n + 1);
       if (
         b.action === "billPay" ||
         b.action === "billLink" ||
@@ -210,7 +231,10 @@ export function useBills(
     dialog,
     stale,
     show,
-    select,
+    select: (target?: Target) => {
+      focusRef.current = target;
+      if (target) bumpFocus((n) => n + 1);
+    },
     inspect,
     busy,
     save,

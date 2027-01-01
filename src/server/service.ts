@@ -5,7 +5,8 @@ import { contacts } from "./contacts.ts";
 import { getBudgets, setBudget } from "./budgets.ts";
 import { indiaToday, lastDay, staffKind } from "../domain/ledger.ts";
 
-import { profilePhoto } from "./profile-photo.ts";
+import { profilePhoto, encode } from "./profile-photo.ts";
+import { BodyTooLargeError, readBodyText, clientIpHash } from "./http.ts";
 import {
   readTransfers,
   outstandingMonths,
@@ -108,36 +109,55 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           req.headers.get("content-type") === "application/json" &&
           req.headers.get("x-hissanest") === "1",
       );
-      check(Number(req.headers.get("content-length")) <= 32768, 413);
-      const raw = await req.text();
-      check(raw.length <= 32768, 413);
+      const raw = await readBodyText(req, 32768);
       const parsed = nestRequest.safeParse(JSON.parse(raw));
       check(parsed.success, 400);
       const b = parsed.data;
       operation = b.action;
       const sid = scopedHash(get("sid"));
+      const allowRate = async (
+        q: Query,
+        bucket: string,
+        limit: number,
+        seconds = 60,
+      ) => {
+        const key = scopedHash(bucket + ":" + clientIpHash(req));
+        const [rate] = await q(
+          `INSERT INTO "Throttle" VALUES ($1,1,now()+make_interval(secs=>$2))
+           ON CONFLICT(hash) DO UPDATE SET
+             hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,
+             expires=CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END
+           RETURNING hits`,
+          [key, seconds],
+        );
+        return rate.hits <= limit;
+      };
       if (b.action === "authOptions") {
-        const legacy = get("sid")
-          ? await tx((q) =>
-              q(
-                `SELECT 1 FROM "Session" s JOIN "Account" a ON a.id=s."accountId" WHERE s.hash=$1 AND s.expires>now() AND a.subject NOT LIKE 'google:%'`,
-                [sid],
-              ),
-            )
-          : [];
+        if (!get("sid")) return reply({ google: !!google, legacy: false });
+        const legacy = await tx(async (q) => {
+          if (!(await allowRate(q, "authOptions", 120))) return null;
+          return q(
+            `SELECT 1 FROM "Session" s JOIN "Account" a ON a.id=s."accountId" WHERE s.hash=$1 AND s.expires>now() AND a.subject NOT LIKE 'google:%'`,
+            [sid],
+          );
+        });
+        check(legacy, 429);
         return reply({ google: !!google, legacy: legacy.length > 0 });
       }
       if (b.action === "preview") {
-        const [details] = await tx((q) =>
-          q(
+        const details = await tx(async (q) => {
+          if (!(await allowRate(q, "preview", 60))) return "limited" as const;
+          const [row] = await q(
             `SELECT s.name AS stay, admin."displayName" AS inviter, m."displayName" AS person
           FROM "Invite" i JOIN "Stay" s ON s.id=i."stayId"
           JOIN "StayMember" admin ON admin."stayId"=s.id AND admin."isAdmin"
           JOIN "StayMember" m ON m."stayId"=s.id AND m.id=i."memberId"
           WHERE i.hash=$1 AND i.expires>now() AND m."accountId" IS NULL`,
             [hash(b.code)],
-          ),
-        );
+          );
+          return row ?? null;
+        });
+        check(details !== "limited", 429);
         check(details);
         return reply(details);
       }
@@ -326,6 +346,44 @@ export function service(tx: Transaction, origin: string, google?: Google) {
         return reply({});
       }
       check(get("sid"), 401);
+      // Keep sharp image decoding outside DB connections and row locks.
+      let preparedPhoto: Buffer | null | undefined;
+      if (b.action === "setProfilePhoto") {
+        const [active] = await tx((q) =>
+          q('SELECT "accountId" FROM "Session" WHERE hash=$1 AND expires>now()', [
+            sid,
+          ]),
+        );
+        check(active, 401);
+        if (b.photo === null) {
+          preparedPhoto = null;
+        } else {
+          const encoded = await encode(b.photo);
+          check(encoded, 400);
+          preparedPhoto = encoded;
+        }
+      } else if (
+        (b.action === "staffAdd" || b.action === "staffEdit") &&
+        b.photo
+      ) {
+        const [auth] = await tx((q) =>
+          q(
+            `SELECT coalesce(m."isAdmin" AND p."memberId" IS NOT NULL, false) AS "isAdmin" FROM "Session" s
+             LEFT JOIN "StayMember" m ON m."stayId"=$2 AND m."accountId"=s."accountId"
+             LEFT JOIN "MembershipPeriod" p ON m."stayId"=p."stayId" AND p."memberId"=m.id
+               AND p.responsibility='MEMBER'
+               AND $3::date BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date)
+             WHERE s.hash=$1 AND s.expires>now()
+             ORDER BY p."startsOn" DESC NULLS LAST LIMIT 1`,
+            [sid, b.stay, indiaToday()],
+          ),
+        );
+        check(auth, 401);
+        check(auth.isAdmin);
+        const encoded = await encode(b.photo);
+        check(encoded, 400);
+        preparedPhoto = encoded;
+      }
       return reply(
         await tx(async (q) => {
           const [session] = await q(
@@ -351,6 +409,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
               "contactStatus",
               "getContact",
               "getProfilePhoto",
+              "getAlertCount",
             ].includes(b.action)
           )
             await q("SELECT set_config('hn.source','HissaNest',true)");
@@ -363,7 +422,7 @@ export function service(tx: Transaction, origin: string, google?: Google) {
                 "SELECT set_config('hn.actor',$1,true),set_config('hn.action','Profile photo changed',true)",
                 [account],
               );
-            const result = await profilePhoto(q, account, b);
+            const result = await profilePhoto(q, account, b, preparedPhoto);
             check(result, 400);
             return result;
           }
@@ -379,7 +438,14 @@ export function service(tx: Transaction, origin: string, google?: Google) {
           }
           if (isBill(b)) return billAction(q, account, b, check);
           if (isStaffAction(b)) {
-            const result = await staffAction(q, account, b, check);
+            const result = await staffAction(
+              q,
+              account,
+              b,
+              check,
+              undefined,
+              preparedPhoto,
+            );
             if (
               [
                 "staffAdd",
@@ -400,11 +466,13 @@ export function service(tx: Transaction, origin: string, google?: Google) {
       const status =
         e instanceof Problem
           ? e.status
-          : e instanceof SyntaxError
-            ? 400
-            : (e as any)?.code === "23505"
-              ? 409
-              : 500;
+          : e instanceof BodyTooLargeError
+            ? 413
+            : e instanceof SyntaxError
+              ? 400
+              : (e as any)?.code === "23505"
+                ? 409
+                : 500;
       if (status === 500) {
         const code = (e as { code?: unknown })?.code;
         console.error(
@@ -505,6 +573,7 @@ export async function nestAction(
     return s;
   }
   if (b.action === "join") {
+    await q('SELECT id FROM "Account" WHERE id=$1 FOR UPDATE', [account]);
     const [i] = await q(
       'DELETE FROM "Invite" WHERE hash=$1 AND expires>now() RETURNING *',
       [hash(b.code)],
@@ -544,7 +613,7 @@ export async function nestAction(
     ].includes(b.action)
   )
     await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [b.stay]);
-  if (b.action === "read")
+  if (["read", "history", "getBudgets"].includes(b.action))
     await q('SELECT id FROM "Stay" WHERE id=$1 FOR SHARE', [b.stay]);
   const [me] = await q(
     `SELECT m.id,m."isAdmin",p.responsibility FROM "StayMember" m

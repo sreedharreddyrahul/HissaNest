@@ -29,6 +29,10 @@ Apply [migration 015](prisma/migrations/015_budgets/migration.sql) after the Nes
 
 Apply [023](prisma/migrations/023_settlement_view/migration.sql) after 022 before deploying the Nest settlement display setting. Apply [024](prisma/migrations/024_rolling_settlements/migration.sql) next, before deploying the rolling app and MCP gateway. The existing Nest view preference becomes the default payment method. Pause legacy writes during the transition.
 
+Apply [025](prisma/migrations/025_perf_security_hardening/migration.sql) next for additive RLS, view invoker security, expiry/lookup indexes, audit trigger `search_path` pinning, and staff photo size bounds.
+
+Apply [026](prisma/migrations/026_server_policy/migration.sql) in the same transaction as 025. For a non-owner server, provision a dedicated private `hissanest_runtime` role with the required SQL privileges and use `SET LOCAL hn.runtime_role = 'hissanest_runtime'` before 026. Never give that role to browser or public API users. Owner deployments omit the setting. Verify reads and writes under the serving identity before committing. See [ADR 024](adr/adr_024_runtime_hardening.md).
+
 ## Development
 
 Start with [ADR 0](adr/adr_000_engineering_standards.md) and the [feature decision index](adr/README.md). Define the contract, write a failing example, implement the behavior, then run `npm run verify`. Verification uses a temporary database and needs no environment file.

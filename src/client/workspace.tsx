@@ -1,3 +1,4 @@
+import { LazySection } from "./lazy-section.tsx";
 import { SplitEditor, SplitReview, useSplit } from "./split-editor.tsx";
 import {
   dueLabel,
@@ -8,16 +9,13 @@ import {
   BillsPage,
   type Bills,
 } from "./bills.tsx";
-import { ListSkeleton } from "./skeletons.tsx";
+import { DetailSkeleton, ListSkeleton, StaffSkeleton } from "./skeletons.tsx";
 import { CalendarSync, LayoutGrid, X } from "lucide-react";
 import { PageProgress, PageActivity, Spinner } from "./loading.tsx";
-import { SalaryPicker } from "./salary-picker.tsx";
 import { Alerts } from "./alerts.tsx";
-import { StaffPage } from "./staff.tsx";
 import { useBudgets, BudgetReview, type BudgetModel } from "./budgets.tsx";
 import { Avatar, Button, Card, EmptyState, RoleBadge, Row } from "./ui.tsx";
 import { AvailabilitySummary } from "./availability-summary.tsx";
-import { SettingsPage } from "./settings.tsx";
 import { NestChat } from "./chat.tsx";
 import { type Photo } from "./profile-photo.tsx";
 import {
@@ -36,6 +34,7 @@ import { MerchantPicker, MerchantIcon, Sheet, type Tag } from "./merchants.tsx";
 import type { Resident, Nest, View } from "../contracts/nest.ts";
 import type { LedgerCommand } from "./api.ts";
 import {
+  lazy,
   useEffect,
   useMemo,
   useContext,
@@ -80,6 +79,15 @@ import {
 } from "../domain/ledger.ts";
 
 import { roleLabel } from "../domain/roles.ts";
+const SalaryPicker = lazy(() =>
+  import("./salary-picker.tsx").then((m) => ({ default: m.SalaryPicker })),
+);
+const StaffPage = lazy(() =>
+  import("./staff.tsx").then((m) => ({ default: m.StaffPage })),
+);
+const SettingsPage = lazy(() =>
+  import("./settings.tsx").then((m) => ({ default: m.SettingsPage })),
+);
 export const tabs = [
   "Dashboard",
   "Expenses",
@@ -343,16 +351,24 @@ function Entry({
   }
   if (residentEntry && tag?.id === "staff-salary")
     return (
-      <SalaryPicker
-        nest={nest}
-        ledger={ledger}
-        month={month + "-01"}
-        close={() => chooseTag(null)}
-        done={() => {
-          cancel();
-          void refreshExpenses();
-        }}
-      />
+      <LazySection
+        fallback={
+          <Sheet label="Staff salary" close={() => chooseTag(null)}>
+            <ListSkeleton label="Loading staff…" />
+          </Sheet>
+        }
+      >
+        <SalaryPicker
+          nest={nest}
+          ledger={ledger}
+          month={month + "-01"}
+          close={() => chooseTag(null)}
+          done={() => {
+            cancel();
+            void refreshExpenses();
+          }}
+        />
+      </LazySection>
     );
   return (
     <Sheet
@@ -568,7 +584,6 @@ export function Workspace(p: Props) {
     nest,
     !guest && (tab === "Expenses" || tab === "Recurring bills"),
     month + "-01",
-    p.ledger.revision,
     () => p.refreshExpenses(true),
   );
   const budgets = useBudgets(
@@ -1228,13 +1243,15 @@ export function Workspace(p: Props) {
               {tab === "Availability" && p.calendar}
               {!guest && tab === "Nestmates" && p.nestmates}
               {!guest && tab === "Nest Staff" && (
-                <StaffPage
-                  key={nest.id + month}
-                  nest={nest}
-                  month={month + "-01"}
-                  ledger={p.ledger}
-                  refresh={p.refreshExpenses}
-                />
+                <LazySection fallback={<StaffSkeleton />}>
+                  <StaffPage
+                    key={nest.id + month}
+                    nest={nest}
+                    month={month + "-01"}
+                    ledger={p.ledger}
+                    refresh={p.refreshExpenses}
+                  />
+                </LazySection>
               )}
               {tab === "Expenses" && (
                 <>
@@ -1285,27 +1302,31 @@ export function Workspace(p: Props) {
                 />
               )}
               {tab === "Settings" && (
-                <SettingsPage
-                  ledger={p.ledger}
-                  current={month === indiaToday().slice(0, 7)}
-                  openNow={() =>
-                    void post(
-                      { action: "openSettlements" },
-                      "Settlements opened",
-                    )
-                  }
-                  showDirectBalances={p.ledger.showDirectBalances}
-                  changeSettlementView={p.changeSettlementView}
-                  nest={nest}
-                  nests={nests}
-                  me={me}
-                  photo={p.photo}
-                  busy={busy}
-                  budgets={budgets}
-                  monthLabel={label}
-                  open={open}
-                  recovery={p.recovery}
-                />
+                <LazySection
+                  fallback={<DetailSkeleton label="Loading settings…" />}
+                >
+                  <SettingsPage
+                    ledger={p.ledger}
+                    current={month === indiaToday().slice(0, 7)}
+                    openNow={() =>
+                      void post(
+                        { action: "openSettlements" },
+                        "Settlements opened",
+                      )
+                    }
+                    showDirectBalances={p.ledger.showDirectBalances}
+                    changeSettlementView={p.changeSettlementView}
+                    nest={nest}
+                    nests={nests}
+                    me={me}
+                    photo={p.photo}
+                    busy={busy}
+                    budgets={budgets}
+                    monthLabel={label}
+                    open={open}
+                    recovery={p.recovery}
+                  />
+                </LazySection>
               )}
             </>
           )}

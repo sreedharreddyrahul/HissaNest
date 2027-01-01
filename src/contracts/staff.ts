@@ -126,7 +126,7 @@ export type Profile = z.infer<typeof profile>;
 const empty = z.strictObject({});
 export const staffResponses = {
   listAlerts: z.array(z.union([alert, billAlert])),
-  getAlertCount: z.strictObject({ count: z.int() }),
+  getAlertCount: z.strictObject({ count: z.int().nonnegative() }),
   staffLink: empty,
   staffLinks: z.array(link),
   staffList: z.array(row),

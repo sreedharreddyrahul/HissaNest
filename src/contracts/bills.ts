@@ -1,22 +1,7 @@
+import { providers, type BillKind } from "../shared/bill-providers.ts";
 import { splitInput } from "./split.ts";
 import { z } from "zod";
-export const providers = {
-  ELECTRICITY: [
-    "bescom",
-    "mescom",
-    "hescom",
-    "gescom",
-    "cesc-mysuru",
-    "electricity",
-  ],
-  PIPED_GAS: ["piped-gas"],
-  SOCIETY_MAINTENANCE: ["society-maintenance"],
-  RENT: ["rent"],
-  WIFI: ["airtel-wi-fi", "jiofiber", "act-fibernet", "wifi"],
-  WATER: ["water"],
-  CUSTOM_BILL: ["custom-bill"],
-} as const;
-export type BillKind = keyof typeof providers;
+export { providers, type BillKind };
 const id = z.uuid(),
   date = z.iso.date().regex(/^20/),
   month = date.regex(/-01$/),

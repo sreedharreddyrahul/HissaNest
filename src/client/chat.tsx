@@ -73,6 +73,14 @@ export function NestChat({ stay, month, name, disabled }: Props) {
     log = useRef<HTMLDivElement>(null),
     controller = useRef<AbortController | null>(null);
   useEffect(() => {
+    controller.current?.abort();
+    controller.current = null;
+    setLines([]);
+    setDraft([]);
+    setError("");
+    setBusy(false);
+  }, [stay, month]);
+  useEffect(() => {
     const ac = new AbortController();
     const timer = setTimeout(() => check(true), 150);
     fetch("/api/chat", {
@@ -182,14 +190,17 @@ export function NestChat({ stay, month, name, disabled }: Props) {
         },
       ]);
     } catch {
+      if (controller.current !== ac) return;
       interrupt(ac.signal.aborted ? "Stopped" : "Failed");
       setError(
         ac.signal.aborted ? "Stopped." : "Connection interrupted. Try again.",
       );
     } finally {
-      setDraft([]);
-      setBusy(false);
-      controller.current = null;
+      if (controller.current === ac) {
+        setDraft([]);
+        setBusy(false);
+        controller.current = null;
+      }
     }
   }
   return (

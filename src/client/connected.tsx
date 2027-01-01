@@ -168,7 +168,13 @@ export function Connected() {
       <a href="/">
         <Logo />
       </a>
-      <small>DEVELOPMENT · CONNECTED APPS</small>
+      <small>
+        {location.hostname.includes("dev") ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1"
+          ? "DEVELOPMENT · CONNECTED APPS"
+          : "CONNECTED APPS"}
+      </small>
       <h1>
         {reviewId
           ? (review?.title ?? "Review change")

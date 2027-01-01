@@ -17,7 +17,8 @@ export function postgres(url: string) {
     ssl: { rejectUnauthorized: true },
     max: 2,
     connectionTimeoutMillis: 7000,
-    idleTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    statement_timeout: 10000,
     allowExitOnIdle: true,
   });
   pool.on("error", () => console.error("Database connection closed"));

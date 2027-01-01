@@ -1,4 +1,4 @@
-import { billAlerts } from "./bill-data.ts";
+import { billAlerts, coveredElsewhere, scheduledBills } from "./bill-data.ts";
 import type { SalaryAlert } from "../contracts/staff.ts";
 import { indiaToday } from "../domain/ledger.ts";
 import { period, statement } from "../domain/staff.ts";
@@ -9,6 +9,40 @@ function shift(month: string, delta: number) {
   const d = new Date(month);
   d.setUTCMonth(d.getUTCMonth() + delta);
   return d.toISOString().slice(0, 10);
+}
+
+// Count without writing occurrences, reading photos or loading payment histories.
+// Include ungenerated bills and due salaries even before the daily job runs.
+export async function alertCount(q: Query, stay: string, today: string) {
+  const [row] = await q(
+    `WITH scheduled("stayId",bill,period,profile,due,amount) AS (${scheduledBills}),
+    occurrences AS (
+      SELECT "stayId",bill,period,profile,due FROM "BillOccurrence" WHERE "stayId"=$1 AND due<=$2::date+3
+      UNION ALL
+      SELECT "stayId",bill,period,profile,due FROM scheduled s WHERE due<=$2::date+3 AND NOT EXISTS (
+        SELECT FROM "BillOccurrence" x WHERE x."stayId"=s."stayId" AND x.bill=s.bill AND x.period=s.period)
+    ), unpaid AS (
+      SELECT FROM occurrences o WHERE NOT ${coveredElsewhere}
+        AND NOT EXISTS (SELECT FROM "BillPayment" p WHERE p."stayId"=$1 AND p.bill=o.bill AND p.period=o.period)
+      UNION ALL
+      SELECT FROM "NestStaff" n
+      CROSS JOIN LATERAL generate_series(
+        greatest(n."alertsFrom",date_trunc('month',n.start_date::timestamp)::date)::timestamp,
+        least(n.end_date,$2::date)::timestamp, interval '1 month') AS dates(m)
+      JOIN LATERAL (
+        SELECT amount FROM "StaffSalary" r WHERE r."stayId"=$1 AND r.staff=n.id
+        AND (r.month=m::date OR (NOT r.adjustment AND r.month<m::date))
+        ORDER BY r.month DESC,r.adjustment DESC LIMIT 1
+      ) rate ON true
+      WHERE n."stayId"=$1 AND n.start_date<=$2::date
+        AND least(m::date+(n.profile->>'due')::int-1,(m+interval '1 month')::date-1)<=$2::date
+        AND rate.amount>coalesce((SELECT sum(e."amountPaise") FROM "StaffPayment" p
+          JOIN "Expense" e ON e."stayId"=p."stayId" AND e.month=p.month AND e.id=p.expense
+          WHERE p."stayId"=$1 AND p.staff=n.id AND p.period=m::date),0)
+    ) SELECT count(*)::int AS count FROM unpaid`,
+    [stay, today],
+  );
+  return { count: row.count as number };
 }
 
 // Caller holds the Stay write lock. Only the lifecycle is persisted. Salary and
@@ -93,12 +127,16 @@ export async function salaryAlerts(
       });
     }
   }
-  if (persist)
-    for (const a of stale.values())
-      await q(
-        `DELETE FROM "NestAlert" WHERE "stayId"=$1 AND kind='salary' AND reference=$2 AND period=$3`,
-        [stay, a.reference, a.period],
-      );
+  if (persist && stale.size) {
+    const items = [...stale.values()];
+    await q(
+      `DELETE FROM "NestAlert" a
+       USING unnest($2::uuid[], $3::date[]) AS s(reference, period)
+       WHERE a."stayId"=$1 AND a.kind='salary'
+         AND a.reference=s.reference AND a.period=s.period`,
+      [stay, items.map((a) => a.reference), items.map((a) => a.period)],
+    );
+  }
   return result;
 }
 
@@ -108,9 +146,18 @@ export async function refreshAlerts(tx: Transaction) {
       'SELECT DISTINCT "stayId" FROM "NestStaff" UNION SELECT "stayId" FROM "RecurringBill"',
     ),
   );
-  for (const { stayId } of stays)
-    await tx(async (q) => {
-      await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [stayId]);
-      await reconcileAlerts(q, stayId);
-    });
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(4, stays.length) },
+    async () => {
+      while (next < stays.length) {
+        const { stayId } = stays[next++];
+        await tx(async (q) => {
+          await q('SELECT id FROM "Stay" WHERE id=$1 FOR UPDATE', [stayId]);
+          await reconcileAlerts(q, stayId);
+        });
+      }
+    },
+  );
+  await Promise.all(workers);
 }

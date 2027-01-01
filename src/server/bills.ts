@@ -5,6 +5,7 @@ import type { NestRequest } from "../contracts/nest.ts";
 import { indiaToday } from "../domain/ledger.ts";
 import { period } from "../domain/staff.ts";
 import {
+  billsNeedGeneration,
   generateBills,
   billAlerts,
   duplicateSchedule,
@@ -27,13 +28,15 @@ export async function billAction(
 ) {
   const { stay } = b,
     today = indiaToday();
-  const me = await resident(q, stay, account, check);
-  await q(
-    "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
-    [account, b.action],
-  );
+  const me = await resident(q, stay, account, check, b.action === "billList");
   if (b.action === "billList") {
-    await generateBills(q, stay, today);
+    if (await billsNeedGeneration(q, stay, today)) {
+      await q(
+        "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
+        [account, b.action],
+      );
+      await generateBills(q, stay, today);
+    }
     const schedules = await q(
       'SELECT id AS bill,version,profile FROM "RecurringBill" WHERE "stayId"=$1 AND NOT archived ORDER BY profile->>\'name\'',
       [stay],
@@ -49,6 +52,10 @@ export async function billAction(
     );
     return { schedules, rows };
   }
+  await q(
+    "SELECT set_config('hn.actor',$1,true),set_config('hn.action',$2,true)",
+    [account, b.action],
+  );
   if (b.action === "billAdd" || b.action === "billEdit") {
     check(me.isAdmin);
     const duplicates = await q(duplicateSchedule, [

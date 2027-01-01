@@ -17,6 +17,7 @@ export async function readChat(
       const { value, done } = await reader.read();
       if (done) throw Error("Interrupted answer");
       buffer += value;
+      if (buffer.length > 131072) throw Error("Response too large");
       const lines = buffer.split("\n");
       buffer = lines.pop()!;
       for (const line of lines) {

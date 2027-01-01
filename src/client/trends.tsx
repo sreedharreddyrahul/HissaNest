@@ -321,7 +321,7 @@ export function Trends({
       controller.abort();
       live = false;
     };
-  }, [before, month, nest, retry, expenses, future]);
+  }, [before, month, nest, retry, future]);
   const personal = scope === "Personal";
   const [mine, shared] = useMemo(() => {
     const trend = (s: SpendingScope) =>

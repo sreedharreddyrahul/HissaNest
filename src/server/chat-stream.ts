@@ -37,6 +37,10 @@ export function streamChat(
   });
 }
 
+const MAX_JSON_BYTES = 524288;
+const MAX_SSE_BYTES = 1048576;
+const MAX_SSE_EVENTS = 4096;
+
 // Reassemble only public answer text and indexed tool calls. Reasoning and
 // provider metadata never become browser events or conversation history.
 export async function readCompletion(
@@ -44,20 +48,67 @@ export async function readCompletion(
   emit: Emit,
   signal: AbortSignal,
 ) {
-  if (!response.headers.get("content-type")?.includes("text/event-stream"))
-    return response.json();
+  if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+    const length = response.headers.get("content-length")?.trim();
+    if (length && /^\d+$/.test(length) && Number(length) > MAX_JSON_BYTES)
+      throw Error("Response too large");
+    if (!response.body) throw Error("Missing body");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let total = 0;
+    let text = "";
+    const onAbort = () => {
+      void reader.cancel().catch(() => {});
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      while (true) {
+        signal.throwIfAborted();
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_JSON_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw Error("Response too large");
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(text + decoder.decode());
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      reader.releaseLock();
+    }
+  }
   if (!response.body) throw Error("Missing stream");
+  let totalBytes = 0;
+  const decoder = new TextDecoder("utf-8");
+  const byteCap = new TransformStream<Uint8Array, string>({
+    transform(chunk, controller) {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > MAX_SSE_BYTES) {
+        controller.error(Error("Stream too large"));
+        return;
+      }
+      controller.enqueue(decoder.decode(chunk, { stream: true }));
+    },
+    flush(controller) {
+      const tail = decoder.decode();
+      if (tail) controller.enqueue(tail);
+    },
+  });
   const events = response.body
-    .pipeThrough(new TextDecoderStream(), { signal })
+    .pipeThrough(byteCap, { signal })
     .pipeThrough(new EventSourceParserStream({ maxBufferSize: 65536 }));
   let content = "",
-    finish: string | undefined;
+    finish: string | undefined,
+    eventCount = 0;
   const calls: {
     id: string;
     type: string;
     function: { name: string; arguments: string };
   }[] = [];
   for await (const { data } of events) {
+    if (++eventCount > MAX_SSE_EVENTS) throw Error("Too many stream events");
     if (data === "[DONE]") {
       if (!finish || Boolean(calls.length) !== (finish === "tool_calls"))
         throw Error("Incomplete answer");

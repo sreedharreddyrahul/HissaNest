@@ -53,7 +53,7 @@ export function useBudgets(
       controller.abort();
       live = false;
     };
-  }, [key, stay, month, expenses, attempt]);
+  }, [key, stay, month, attempt]);
   const data = state?.key === key ? state.data : undefined;
   return {
     data,

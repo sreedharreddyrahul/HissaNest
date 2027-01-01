@@ -325,6 +325,91 @@ test("Ask Nest only exposes reads and denies direct and model-issued writes", as
     const interrupted = await (await streamAsk()).text();
     assert.match(interrupted, /"type":"error"/);
     assert.doesNotMatch(interrupted, /"type":"done"/);
+
+    await tx((q) => q('DELETE FROM "Throttle"'));
+    // Malformed tool-call arguments from upstream must map to 502, not 400.
+    queue.push({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "bad-json",
+          type: "function",
+          function: { name: "get_month_summary", arguments: "{not-json" },
+        },
+      ],
+    });
+    assert.equal((await send(ask())).status, 502);
+
+    // Non-SSE fallback response exceeding 512 KB fails as upstream 502.
+    queue.push(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: { role: "assistant", content: "x".repeat(600000) },
+            },
+          ],
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    const oversizedJson = await (await streamAsk()).text();
+    assert.match(oversizedJson, /"type":"error","status":502/);
+    assert.doesNotMatch(oversizedJson, /"type":"done"/);
+
+    // Chunked request body exceeding 32 KB without Content-Length returns 413.
+    const huge = JSON.stringify({
+      stay,
+      month,
+      ...ask(),
+      message: "₹".repeat(12000),
+    });
+    assert.equal(
+      (
+        await app(
+          new Request(origin + "/api/chat", {
+            method: "POST",
+            headers: {
+              origin,
+              cookie: "__Host-sid=test",
+              "content-type": "application/json",
+              "x-hissanest": "1",
+            },
+            body: new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(huge));
+                controller.close();
+              },
+            }),
+            // @ts-expect-error Node fetch requires duplex for streaming Request bodies
+            duplex: "half",
+          }),
+        )
+      ).status,
+      413,
+    );
+
+    // SSE stream exceeding 1 MB total bytes emits error.
+    queue.push(
+      new Response(
+        ": " + "a".repeat(1048577) + "\n\n" + frame({ content: "ok" }, "stop") + end,
+        { headers: sse },
+      ),
+    );
+    const oversizedSse = await (await streamAsk()).text();
+    assert.match(oversizedSse, /"type":"error"/);
+    assert.doesNotMatch(oversizedSse, /"type":"done"/);
+
+    // SSE stream exceeding 4096 events emits error.
+    const manyEvents =
+      "data: {}\n\n".repeat(4097) + frame({ content: "ok" }, "stop") + end;
+    queue.push(new Response(manyEvents, { headers: sse }));
+    const tooManySse = await (await streamAsk()).text();
+    assert.match(tooManySse, /"type":"error"/);
+    assert.doesNotMatch(tooManySse, /"type":"done"/);
+
     await tx((q) => q('UPDATE "Throttle" SET hits=1000'));
     assert.equal((await send(ask())).status, 429);
   } finally {

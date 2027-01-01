@@ -11,6 +11,35 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { createHash } from "node:crypto";
 
+const MAX_BODY_BYTES = 65536;
+async function readBoundedText(
+  req: Request,
+  maxBytes: number,
+): Promise<string | null> {
+  const length = req.headers.get("content-length")?.trim();
+  if (length && /^\d+$/.test(length) && Number(length) > maxBytes) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let total = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export function gateway(
   resource: string,
   issuer: string,
@@ -95,9 +124,8 @@ export function gateway(
       .get("authorization")
       ?.match(/^Bearer ([\w-]{43})$/i)?.[1];
     if (!token) return error(401);
-    if (Number(req.headers.get("content-length")) > 65536) return error(413);
-    const raw = await req.text();
-    if (Buffer.byteLength(raw) > 65536) return error(413);
+    const raw = await readBoundedText(req, MAX_BODY_BYTES);
+    if (raw === null) return error(413);
     let message;
     try {
       message = JSON.parse(raw);
@@ -111,6 +139,15 @@ export function gateway(
         { status: 400 },
       );
     }
+    if (Array.isArray(message))
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32600, message: "Invalid Request" },
+        },
+        { status: 400 },
+      );
     const call = CallToolRequestSchema.safeParse(message);
     const resourceMethod = [
       "resources/list",

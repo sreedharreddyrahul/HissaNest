@@ -159,6 +159,7 @@ vite.config.ts.timestamp-*
 # HissaNest local storage, deployment state and generated assets
 .playwright-cli/
 public/app.*
+public/chunk-*.js
 public/*.woff2
 preview.png
 .local-db/

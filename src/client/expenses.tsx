@@ -14,7 +14,7 @@ import {
 import { RowActions } from "./row-actions.tsx";
 import { nestSpending, projectionExpenses } from "../domain/trends.ts";
 import { displayDate } from "../shared/dates.ts";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   ChevronDown,
   Link2,
@@ -92,6 +92,13 @@ export function Expenses({
     [attempt, retry] = useState(0),
     [detail, inspect] = useState<Expense>();
   const hasStaff = !guest && expenses.some((e) => staffKind(e.kind));
+  const invoices = useMemo(() => {
+    const map = new Map<string, (typeof bills.rows)[number]>();
+    if (!guest)
+      for (const o of bills.rows)
+        if (o.payment) map.set(o.payment.expense, o);
+    return map;
+  }, [guest, bills.rows]);
   useEffect(() => {
     const controller = new AbortController();
     if (!hasStaff) return;
@@ -313,9 +320,7 @@ export function Expenses({
                     )}
                   </div>
                   {shown.map((e) => {
-                    const invoice = guest
-                      ? undefined
-                      : bills.rows.find((o) => o.payment?.expense === e.id);
+                    const invoice = guest ? undefined : invoices.get(e.id);
                     const link = guest ? undefined : links?.get(e.id);
                     const canLink =
                       !guest &&

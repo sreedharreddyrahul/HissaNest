@@ -1,5 +1,5 @@
 import { resident } from "./resident.ts";
-import { reconcileAlerts } from "./alerts.ts";
+import { alertCount, reconcileAlerts } from "./alerts.ts";
 import { randomUUID } from "node:crypto";
 import { period, statement } from "../domain/staff.ts";
 import { type StaffRequest } from "../contracts/staff.ts";
@@ -24,20 +24,35 @@ export async function staffAction(
   b: StaffRequest,
   check: Check,
   paymentId?: string,
+  encodedPhoto?: Buffer | null,
 ) {
   const today = indiaToday(),
     stay = b.stay;
   const read =
+    b.action === "getAlertCount" ||
     b.action === "staffLinks" ||
     b.action === "staffList" ||
     b.action === "staffDue";
-  const me = await resident(q, stay, account, check, read);
-  if (b.action === "listAlerts" || b.action === "getAlertCount") {
-    const alerts = await reconcileAlerts(q, stay, today);
-    return b.action === "listAlerts"
-      ? alerts
-      : { count: alerts.filter((a) => !a.resolved).length };
+  let photo: Buffer | null | undefined = encodedPhoto;
+  if (
+    photo === undefined &&
+    (b.action === "staffAdd" || b.action === "staffEdit") &&
+    b.photo
+  ) {
+    // Check current admin status before invoking sharp, prior to locking Stay.
+    const [auth] = await q(
+      `SELECT m."isAdmin" FROM "StayMember" m JOIN "MembershipPeriod" p ON m."stayId"=p."stayId" AND p."memberId"=m.id
+       WHERE m."stayId"=$1 AND m."accountId"=$2 AND p.responsibility='MEMBER'
+       AND $3::date BETWEEN p."startsOn" AND coalesce(p."endsOn",'infinity'::date)`,
+      [stay, account, today],
+    );
+    check(auth?.isAdmin);
+    photo = await encode(b.photo);
+    check(photo, 400);
   }
+  const me = await resident(q, stay, account, check, read);
+  if (b.action === "getAlertCount") return alertCount(q, stay, today);
+  if (b.action === "listAlerts") return reconcileAlerts(q, stay, today);
   if (b.action === "staffLinks")
     return q(
       `SELECT p.expense,p.staff,p.period::text,p.method,n.profile->>'name' AS name,n.profile->'roles' AS roles
@@ -127,20 +142,20 @@ export async function staffAction(
     );
   }
   if (b.action === "staffAdd" || b.action === "staffEdit") {
-    const photo = b.photo ? await encode(b.photo) : null;
-    check(b.photo == null || photo, 400);
+    const data = photo ?? null;
+    check(b.photo == null || data, 400);
     if (b.action === "staffAdd") {
       check(b.start <= today, 400);
       await q(
         'INSERT INTO "NestStaff" ("stayId",id,profile,photo,start_date) VALUES ($1,$2,$3,$4,$5)',
-        [...key, b.profile, photo, b.start],
+        [...key, b.profile, data, b.start],
       );
       await salary(period(b.start), b.amount);
       if (b.first) await salary(period(b.start), b.first, true);
     } else {
       const rows = await q(
         'UPDATE "NestStaff" SET profile=$3,photo=CASE WHEN $4 THEN $5 ELSE photo END,version=version+1 WHERE "stayId"=$1 AND id=$2 AND version=$6 AND end_date IS NULL RETURNING id',
-        [...key, b.profile, b.photo !== undefined, photo, b.version],
+        [...key, b.profile, b.photo !== undefined, data, b.version],
       );
       check(rows.length, 409);
     }

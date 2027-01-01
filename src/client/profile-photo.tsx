@@ -13,10 +13,11 @@ export function useProfilePhoto(nests: Nest[] | null) {
   const [failed, fail] = useState(false);
   const [editing, edit] = useState(false);
   const [attempt, retry] = useState(0);
+  const signedIn = nests !== null;
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    if (!nests) {
+    if (!signedIn) {
       setImage(null);
       edit(false);
       return;
@@ -39,7 +40,7 @@ export function useProfilePhoto(nests: Nest[] | null) {
       controller.abort();
       active = false;
     };
-  }, [nests, attempt]);
+  }, [signedIn, attempt]);
   return {
     src: image ? "data:image/webp;base64," + image : undefined,
     loading,

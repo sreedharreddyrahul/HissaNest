@@ -1,4 +1,5 @@
 /// <reference types="emscripten" />
+import { localAsset } from "./assets.ts";
 import { googleConfig } from "../src/server/google.ts";
 import { mkdirSync, chmodSync } from "node:fs";
 
@@ -67,6 +68,8 @@ async function database(): Promise<Transaction> {
     "022_electricity_providers",
     "023_settlement_view",
     "024_rolling_settlements",
+    "025_perf_security_hardening",
+    "026_server_policy",
   ]) {
     await db.exec(
       readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
@@ -104,12 +107,7 @@ createServer(async (req, res) => {
       return res.writeHead(result.status).end(await result.text());
     }
     const file = req.url === "/" ? "index.html" : req.url?.slice(1) || "";
-    if (
-      !/^(index\.html|expense-hills\.svg|merchants\/[a-z0-9-]+\.jpg|icon\.svg|google\.svg|hissanest\.png|app\.(js|css)|[\w-]+\.woff2)$/.test(
-        file,
-      )
-    )
-      return res.writeHead(404).end();
+    if (!localAsset.test(file)) return res.writeHead(404).end();
     res.setHeader(
       "Content-Type",
       file.endsWith("jpg")

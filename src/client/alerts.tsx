@@ -1,10 +1,11 @@
+import { LazySection } from "./lazy-section.tsx";
 import { dueLabel } from "./bills.tsx";
 import type { BillAlert } from "../contracts/bills.ts";
 import { displayDate } from "../shared/dates.ts";
 type Alert = BillAlert | SalaryAlert;
-import { AlertSkeleton } from "./skeletons.tsx";
+import { AlertSkeleton, DetailSkeleton } from "./skeletons.tsx";
 import { Spinner } from "./loading.tsx";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,11 +19,15 @@ import type { Staff, SalaryAlert } from "../contracts/staff.ts";
 import { statement } from "../domain/staff.ts";
 import { api } from "./api.ts";
 import { Sheet } from "./merchants.tsx";
-import { PaymentForm } from "./staff-forms.tsx";
 import { money } from "./money.ts";
 import { Avatar } from "./ui.tsx";
 
-const key = (a: Alert) => (a.kind === "salary" ? a.staff : a.bill) + a.period;
+const PaymentForm = lazy(() =>
+  import("./staff-forms.tsx").then((m) => ({ default: m.PaymentForm })),
+);
+
+const key = (a: Alert) =>
+  a.kind + (a.kind === "salary" ? a.staff : a.bill) + a.period;
 const monthLabel = (m: string) =>
   new Date(m).toLocaleString("en-IN", {
     month: "long",
@@ -54,59 +59,90 @@ export function Alerts({
   }>();
   const [notice, notify] = useState("");
   const [attempt, retry] = useState(0);
+  const [count, setCount] = useState(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const activeRef = useRef<Set<string> | undefined>(undefined);
+  const lastFocusRef = useRef(0);
+  const loadRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    set((rows) => (rows === null ? undefined : rows));
+    set(undefined);
+    setCount(0);
+    activeRef.current = undefined;
+    lastFocusRef.current = Date.now();
     let seq = 0;
     let controller: AbortController | undefined;
-    let active: Set<string> | undefined;
-    const load = async () => {
+    const load = () => {
       controller?.abort();
       controller = new AbortController();
       const request = ++seq;
-      try {
-        const list = await api(
-          { action: "listAlerts", stay },
-          controller.signal,
-        );
-        if (request !== seq) return;
-        const done = list.find((a) => a.resolved && active?.has(key(a)));
-        if (done)
-          notify(
-            done.name +
-              " · " +
-              monthLabel(done.period) +
-              (done.kind === "bill"
-                ? " bill paid in full"
-                : " salary paid in full"),
-          );
-        active = new Set(list.filter((a) => !a.resolved).map(key));
-        set(list);
-      } catch {
-        if (request === seq) set(null);
+      if (!openRef.current) {
+        api({ action: "getAlertCount", stay }, controller.signal)
+          .then(({ count }) => {
+            if (request === seq) setCount(count);
+          })
+          .catch(() => {});
+        return;
       }
+      set((rows) => (rows === null ? undefined : rows));
+      api({ action: "listAlerts", stay }, controller.signal)
+        .then((list) => {
+          if (request !== seq) return;
+          const done = list.find(
+            (a) => a.resolved && activeRef.current?.has(key(a)),
+          );
+          if (done)
+            notify(
+              done.name +
+                " · " +
+                monthLabel(done.period) +
+                (done.kind === "bill"
+                  ? " bill paid in full"
+                  : " salary paid in full"),
+            );
+          activeRef.current = new Set(list.filter((a) => !a.resolved).map(key));
+          const activeCount = activeRef.current.size;
+          setCount(activeCount);
+          set(list);
+        })
+        .catch(() => {
+          if (request === seq) set(null);
+        });
     };
-    const change = () => void load();
+    loadRef.current = load;
+    const onFocus = () => {
+      if (
+        document.hidden ||
+        (!openRef.current && Date.now() - lastFocusRef.current < 30000)
+      )
+        return;
+      lastFocusRef.current = Date.now();
+      load();
+    };
     const poll = () => {
-      if (!document.hidden) change();
+      if (!document.hidden) load();
     };
-    change();
-    window.addEventListener("focus", change);
-    window.addEventListener("nest-alerts-changed", change);
+    load();
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("nest-alerts-changed", load);
     const timer = setInterval(poll, 60000);
     return () => {
       seq++;
       controller?.abort();
+      loadRef.current = undefined;
       clearInterval(timer);
-      window.removeEventListener("focus", change);
-      window.removeEventListener("nest-alerts-changed", change);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("nest-alerts-changed", load);
     };
-  }, [stay, attempt]);
+  }, [stay]);
+  useEffect(() => {
+    if (open) loadRef.current?.();
+  }, [open, attempt]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => notify(""), 3500);
     return () => clearTimeout(t);
   }, [notice]);
-  const count = rows?.filter((a) => !a.resolved).length ?? 0;
   const visible = rows?.filter((a) => a.resolved === (tab === "Resolved"));
   function close() {
     show(false);
@@ -230,7 +266,10 @@ export function Alerts({
                         aria-hidden="true"
                         className={`rounded-full text-caption px-1.5 min-w-5 leading-5 ${tab === t ? "bg-brand-soft" : "bg-canvas"}`}
                       >
-                        {t === "Active" ? count : rows.length - count}
+                        {
+                          rows.filter((a) => a.resolved === (t === "Resolved"))
+                            .length
+                        }
                       </span>
                     )}
                   </button>
@@ -255,27 +294,31 @@ export function Alerts({
                 <p className="text-muted mt-0 mb-4 wrap-anywhere">
                   {payment.person.profile.name} · {monthLabel(payment.month)}
                 </p>
-                <PaymentForm
-                  {...payment}
-                  nest={nest}
-                  linked={finish}
-                  submit={async (b) => {
-                    wait(true);
-                    warn("");
-                    try {
-                      await api(b);
-                      finish();
-                    } catch (e) {
-                      warn(
-                        e instanceof Error
-                          ? e.message
-                          : "Unable to save payment.",
-                      );
-                    } finally {
-                      wait(false);
-                    }
-                  }}
-                />
+                <LazySection
+                  fallback={<DetailSkeleton label="Opening payment form…" />}
+                >
+                  <PaymentForm
+                    {...payment}
+                    nest={nest}
+                    linked={finish}
+                    submit={async (b) => {
+                      wait(true);
+                      warn("");
+                      try {
+                        await api(b);
+                        finish();
+                      } catch (e) {
+                        warn(
+                          e instanceof Error
+                            ? e.message
+                            : "Unable to save payment.",
+                        );
+                      } finally {
+                        wait(false);
+                      }
+                    }}
+                  />
+                </LazySection>
               </fieldset>
             ) : rows === undefined ? (
               <AlertSkeleton />

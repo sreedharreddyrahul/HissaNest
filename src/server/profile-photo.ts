@@ -3,7 +3,8 @@ import type { NestRequest } from "../contracts/nest.ts";
 
 export async function encode(photo: string) {
   const input = Buffer.from(photo, "base64");
-  if (input[0] !== 255 || input[1] !== 216) return null;
+  if (input.length < 3 || input[0] !== 255 || input[1] !== 216 || input[2] !== 255)
+    return null;
   const { default: sharp } = await import("sharp");
   try {
     const image = sharp(input, {
@@ -24,9 +25,15 @@ export async function profilePhoto(
   q: Query,
   account: string,
   b: Extract<NestRequest, { action: "getProfilePhoto" | "setProfilePhoto" }>,
+  prepared?: Buffer | null,
 ) {
   if (b.action === "setProfilePhoto") {
-    const data = b.photo === null ? null : await encode(b.photo);
+    const data =
+      prepared !== undefined
+        ? prepared
+        : b.photo === null
+          ? null
+          : await encode(b.photo);
     if (b.photo !== null && !data) return null;
     await q('UPDATE "Account" SET "profilePhoto"=$2 WHERE id=$1', [
       account,

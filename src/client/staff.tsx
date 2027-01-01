@@ -54,24 +54,32 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
     [failure, fail] = useState(false);
   const stay = nest.id;
   useEffect(() => {
-    const controller = new AbortController();
-    let live = true;
-    fail(false);
-    api({ action: "staffList", stay, month }, controller.signal)
-      .then((x) => {
-        if (live) set(x);
-      })
-      .catch(() => {
-        if (live) {
-          fail(true);
-          set(undefined);
-        }
-      });
-    return () => {
-      controller.abort();
-      live = false;
+    let controller: AbortController | undefined;
+    let seq = 0;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const request = ++seq;
+      fail(false);
+      api({ action: "staffList", stay, month }, controller.signal)
+        .then((x) => {
+          if (request === seq) set(x);
+        })
+        .catch(() => {
+          if (request === seq) {
+            fail(true);
+            set(undefined);
+          }
+        });
     };
-  }, [stay, month, attempt, ledger]);
+    load();
+    window.addEventListener("nest-alerts-changed", load);
+    return () => {
+      seq++;
+      controller?.abort();
+      window.removeEventListener("nest-alerts-changed", load);
+    };
+  }, [stay, month, attempt]);
   function show(mode: Mode, id?: string) {
     warn("");
     open({ mode, id });
@@ -87,7 +95,6 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
         choose("All");
         search("");
       }
-      reload((n) => n + 1);
       if (b.action === "staffPay") await refresh();
     } catch (e) {
       warn(e instanceof Error ? e.message : "Unable to save. Please retry.");
@@ -403,7 +410,6 @@ export function StaffPage({ nest, month, ledger, refresh }: Props) {
                   <PaymentForm
                     linked={() => {
                       open(undefined);
-                      reload((n) => n + 1);
                       void refresh();
                     }}
                     person={selected}

@@ -30,6 +30,24 @@ export const scheduledBills = ` SELECT "stayId",id,date_trunc('month',d)::date,p
  FROM generate_series(0, greatest(0,((extract(year from $2::date)-extract(year from (profile->>'first')::date))*12+
  extract(month from $2::date)-extract(month from (profile->>'first')::date)+1)::int)/(profile->>'interval')::int) n
  ) dates WHERE "stayId"=$1 AND NOT archived`;
+export async function billsNeedGeneration(
+  q: Query,
+  stay: string,
+  today: string,
+) {
+  const [row] = await q(
+    `SELECT EXISTS (
+       SELECT 1 FROM (${scheduledBills}) s("stayId",bill,period,profile,due,amount)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM "BillOccurrence" o
+         WHERE o."stayId"=s."stayId" AND o.bill=s.bill AND o.period=s.period
+       )
+     ) AS needed`,
+    [stay, today],
+  );
+  return Boolean(row?.needed);
+}
+
 export async function generateBills(q: Query, stay: string, today: string) {
   await q(
     `INSERT INTO "BillOccurrence" ("stayId",bill,period,profile,due,amount)

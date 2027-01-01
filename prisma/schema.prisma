@@ -116,6 +116,7 @@ model StayMember {
 
   @@id([stayId, id])
   @@unique([stayId, accountId])
+  @@index([accountId], map: "stay_member_account")
   @@schema("hissanest")
 }
 
@@ -256,6 +257,7 @@ model Session {
   accountId String @db.Uuid
   account Account @relation(fields: [accountId], references: [id])
   expires DateTime @db.Timestamptz(6)
+  @@index([expires], map: "session_expires")
   @@schema("hissanest")
 }
 
@@ -264,6 +266,7 @@ model Challenge {
   challenge String
   signup Boolean
   expires DateTime @db.Timestamptz(6)
+  @@index([expires], map: "challenge_expires")
   @@schema("hissanest")
 }
 
@@ -274,6 +277,7 @@ model Invite {
   member StayMember @relation(fields: [stayId, memberId], references: [stayId, id])
   expires DateTime @db.Timestamptz(6)
   @@unique([stayId, memberId])
+  @@index([expires], map: "invite_expires")
   @@schema("hissanest")
 }
 
@@ -281,6 +285,7 @@ model Throttle {
   hash String @id
   hits Int
   expires DateTime @db.Timestamptz(6)
+  @@index([expires], map: "throttle_expires")
   @@schema("hissanest")
 }
 
@@ -298,6 +303,8 @@ model Settlement {
   at           DateTime @default(dbgenerated("now() AT TIME ZONE 'UTC'")) @db.Timestamp(3)
   instruction  PaymentInstruction @relation(fields: [stayId, month, debtorId, creditorId], references: [stayId, month, debtorId, creditorId])
   @@index([stayId, month, debtorId, creditorId], map: "settlement_instruction")
+  // SQL migration defines this as a partial index WHERE remaining > 0.
+  @@index([stayId, month, at, id], map: "settlement_remaining")
   @@schema("hissanest")
 }
 

@@ -1,4 +1,4 @@
-import { reconcileAlerts } from "../../src/server/alerts.ts";
+import { alertCount, reconcileAlerts } from "../../src/server/alerts.ts";
 import { execute } from "../../src/server/tools.ts";
 import sharp from "sharp";
 import {
@@ -44,16 +44,20 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       "022_electricity_providers",
       "023_settlement_view",
       "024_rolling_settlements",
+      "025_perf_security_hardening",
+      "026_server_policy",
     ]) {
       await db.exec(
         readFileSync("prisma/migrations/" + folder + "/migration.sql", "utf8"),
       );
     }
     await db.exec("SET search_path TO hissanest");
+    let statements: string[] | undefined;
     const tx: Transaction = (work) =>
       db.transaction((t) =>
         work(async (s, v) => {
           try {
+            statements?.push(s);
             return (await t.query<Record<string, any>>(s, v)).rows;
           } catch (e) {
             console.log((e as Error).message);
@@ -61,6 +65,13 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
           }
         }),
       );
+    const checkedAlerts = (stay: string, day: string) =>
+      tx(async (q) => {
+        const before = await alertCount(q, stay, day);
+        const rows = await reconcileAlerts(q, stay, day);
+        assert.equal(before.count, rows.filter((a) => !a.resolved).length);
+        return rows;
+      });
     // Seed historical immutable months without exposing a finalization action.
     async function archive({
       stay,
@@ -647,7 +658,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         payroll.month,
         person.id,
       ]);
-      const asOf = (day: string) => tx((q) => reconcileAlerts(q, stay, day));
+      const asOf = (day: string) => checkedAlerts(stay, day);
       assert.deepEqual(await asOf("2026-01-30"), []);
       assert.equal(
         (await asOf("2026-01-31")).find((a) => a.kind === "salary")?.daysLate,
@@ -656,9 +667,16 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       assert.equal((await asOf("2026-02-28"))[1].due, "2026-02-28");
       assert.equal((await asOf("2026-02-28")).length, 2);
       assert.equal((await january()).pending, 40001);
+      statements = [];
+      const badge = await call("admin", "getAlertCount", { stay });
+      assert.ok(
+        !statements.some((s) => /FOR UPDATE|INSERT INTO|DELETE FROM/i.test(s)),
+      );
+      statements = undefined;
       assert.equal(
-        (await call("admin", "getAlertCount", { stay })).count,
-        (await alerts()).length,
+        badge.count,
+        (await alerts()).filter((a: { resolved: boolean }) => !a.resolved)
+          .length,
       );
       const key = { stay, staff: person.id },
         edit = { ...key, version: 1 };
@@ -1360,8 +1378,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         422,
       );
       assert.equal((await list()).schedules.length, 1);
-      const asOf = (today: string) =>
-        tx((q) => reconcileAlerts(q, stay, today));
+      const asOf = (today: string) => checkedAlerts(stay, today);
       assert.equal((await asOf("2025-01-27")).length, 0);
       assert.equal((await asOf("2025-01-28")).length, 1);
       assert.equal(rows[0].profile.account, "0012");
@@ -1603,7 +1620,7 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
         422,
       );
       assert.equal((await payments()).expenses.length, 1);
-      const reminders = () => tx((q) => reconcileAlerts(q, stay, first));
+      const reminders = () => checkedAlerts(stay, first);
       const duplicateAlert = (a: {
         kind: string;
         bill?: string;
@@ -1832,6 +1849,46 @@ test("Open registration, sessions, Nest boundaries, one-use invitations and cale
       );
       context.mock.timers.reset();
     }
+    // Verify migration 025 idempotency, RLS, view security_invoker, trigger search_path, and photo bounds.
+    await db.exec(
+      readFileSync(
+        "prisma/migrations/025_perf_security_hardening/migration.sql",
+        "utf8",
+      ),
+    );
+    const rlsOff = await db.query(
+      `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+       WHERE n.nspname='hissanest' AND c.relkind='r' AND NOT c.relrowsecurity`,
+    );
+    assert.deepEqual(rlsOff.rows, []);
+    const invoker = await db.query<{ reloptions: string[] | null }>(
+      `SELECT c.reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+       WHERE n.nspname='hissanest' AND c.relname='SettlementBalance'`,
+    );
+    assert.ok(invoker.rows[0]?.reloptions?.includes("security_invoker=true"));
+    const fnPaths = await db.query<{
+      proname: string;
+      proconfig: string[] | null;
+    }>(
+      `SELECT p.proname, p.proconfig FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+       WHERE n.nspname='hissanest' AND p.proname IN ('audit_write','audit_contact','audit_staff')`,
+    );
+    assert.equal(fnPaths.rows.length, 3);
+    for (const row of fnPaths.rows)
+      assert.ok(row.proconfig?.includes("search_path=hissanest, pg_temp"));
+    await assert.rejects(() =>
+      db.query(
+        `INSERT INTO "NestStaff" ("stayId",profile,photo,start_date) VALUES ($1,'{}'::jsonb,repeat('x',24577)::bytea,'2026-01-01')`,
+        [stay],
+      ),
+    );
+    // Reject truncated/fake JPEG header missing byte 2 (0xFF).
+    await call(
+      "admin",
+      "setProfilePhoto",
+      { photo: Buffer.from([255, 216, 0, 0]).toString("base64") },
+      400,
+    );
     await call("guest", "logout");
     await call("guest", "list", {}, 401);
   } finally {

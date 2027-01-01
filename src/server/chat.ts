@@ -1,3 +1,4 @@
+import { BodyTooLargeError, readBodyText } from "./http.ts";
 import { activityRows, quickQuestion, quickAnswer } from "./chat-activity.ts";
 import { streamChat, readCompletion, type Emit } from "./chat-stream.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -29,7 +30,9 @@ class Failure extends Error {
 function statusOf(e: unknown) {
   return e instanceof Failure
     ? e.status
-    : e instanceof ToolError
+    : e instanceof BodyTooLargeError
+      ? 413
+      : e instanceof ToolError
       ? ["STALE_REVISION", "MONTH_LOCKED", "KEY_CONFLICT"].includes(e.message)
         ? 409
         : e.message === "FORBIDDEN" || e.message === "NOT_FOUND"
@@ -131,9 +134,7 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
         .get("cookie")
         ?.match(/(?:^|;\s*)__Host-sid=([^;]+)/)?.[1];
       ensure(sid, 401);
-      ensure(Number(req.headers.get("content-length")) <= 32768, 413);
-      const raw = await req.text();
-      ensure(Buffer.byteLength(raw) <= 32768, 413);
+      const raw = await readBodyText(req, 32768);
       const parsed = chatRequest.safeParse(JSON.parse(raw));
       ensure(parsed.success, 400);
       const b = parsed.data;
@@ -326,9 +327,13 @@ export function chat(tx: Transaction, options: Options, send: Send = fetch) {
             signal.throwIfAborted();
             const name = call.function.name;
             ensure(sources.length < 12, 422);
-            const args = z
-              .record(z.string(), z.unknown())
-              .safeParse(JSON.parse(call.function.arguments));
+            let parsedArgs: unknown;
+            try {
+              parsedArgs = JSON.parse(call.function.arguments);
+            } catch {
+              throw new Failure(502);
+            }
+            const args = z.record(z.string(), z.unknown()).safeParse(parsedArgs);
             ensure(args.success, 422);
             ensure(!bound.some((k) => Object.hasOwn(args.data, k)), 403);
             const result = await callTool(name, args.data);

@@ -1,3 +1,9 @@
+import {
+  BodyTooLargeError,
+  clientIpHash,
+  isRecord,
+  readBodyText,
+} from "./http.ts";
 import { resourceOperation } from "./resources.ts";
 import { reviewChange, writeScopes } from "./changes.ts";
 import OAuth from "@node-oauth/oauth2-server";
@@ -82,14 +88,38 @@ const registration = z.object({
     .default(["authorization_code", "refresh_token"]),
   response_types: z.array(z.literal("code")).min(1).default(["code"]),
 });
-async function register(q: Query, input: unknown) {
+async function throttle(q: Query, key: string, max: number) {
+  const [limit] = await q(
+    `INSERT INTO "Throttle" VALUES ($1,1,now()+interval '1 minute') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END RETURNING hits`,
+    [key],
+  );
+  return limit.hits <= max;
+}
+export async function pruneMcp(q: Query) {
+  // A dynamic registration can be reused long after the last grant expires.
+  const [tables] =
+    await q(`SELECT to_regclass('hissanest.mcp_ticket') IS NOT NULL
+    AND to_regclass('hissanest.mcp_grant') IS NOT NULL
+    AND EXISTS (SELECT FROM information_schema.columns WHERE table_schema='hissanest'
+      AND table_name='mcp_grant' AND column_name='refresh_until') AS ready`);
+  if (!tables.ready) return { tickets: 0, grants: 0 };
+  const [tickets] = await q(
+    "WITH expired AS (DELETE FROM hissanest.mcp_ticket WHERE expires<now() RETURNING 1) SELECT count(*)::int AS n FROM expired",
+  );
+  const [grants] = await q(
+    "WITH expired AS (DELETE FROM hissanest.mcp_grant WHERE expires<now() AND (access IS NULL OR coalesce(refresh_until,expires)<now()) RETURNING 1) SELECT count(*)::int AS n FROM expired",
+  );
+  return { tickets: tickets.n, grants: grants.n };
+}
+async function register(q: Query, input: unknown, ipHash: string) {
   const parsed = registration.safeParse(input);
   if (!parsed.success) return bad(400, "invalid_client_metadata");
   const data = parsed.data;
-  const [limit] = await q(
-    `INSERT INTO "Throttle" VALUES ('oauth-register',1,now()+interval '1 minute') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END RETURNING hits`,
-  );
-  if (limit.hits > 60) return bad(429);
+  if (
+    !(await throttle(q, `oauth-reg:${ipHash}`, 60)) ||
+    !(await throttle(q, "oauth-reg-global", 300))
+  )
+    return bad(429);
   const client_id = "hn-" + random();
   await q(
     "INSERT INTO mcp_client(id,label,redirects,can_refresh) VALUES($1,$2,$3,$4)",
@@ -281,26 +311,34 @@ export function issuer(
           token_endpoint_auth_methods_supported: ["none"],
         });
       if (req.method !== "POST") return bad(405);
-      const raw = await req.text();
-      if (Buffer.byteLength(raw) > 65536) return bad(413);
+      const raw = await readBodyText(req, 65536);
+      const ipHash = clientIpHash(req);
       const type = req.headers.get("content-type")?.split(";")[0];
       if (path === "/oauth/token" || path === "/oauth/revoke") {
         if (type !== "application/x-www-form-urlencoded") return bad();
         const b = fields(new URLSearchParams(raw));
         if (path === "/oauth/token")
-          return await tx((q) => redeem(q, b, resource));
+          return await tx(async (q) => {
+            if (!(await throttle(q, `oauth-token:${ipHash}`, 120)))
+              return bad(429);
+            return redeem(q, b, resource);
+          });
         if (!b.client_id || !b.token) return bad();
-        await tx((q) =>
-          q(
+        return await tx(async (q) => {
+          if (!(await throttle(q, `oauth-revoke:${ipHash}`, 60)))
+            return bad(429);
+          await q(
             "DELETE FROM mcp_grant WHERE (access=$1 OR refresh_hash=$1) AND client=$2 AND resource=$3",
             [hash(b.token), b.client_id, resource],
-          ),
-        );
-        return reply({});
+          );
+          return reply({});
+        });
       }
       if (type !== "application/json") return bad();
-      const b = JSON.parse(raw);
-      if (path === "/oauth/register") return await tx((q) => register(q, b));
+      const b: unknown = JSON.parse(raw);
+      if (!isRecord(b)) return bad();
+      if (path === "/oauth/register")
+        return await tx((q) => register(q, b, ipHash));
       if (path === "/oauth/exchange" || path === "/api/internal/mcp/v1") {
         const secret = req.headers
           .get("authorization")
@@ -322,10 +360,15 @@ export function issuer(
             return bad(401);
           return await tx(async (q) => {
             const [g] = await q(
-              "UPDATE mcp_grant SET last_used=now() WHERE access=$1 AND resource=$2 AND expires>now() RETURNING id",
-              [hash(b.token), resource],
+              "SELECT id, (last_used IS NULL OR last_used < now() - interval '60 seconds') AS touch FROM mcp_grant WHERE access=$1 AND resource=$2 AND expires>now()",
+              [hash(b.token as string), resource],
             );
             if (!g) return bad(401);
+            if (g.touch)
+              await q(
+                "UPDATE mcp_grant SET last_used=now() WHERE id=$1 AND (last_used IS NULL OR last_used < now() - interval '60 seconds')",
+                [g.id],
+              );
             const [rate] = await q(
               `INSERT INTO "Throttle" VALUES ($1,1,now()+interval '1 minute') ON CONFLICT(hash) DO UPDATE SET hits=CASE WHEN "Throttle".expires<now() THEN 1 ELSE "Throttle".hits+1 END,expires=CASE WHEN "Throttle".expires<now() THEN excluded.expires ELSE "Throttle".expires END RETURNING hits`,
               [hash("mcp:" + g.id)],
@@ -412,7 +455,11 @@ export function issuer(
           "DELETE FROM mcp_grant WHERE expires<now() AND (access IS NULL OR coalesce(refresh_until,expires)<now())",
         );
         await q("DELETE FROM mcp_ticket WHERE expires<now()");
-        if (writes && ["review", "approve", "reject"].includes(b.action))
+        if (
+          writes &&
+          typeof b.action === "string" &&
+          ["review", "approve", "reject"].includes(b.action)
+        )
           return reply(
             await reviewChange(
               q,
@@ -420,8 +467,8 @@ export function issuer(
               resource,
               origin,
               z.uuid().parse(b.id),
-              b.action,
-              b.invitation,
+              b.action as "review" | "approve" | "reject",
+              typeof b.invitation === "string" ? b.invitation : undefined,
             ),
           );
         if (b.action === "restrict") {
@@ -514,6 +561,7 @@ export function issuer(
         return reply({ url: redirect.href });
       });
     } catch (e) {
+      if (e instanceof BodyTooLargeError) return bad(413);
       if (e instanceof ToolError) return bad(403);
       if (e instanceof SyntaxError || e instanceof z.ZodError) return bad();
       return bad(503, "temporarily_unavailable");

@@ -21,6 +21,7 @@ import {
 } from "../domain/ledger.ts";
 import { outstanding, splitBreakdown } from "../domain/settlements.ts";
 import { hasOutstandingBalance, nestAction } from "./service.ts";
+import { validSalaryEdit } from "./staff-data.ts";
 import type { Query } from "./db.ts";
 
 import { ToolError, invalidInput, monthInput, monthHint } from "./mcp-input.ts";
@@ -446,6 +447,27 @@ async function standardPlan(q: Query, g: Grant, a: Args) {
       if ("expenseId" in a) {
         const old = expenses.find((e) => e.id === a.expenseId);
         requireValue(old && old.payer === me, "FORBIDDEN");
+        requireValue(
+          !(
+            await q(
+              'SELECT 1 FROM "BillPayment" WHERE "stayId"=$1 AND month=$2 AND expense=$3',
+              [stay, month, a.expenseId],
+            )
+          ).length,
+          "PRECONDITION_FAILED",
+        );
+        requireValue(
+          await validSalaryEdit(
+            q,
+            stay,
+            month,
+            old.id,
+            a.amountPaise,
+            kind,
+            a.date,
+          ),
+          "PRECONDITION_FAILED",
+        );
         title = "Edit expense";
         details.push(
           "Before · " +
@@ -740,6 +762,41 @@ function summary(row: Row, origin: string) {
     ...(row.receipt ? { receipt: row.receipt } : {}),
   });
 }
+const adminTools = new Set([
+  "request_set_nest_budget",
+  "request_remove_nestmate",
+  "request_add_housemate",
+  "request_invitation",
+  "request_change_role",
+  "request_transfer_admin",
+]);
+async function verifyChangeAccess(
+  q: Query,
+  g: Grant,
+  toolName: string,
+  args: Record<string, any>,
+  rowStatus?: string,
+) {
+  if (residentChanges.some((t) => t.name === toolName)) {
+    await currentResident(q, g, args.stayId);
+    return;
+  }
+  if (!("stayId" in args)) return;
+  requireValue(g.stays.includes(args.stayId), "NOT_FOUND");
+  const [m] = await q(
+    'SELECT "isAdmin" FROM "StayMember" WHERE "stayId"=$1 AND "accountId"=$2 FOR SHARE',
+    [args.stayId, g.account],
+  );
+  requireValue(m, "NOT_FOUND");
+  const requiresAdmin =
+    adminTools.has(toolName) ||
+    (toolName === "request_remove_budget" && args.scope === "Nest");
+  if (
+    requiresAdmin &&
+    !(toolName === "request_transfer_admin" && rowStatus === "APPLIED")
+  )
+    requireValue(m.isAdmin, "FORBIDDEN");
+}
 export async function requestChange(
   q: Query,
   g: Grant,
@@ -760,8 +817,7 @@ export async function requestChange(
       row && available(g).some((t) => t.name === row.tool),
       "NOT_FOUND",
     );
-    if (residentChanges.some((t) => t.name === row.tool))
-      await currentResident(q, g, row.args.stayId);
+    await verifyChangeAccess(q, g, row.tool, row.args, row.status);
     return summary(row, origin);
   }
   requireValue("idempotencyKey" in parsed.data);
@@ -775,8 +831,7 @@ export async function requestChange(
       prior.tool === name && isDeepStrictEqual(prior.args, a),
       "KEY_CONFLICT",
     );
-    if (residentChanges.some((t) => t.name === name))
-      await currentResident(q, g, prior.args.stayId);
+    await verifyChangeAccess(q, g, name, prior.args, prior.status);
     return summary(prior, origin);
   }
   const effects = await plan(q, g, name, a);
@@ -811,8 +866,8 @@ export async function reviewChange(
     tool && tool.permissions.every((p) => g.scopes.includes(p)),
     "FORBIDDEN",
   );
-  if (decision === "review" && residentChanges.some((t) => t.name === row.tool))
-    await currentResident(q, g, row.args.stayId);
+  if (decision === "review")
+    await verifyChangeAccess(q, g, row.tool, row.args, row.status);
   if (summary(row, origin).status !== "PENDING") return summary(row, origin);
   let invitationCode: string | undefined;
   if (decision === "review")
@@ -842,41 +897,53 @@ export async function reviewChange(
             ? { id: z.uuid().parse(a.expenseId), edit: true }
             : { id: randomUUID(), edit: false }
           : undefined;
-      await q("SELECT set_config('hn.source',$1,true)", [
-        "MCP · " + row.app + " · " + row.client,
-      ]);
-      const action =
-        current.action.action === "enterInvitation"
-          ? {
-              action: "join" as const,
-              code: z
-                .string()
-                .regex(/^[\w-]{43}$/)
-                .parse(invitation),
-            }
-          : current.action;
-      const applied = residentAction(action)
-        ? await applyResident(q, account, action)
-        : await nestAction(q, account, action, target);
-      if (action.action === "add" || action.action === "invite")
-        invitationCode = responses.invite.parse(applied).code;
-      status = "APPLIED";
-      receipt = {
-        action: row.tool,
-        revision:
-          "revision" in a && "stayId" in a && "month" in a
-            ? (
-                await q(
-                  'SELECT revision FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
-                  [a.stayId, a.month],
-                )
-              )[0]?.revision
-            : undefined,
-        appliedAt: new Date().toISOString(),
-        expenseId:
-          target?.id ??
-          ("expenseId" in applied ? applied.expenseId : undefined),
-      };
+      await q("SAVEPOINT hn_apply");
+      try {
+        await q("SELECT set_config('hn.source',$1,true)", [
+          "MCP · " + row.app + " · " + row.client,
+        ]);
+        const action =
+          current.action.action === "enterInvitation"
+            ? {
+                action: "join" as const,
+                code: z
+                  .string()
+                  .regex(/^[\w-]{43}$/)
+                  .parse(invitation),
+              }
+            : current.action;
+        const applied = residentAction(action)
+          ? await applyResident(q, account, action)
+          : await nestAction(q, account, action, target);
+        await q("RELEASE SAVEPOINT hn_apply");
+        if (action.action === "add" || action.action === "invite")
+          invitationCode = responses.invite.parse(applied).code;
+        status = "APPLIED";
+        receipt = {
+          action: row.tool,
+          revision:
+            "revision" in a && "stayId" in a && "month" in a
+              ? (
+                  await q(
+                    'SELECT revision FROM "StayMonth" WHERE "stayId"=$1 AND month=$2',
+                    [a.stayId, a.month],
+                  )
+                )[0]?.revision
+              : undefined,
+          appliedAt: new Date().toISOString(),
+          expenseId:
+            target?.id ??
+            ("expenseId" in applied ? applied.expenseId : undefined),
+        };
+      } catch (e) {
+        await q("ROLLBACK TO SAVEPOINT hn_apply");
+        await q("RELEASE SAVEPOINT hn_apply");
+        if (e instanceof Error && "status" in e && e.status === 409) {
+          status = "STALE";
+        } else {
+          throw e;
+        }
+      }
     }
   }
   const [saved] = await q(

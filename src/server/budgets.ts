@@ -19,12 +19,14 @@ export async function getBudgets(
   // Require spending in each of the last three completed months for this scope.
   const [avg] = await q(
     `WITH bills AS (
-    SELECT month,"expenseId",count(*) AS people,sum("amountPaise") AS amount,
-      sum("amountPaise") FILTER (WHERE "memberId"=$2) AS mine
-    FROM "ExpenseShare" WHERE "stayId"=$1 AND "amountPaise">0
-      AND month >= $3::date - interval '3 months' AND month < $3::date
-      AND (NOT $4::boolean OR "memberId"=$2)
-    GROUP BY month,"expenseId"
+    SELECT s.month,s."expenseId",count(*) AS people,sum(s."amountPaise") AS amount,
+      sum(s."amountPaise") FILTER (WHERE s."memberId"=$2) AS mine
+    FROM "ExpenseShare" s
+    JOIN "Expense" e ON e."stayId"=s."stayId" AND e.month=s.month AND e.id=s."expenseId"
+    WHERE s."stayId"=$1 AND s."amountPaise">0 AND e."approvedAt" IS NOT NULL
+      AND s.month >= $3::date - interval '3 months' AND s.month < $3::date
+      AND (NOT $4::boolean OR s."memberId"=$2)
+    GROUP BY s.month,s."expenseId"
   ), totals AS (
     SELECT month,sum(amount) FILTER (WHERE people>1) AS shared,sum(mine) AS personal FROM bills GROUP BY month
   ) SELECT CASE WHEN count(shared)=3 THEN round(avg(shared))::float8 END AS shared,

@@ -1,4 +1,4 @@
-import { providers } from "../contracts/bills.ts";
+import { providers } from "../shared/bill-providers.ts";
 import { ListSkeleton } from "./skeletons.tsx";
 import { SheetBusy, ProgressBar } from "./loading.tsx";
 import { Row } from "./ui.tsx";
@@ -77,6 +77,10 @@ export function MerchantIcon({ tag }: { tag?: Tag }) {
     <img
       className="merchant-icon"
       alt=""
+      width={42}
+      height={42}
+      loading="lazy"
+      decoding="async"
       src={"/merchants/" + key + ".jpg"}
       onError={() => setFailed(key)}
     />
