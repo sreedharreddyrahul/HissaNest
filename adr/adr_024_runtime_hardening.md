@@ -16,6 +16,8 @@ Keep OAuth client registrations independent of expiring credentials. Skip OAuth 
 
 The [staff contract](../src/contracts/staff.ts) returns a nonnegative count for current residents only. A missed cron must not delay reminders. India calendar dates and existing salary and bill rules apply.
 
+Set the ten-second statement timeout inside each transaction to support pooled database connections.
+
 Migration 025 enables RLS. Apply 026 in the same transaction. A separate trusted server role must be explicitly selected by the migration operator. Policies grant no SQL privileges and must never target client roles. Owner deployments need no policy. Verify the serving role can access all required tables before commit.
 
 ## Verification

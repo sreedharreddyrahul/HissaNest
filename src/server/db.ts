@@ -18,7 +18,6 @@ export function postgres(url: string) {
     max: 2,
     connectionTimeoutMillis: 7000,
     idleTimeoutMillis: 30000,
-    statement_timeout: 10000,
     allowExitOnIdle: true,
   });
   pool.on("error", () => console.error("Database connection closed"));
@@ -26,7 +25,9 @@ export function postgres(url: string) {
     const c = await pool.connect();
     let discard = false;
     try {
-      await c.query("BEGIN; SET LOCAL search_path TO hissanest, pg_temp");
+      await c.query(
+        "BEGIN; SET LOCAL search_path TO hissanest, pg_temp; SET LOCAL statement_timeout = '10s'",
+      );
       const result = await work(
         async (sql, args) => (await c.query(sql, args)).rows,
       );
