@@ -105,6 +105,7 @@ function App() {
   const [google, setGoogle] = useState(false);
   const [legacy, setLegacy] = useState(false);
   const [tab, setTab] = useState<Tab>("Dashboard");
+  const [loadingAdmin, setLoadingAdmin] = useState(false);
   const [nests, list] = useState<Nest[] | null>(null),
     [nest, setNest] = useState<Nest>(),
     [view, setView] = useState<View>(),
@@ -187,7 +188,9 @@ function App() {
           preferred = localStorage.getItem("hn-default") ?? undefined;
         } catch {}
       }
-      await load(all.find((s) => s.id === preferred) || all[0], month);
+      const selected = all.find((s) => s.id === preferred) || all[0];
+      setLoadingAdmin(selected.isAdmin);
+      await load(selected, month);
     } else nav("create");
   }
   function clearInvitation() {
@@ -443,7 +446,7 @@ function App() {
   // Only a successful Nest list confirms a session. The ledger determines the role.
   if (page === "loading" && !error)
     return nests?.length && !incoming ? (
-      <DashboardSkeleton month={month} />
+      <DashboardSkeleton month={month} showInvite={loadingAdmin} />
     ) : null;
   const form =
     page !== "loading" && page !== "home" ? (

@@ -790,11 +790,7 @@ export function Workspace(p: Props) {
                   ? "Settled"
                   : "Your balance"
           }
-          value={
-            expenses.length || payments.length
-              ? money(outgoing || incoming)
-              : "—"
-          }
+          value={money(outgoing || incoming)}
         />
         <Metric icon={ReceiptText} label="Paid by me" value={money(paid)} />
         <Metric icon={ChartPie} label="My share" value={money(share)} />

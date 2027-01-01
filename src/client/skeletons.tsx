@@ -94,7 +94,13 @@ function SkeletonChart() {
   );
 }
 
-export function DashboardSkeleton({ month }: { month: string }) {
+export function DashboardSkeleton({
+  month,
+  showInvite,
+}: {
+  month: string;
+  showInvite: boolean;
+}) {
   const ready = useDelay(150);
   const [compact] = useState(() => {
     try {
@@ -139,13 +145,13 @@ export function DashboardSkeleton({ month }: { month: string }) {
                 <h1>Dashboard</h1>
                 <Skeleton className="w-44 h-3" />
               </div>
-              <div className="flex gap-3 w-full desktop:w-72">
-                <Skeleton className="flex-1 h-11 rounded-xl" />
-                <Skeleton className="flex-1 h-11 rounded-xl" />
-              </div>
+              {showInvite && (
+                <Skeleton className="h-11.5 w-36 rounded-xl max-[720px]:w-full" />
+              )}
             </div>
             <section className="summary">
               <div className="summary-metrics">
+                <SkeletonMetric />
                 <SkeletonMetric />
                 <SkeletonMetric />
                 <SkeletonMetric />
