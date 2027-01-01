@@ -1,0 +1,53 @@
+{
+  "hissanest-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/session-context.mjs --mode=antigravity",
+        "timeout": 5
+      }
+    ]
+  },
+  "hissanest-command-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/guard-command.mjs --mode=antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "hissanest-file-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/guard-file.mjs --mode=antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "hissanest-post-edit": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/post-edit-check.mjs --mode=antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

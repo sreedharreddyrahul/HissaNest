@@ -1,0 +1,9 @@
+# Project-level OpenAI Codex configuration for HissaNest.
+# Loaded when this repository is marked as trusted in Codex.
+# Personal preferences (model, notifications, etc.) belong in ~/.codex/config.toml.
+
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[features]
+hooks = true

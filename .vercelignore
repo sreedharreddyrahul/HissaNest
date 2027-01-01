@@ -16,4 +16,6 @@ node_modules
 mcp
 !public/merchants/*.jpg
 output
+.agents
+.codex
 src/client/tailwind.generated.css
