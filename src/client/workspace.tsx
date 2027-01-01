@@ -662,13 +662,7 @@ export function Workspace(p: Props) {
     </Button>
   );
   const addButton = canAdd && (
-    <Button
-      disabled={busy}
-      onClick={() => {
-        go("Expenses");
-        add(true);
-      }}
-    >
+    <Button disabled={busy} onClick={() => add(true)}>
       <Plus size={18} />
       Add expense
     </Button>
@@ -1133,9 +1127,7 @@ export function Workspace(p: Props) {
                       <span>Refresh</span>
                     </Button>
                   )}
-                  {(tab === "Dashboard" || tab === "Expenses") &&
-                    !adding &&
-                    addButton}
+                  {tab === "Expenses" && !adding && addButton}
                 </div>
               </div>
               {tab === "Dashboard" && (
